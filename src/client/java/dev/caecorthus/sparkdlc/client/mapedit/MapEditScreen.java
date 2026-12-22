@@ -270,8 +270,11 @@ public final class MapEditScreen extends Screen {
     /** The round-rule inputs of the page on screen (map properties or lobby rules). / 当前页的对局规则输入。 */
     private final Map<MapRules.Field, Input> ruleNumbers = new java.util.EnumMap<>(MapRules.Field.class);
     private final Map<String, Input> ruleTexts = new java.util.HashMap<>();
-    private @Nullable Input botCountInput;
+    private @Nullable Input botCountInput, effectFilter;
     private int botCount = 8;
+    private String effectQuery = "";
+    private record EffectFields(Identifier id, Input level, @Nullable Input seconds) { }
+    private final List<EffectFields> effectFields = new ArrayList<>();
     private final Map<dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.Field, Input> playerNumbers =
             new java.util.EnumMap<>(dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.Field.class);
     // The player inputs the user actually typed into. A state push restores every input's text, so an untouched
@@ -518,7 +521,7 @@ public final class MapEditScreen extends Screen {
         if (!sameIdentity && stash == null) inputError = null;
         for (var child : children()) if (child instanceof Input input && input != searchField && input != retireInput && input != repairInput) {
             String name = input.getMessage().getString();
-            if (input != selectionFilter && restore.containsKey(name)) input.setText(restore.get(name));
+            if (input != selectionFilter && input != effectFilter && restore.containsKey(name)) input.setText(restore.get(name));
             if (input.visible && name.equals(focused) && sameIdentity) {
                 setFocused(input);
                 input.setFocused(true);
@@ -594,7 +597,7 @@ public final class MapEditScreen extends Screen {
         // so the current selection must never decide where these values belong. / 按构建时的身份 stash 表单。
         if (lastFormIdentity != null) {
             Map<String, String> live = new HashMap<>();
-            for (var child : children()) if (child instanceof Input input && child != retireInput && child != searchField && child != repairInput && child != selectionFilter) live.put(input.getMessage().getString(), input.getText());
+            for (var child : children()) if (child instanceof Input input && child != retireInput && child != searchField && child != repairInput && child != selectionFilter && child != effectFilter) live.put(input.getMessage().getString(), input.getText());
             // An overlay or confirmation has no object inputs to snapshot. Keep the cached
             // object form until that form is actually rebuilt, committed or discarded.
             if (!live.isEmpty()) {
@@ -626,6 +629,7 @@ public final class MapEditScreen extends Screen {
         taskNumbers.clear();
         playerNumbers.clear();
         ruleNumbers.clear(); ruleTexts.clear(); botCountInput = null;
+        effectFields.clear(); effectFilter = null;
         rewardInputs.clear();
         sceneryInputs.clear(); sceneryName = null;
         libraryRows.clear();
@@ -1139,6 +1143,7 @@ public final class MapEditScreen extends Screen {
     /** The shared lobby's round rules: defaults every map inherits, the automatic start, the vote and test bots. /
      * 共享大厅的对局规则：每张地图继承的默认值、自动开始、投票与测试假人。 */
     private int buildLobbyRules(NbtCompound lobby, int y) {
+        if (choosingEffects) return buildEffectPicker(lobby, y);
         int start = y;
         y = sectionStart(y, tr("rules.round_defaults"));
         y = ruleClockRows(lobby, null, true, y);
@@ -1164,6 +1169,7 @@ public final class MapEditScreen extends Screen {
         y = panelCaptionBlock(y + 2, tr("rules.vote_hint").getString(), MUTED);
         y = sectionEnd(start, y, MODULE_POSE);
 
+        y = buildLobbyEffects(lobby, y);
         start = y;
         y = sectionStart(y, tr("rules.bots"));
         if (!lobby.getBoolean(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_CARPET)) {
@@ -1184,6 +1190,97 @@ public final class MapEditScreen extends Screen {
         y += ROW_H + 4;
         y = panelCaptionBlock(y, tr("rules.bots_hint").getString(), MUTED);
         return sectionEnd(start, y, MODULE_ACTIONS);
+    }
+
+    private static final int EFFECT_PAGE_SIZE = 7;
+    private boolean choosingEffects;
+    private int effectPage, effectPages = 1;
+    private double effectReturnScroll;
+
+    private int buildEffectPicker(NbtCompound lobby, int y) {
+        int start = y;
+        var registry = net.minecraft.registry.Registries.STATUS_EFFECT;
+        var selected = new java.util.HashSet<Identifier>();
+        for (var effect : MapRules.lobbyEffects(lobby)) selected.add(effect.id());
+        y = sectionStart(y, tr("rules.effects"));
+        rows.add(row(y, tr("rules.effect_done", selected.size()), null, "rules:effect:picker", false));
+        y += ROW_H + 4;
+        int width = panelWidth() - (effectQuery.isEmpty() ? 0 : 24);
+        effectFilter = input(panelLeft(), y, width, effectQuery, tr("rules.effect_search"), 256);
+        effectFilter.setPlaceholder(tr("rules.effect_search").copy().styled(style -> style.withColor(MUTED)));
+        effectFilter.formErrorRing = false;
+        effectFilter.setChangedListener(value -> {
+            if (effectQuery.equals(value)) return;
+            effectQuery = value;
+            effectPage = 0;
+            scroll = 0;
+            rebuildPreservingInputs();
+        });
+        if (!effectQuery.isEmpty()) rows.add(new Row(y, 20, Text.empty(), null, "rules:effect:clear", false,
+                panelRight() - 20, 20).withIcon(MapEditIcons.Icon.CLOSE, tr("selection.clear")));
+        y += 24;
+        String query = effectQuery.strip().toLowerCase(Locale.ROOT);
+        var matches = registry.getIds().stream().filter(id -> id.toString().contains(query)
+                || registry.get(id).getName().getString().toLowerCase(Locale.ROOT).contains(query))
+                .sorted(java.util.Comparator.comparing((Identifier id) -> !id.getNamespace().equals("minecraft"))
+                        .thenComparing(Identifier::toString)).toList();
+        effectPages = Math.max(1, (matches.size() + EFFECT_PAGE_SIZE - 1) / EFFECT_PAGE_SIZE);
+        effectPage = Math.min(effectPage, effectPages - 1);
+        if (effectPages > 1) {
+            int button = (panelWidth() - 56) / 2;
+            rows.add(new Row(y, ROW_H, tr("task_points.previous"), null, "rules:effect:prev", false, panelLeft(), button));
+            String index = (effectPage + 1) + " / " + effectPages;
+            caption(y + 6, Text.literal(index), MUTED, panelLeft() + (panelWidth() - textRenderer.getWidth(index)) / 2, 56);
+            rows.add(new Row(y, ROW_H, tr("task_points.next"), null, "rules:effect:next", false, panelRight() - button, button));
+            y += ROW_H + 4;
+        }
+        int first = effectPage * EFFECT_PAGE_SIZE;
+        for (var id : matches.subList(first, Math.min(first + EFFECT_PAGE_SIZE, matches.size()))) {
+            var type = registry.get(id);
+            Text state = type.isInstant() ? tr("rules.effect_once") : Text.empty();
+            rows.add(new Row(y, SELECTION_ROW_H, type.getName(), state, "rules:effect:toggle:" + id,
+                    false, panelLeft(), panelWidth()).asSwitch(selected.contains(id)));
+            y += SELECTION_ROW_H + 4;
+        }
+        if (matches.isEmpty()) y = panelCaptionBlock(y, tr("rules.effect_none").getString(), MUTED);
+        return sectionEnd(start, y, MODULE_POSE);
+    }
+
+    private int buildLobbyEffects(NbtCompound lobby, int y) {
+        int start = y;
+        y = sectionStart(y, tr("rules.effects"));
+        y = panelCaptionBlock(y, tr("rules.effects_hint").getString(), MUTED) + 4;
+        var registry = net.minecraft.registry.Registries.STATUS_EFFECT;
+        var form = MapEditFormLayout.STANDARD;
+        int left = panelLeft(), width = (panelWidth() - 4) / 2;
+        var effects = MapRules.lobbyEffects(lobby);
+        rows.add(row(y, tr("rules.effect_choose", effects.size()), null, "rules:effect:picker", false));
+        y += ROW_H + 4;
+        for (var effect : effects) {
+            Identifier id = effect.id();
+            var type = registry.get(id);
+            Text name = type == null ? Text.literal(id.toString()) : type.getName();
+            caption(y + 4, name, TEXT, left, panelWidth() - 24);
+            rows.add(new Row(y, 18, Text.empty(), null, "rules:effect:remove:" + id, false, panelRight() - 18, 18)
+                    .withIcon(MapEditIcons.Icon.CLOSE, tr("rules.effect_remove", name)));
+            y += 20;
+            Text level = tr("rules.effect_level"), seconds = tr("rules.effect_seconds");
+            caption(form.rowTop(y, 0), level, DIM, left, width);
+            caption(form.rowTop(y, 0), seconds, DIM, left + width + 4, width);
+            Input amount = input(left, form.inputTop(y, 0), width, Integer.toString(effect.level()),
+                    Text.literal(id + " " + level.getString()), 3);
+            Input duration = null;
+            if (type != null && type.isInstant()) {
+                caption(form.inputTop(y, 0) + 5, tr("rules.effect_once"), MUTED, left + width + 4, width);
+            } else {
+                duration = input(left + width + 4, form.inputTop(y, 0), width,
+                        effect.seconds() == -1 ? "" : Integer.toString(effect.seconds()), Text.literal(id + " " + seconds.getString()), 7);
+                duration.setPlaceholder(tr("rules.effect_infinite").copy().styled(style -> style.withColor(MUTED)));
+            }
+            effectFields.add(new EffectFields(id, amount, duration));
+            y = form.rowsBottom(y, 1) + 4;
+        }
+        return sectionEnd(start, y, MODULE_POSE);
     }
 
     /**
@@ -1357,6 +1454,20 @@ public final class MapEditScreen extends Screen {
                 return false;
             }
         }
+        if (lobbyLevel && !effectFields.isEmpty()) {
+            var effects = new ArrayList<MapRules.LobbyEffect>();
+            for (var fields : effectFields) {
+                try {
+                    int level = Integer.parseInt(fields.level().getText().strip());
+                    String time = fields.seconds() == null ? "" : fields.seconds().getText().strip();
+                    effects.add(new MapRules.LobbyEffect(fields.id(), level, time.isEmpty() ? -1 : Integer.parseInt(time)));
+                } catch (IllegalArgumentException invalid) {
+                    inputError = tr("rules.effect_invalid", fields.id().toString()).getString();
+                    return false;
+                }
+            }
+            MapRules.setLobbyEffects(candidate, effects);
+        }
         if (!MapRules.validate(candidate).isEmpty()) {
             inputError = tr("rules.invalid_order").getString();
             return false;
@@ -1404,6 +1515,32 @@ public final class MapEditScreen extends Screen {
                 int waitingTicks = root.getInt(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_AUTO_START_TICKS);
                 boolean on = MapRules.get(root, MapRules.Field.AUTO_START).orElse(waitingTicks > 0 ? 1 : 0) == 1;
                 MapRules.set(root, MapRules.Field.AUTO_START, on ? 0 : 1);
+            }
+            case "effect:picker" -> {
+                if (!lobbyLevel) return;
+                if (!choosingEffects) effectReturnScroll = scroll;
+                choosingEffects = !choosingEffects;
+                effectPage = 0;
+                effectQuery = "";
+                scroll = choosingEffects ? 0 : effectReturnScroll;
+                rebuildPreservingInputs();
+                return;
+            }
+            case "effect:prev", "effect:next" -> {
+                effectPage = Math.floorMod(effectPage + (action.endsWith("next") ? 1 : -1), effectPages);
+                scroll = 0;
+                rebuildPreservingInputs();
+                return;
+            }
+            case "effect:clear" -> { if (effectFilter != null) effectFilter.setText(""); return; }
+            case String key when lobbyLevel && (key.startsWith("effect:toggle:") || key.startsWith("effect:remove:")) -> {
+                var effects = new ArrayList<>(MapRules.lobbyEffects(root));
+                var id = Identifier.of(key.split(":", 3)[2]);
+                if (!effects.removeIf(item -> item.id().equals(id))) {
+                    if (!key.startsWith("effect:toggle:")) return;
+                    effects.add(new MapRules.LobbyEffect(id, 1, -1));
+                }
+                MapRules.setLobbyEffects(root, effects);
             }
             case "bots:spawn" -> { MapEditClientState.sendBotAction("spawn", botCount); return; }
             case "bots:clear" -> { MapEditClientState.sendBotAction("clear", 0); return; }
@@ -4775,7 +4912,7 @@ public final class MapEditScreen extends Screen {
         // Availability entries are the two-line variant of a state row: the colored localized name on the
         // row line, the complete registry id dimmed beneath it. / 可用性条目是状态行的两行变体：行内是带
         // 颜色的本地化名称，下方是暗色完整注册 id。
-        boolean selectionEntry = row.action().startsWith("selection:") && row.inline() != null;
+        boolean selectionEntry = (row.action().startsWith("selection:") || row.action().startsWith("rules:effect:toggle:")) && row.inline() != null;
         String text = row.text().getString();
         int iconSize = row.icon() != null ? 9 : 0;
         int iconGap = iconSize > 0 && !text.isEmpty() ? 4 : 0;
@@ -6376,7 +6513,7 @@ public final class MapEditScreen extends Screen {
             flushForm(); selection = new Selection.SelectionSel(false); scroll = 0;
         } else if (action.equals("select:lobbyRules")) {
             if (MapEditClientState.hasSession()) return;
-            flushForm(); selection = new Selection.LobbyRulesSel(); scroll = 0;
+            flushForm(); choosingEffects = false; selection = new Selection.LobbyRulesSel(); scroll = 0;
         } else if (action.equals("select:lobbySelection")) {
             // Same session gate as the ready area rows beside it. / 与身旁准备区行相同的会话闸门。
             if (MapEditClientState.hasSession()) return;

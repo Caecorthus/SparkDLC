@@ -6,6 +6,8 @@ import java.util.Objects;
 import java.util.OptionalInt;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -153,11 +155,67 @@ public final class MapRules {
         editable(root).putString(key, value);
     }
 
+    private static final String LOBBY_EFFECTS = "lobby_effects";
+    private static int maxLobbyEffects() { return Registries.STATUS_EFFECT.size(); }
+
+    /** Effect levels start at one. A duration of -1 lasts until the player leaves this lobby visit. */
+    public record LobbyEffect(Identifier id, int level, int seconds) {
+        public static final int MAX_SECONDS = 1_000_000;
+        public LobbyEffect {
+            if (id == null || id.toString().length() > 256 || level < 1 || level > 256
+                    || seconds != -1 && (seconds < 1 || seconds > MAX_SECONDS))
+                throw new IllegalArgumentException("rules.lobby_effects:range");
+        }
+        public boolean available() {
+            return Registries.STATUS_EFFECT.containsId(id);
+        }
+    }
+
+    public static List<LobbyEffect> lobbyEffects(@Nullable NbtCompound root) {
+        var raw = rules(root).get(LOBBY_EFFECTS);
+        if (raw == null) return List.of();
+        if (!(raw instanceof NbtList list) || list.size() > maxLobbyEffects())
+            throw new IllegalArgumentException("rules.lobby_effects:list");
+        var effects = new ArrayList<LobbyEffect>();
+        var seen = new java.util.HashSet<Identifier>();
+        for (var item : list) {
+            if (!(item instanceof NbtCompound entry) || entry.getSize() != 3
+                    || !entry.contains("level", NbtElement.INT_TYPE) || !entry.contains("seconds", NbtElement.INT_TYPE))
+                throw new IllegalArgumentException("rules.lobby_effects:entry");
+            var id = Identifier.tryParse(entry.getString("id"));
+            if (id == null || !seen.add(id)) throw new IllegalArgumentException("rules.lobby_effects:id");
+            effects.add(new LobbyEffect(id, entry.getInt("level"), entry.getInt("seconds")));
+        }
+        return List.copyOf(effects);
+    }
+
+    public static void setLobbyEffects(NbtCompound root, List<LobbyEffect> effects) {
+        if (effects.isEmpty()) {
+            removeLeaf(root, LOBBY_EFFECTS);
+            return;
+        }
+        if (effects.size() > maxLobbyEffects() || effects.stream().map(LobbyEffect::id).distinct().count() != effects.size())
+            throw new IllegalArgumentException("rules.lobby_effects:list");
+        NbtList list = new NbtList();
+        for (var effect : effects) {
+            NbtCompound entry = new NbtCompound();
+            entry.putString("id", effect.id().toString());
+            entry.putInt("level", effect.level());
+            entry.putInt("seconds", effect.seconds());
+            list.add(entry);
+        }
+        editable(root).put(LOBBY_EFFECTS, list);
+    }
+
     public static List<String> validate(NbtCompound root) {
         var configuration = root.getCompound(MapEditConfig.KEY_MAP_CONFIGURATION);
         if (configuration.contains(KEY) && !configuration.contains(KEY, NbtElement.COMPOUND_TYPE)) return List.of("rules:compound");
         NbtCompound values = rules(root);
         List<String> errors = new ArrayList<>();
+        if (values.contains(LOBBY_EFFECTS)) {
+            try { lobbyEffects(root); }
+            catch (IllegalArgumentException invalid) { errors.add(invalid.getMessage()); }
+        }
         for (Field field : Field.values()) {
             if (values.contains(field.key) && (!values.contains(field.key, NbtElement.INT_TYPE)
                     || !field.accepts(values.getInt(field.key)))) errors.add("rules." + field.key + ":range");
@@ -208,6 +266,7 @@ public final class MapRules {
 
     /** The NBT type of the rules leaf {@code key}, or -1 when no rule has that key. / 规则叶子的 NBT 类型；不是规则的键为 -1。 */
     private static int leafType(String key) {
+        if (key.equals(LOBBY_EFFECTS)) return NbtElement.LIST_TYPE;
         if (key.equals(GAME_MODE) || key.equals(DISPLAY_NAME) || key.equals(DESCRIPTION)) return NbtElement.STRING_TYPE;
         for (Field field : Field.values()) {
             if (field.key.equals(key)) return NbtElement.INT_TYPE;

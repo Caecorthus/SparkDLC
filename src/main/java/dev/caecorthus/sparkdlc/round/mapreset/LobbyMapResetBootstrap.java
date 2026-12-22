@@ -47,6 +47,7 @@ public final class LobbyMapResetBootstrap {
             if (success) dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.requestRecheck();
         });
         ServerTickEvents.END_SERVER_TICK.register(SlimeMaps::tick);
+        LobbyEffects.register();
         // The old rounds' own reset job ticks only while the old-rounds switch is on. / 旧版重置任务只在旧版开关打开时推进。
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode.enabled(server)) {

@@ -40,6 +40,7 @@ public final class LobbyRules {
         boolean minimumChanged = MapRules.get(current, MapRules.Field.MIN_PLAYERS).orElse(-1)
                 != MapRules.get(next, MapRules.Field.MIN_PLAYERS).orElse(-1);
         current = next;
+        LobbyEffects.configure(MapRules.lobbyEffects(next));
         if (server == null) return;
         apply(server);
         if (minimumChanged) dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.refreshAllRegistrations(server);
@@ -122,6 +123,7 @@ public final class LobbyRules {
      */
     public static synchronized void clear() {
         current = new NbtCompound();
+        LobbyEffects.configure(List.of());
         RECENT.clear();
     }
 }

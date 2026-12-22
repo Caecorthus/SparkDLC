@@ -55,7 +55,7 @@ import org.jetbrains.annotations.Nullable;
  * somebody cannot kill by accident (owner, 2026-11-30; before that these three stabbed straight from the use key).
  * Nobody stabs with the knife without the stance. A Close Quarters holder may raise the knife again during the
  * stance, because that raise is the trait's parry. A lethal plain click pays what a lethal stab pays: the Veteran a
- * use, everybody else Wathe's knife cooldown. So does a click or a stab that a shield absorbed whole (owner,
+ * use, the Outlaw Knife its dash cooldown, other knives Wathe's cooldown. So does a fully shielded hit (owner,
  * 2026-11-30); one an immunity voided costs nothing.</p>
  *
  * <p>A stance allows three stabs, and one that ends without a kill leaves a cooldown on the knife (owner, 2026-12-03,
@@ -81,8 +81,8 @@ import org.jetbrains.annotations.Nullable;
  * （{@code BladeStance.bladeHand}：只有副手持刀时即副手）。他们与其他人一样只能在架势中刺出：架势
  * 之外的左键就是普通左键，因此只想把人推开的持有者不会误杀（所有者，2026-11-30；在此之前这三类持有者按下使用键即直接刺出）。
  * 没有人能不经架势用小刀刺出。狭路相逢的持有者在架势期间仍可再次举刀，因为那次举刀就是该词条的格挡。致命的普通左键与致命的
- * 刺击付出相同的代价：老兵扣一次次数，其他人进入 Wathe 的小刀冷却。被护盾整个吸收的左键或刺击同样如此（所有者，2026-11-30）；
- * 被免疫判为无效的则不付出任何代价。</p>
+ * 刺击付出相同的代价：老兵扣一次次数，亡命徒之刀按冲刺命中计冷却，其他刀沿用 Wathe 的冷却。被护盾整个吸收的攻击同样如此
+ * （所有者，2026-11-30）；被免疫判为无效的则不付出任何代价。</p>
  *
  * <p>一次架势允许刺三刀；没有击杀而结束的架势会在小刀上留下冷却（所有者，2026-12-03，{@code BladeRules.stanceCooldownTicks}）：
  * 一刺未出 10 秒，每刺小刀击杀冷却的 33%（{@code NonPlayerTargetWeapons.knifeStabCooldownTicks}）。亡命徒之刀在架势中仍可
@@ -100,13 +100,13 @@ public final class WatheKnife {
 
     /**
      * The Wathe knife's profile. It also takes the Outlaw Knife ({@code role.neutral.lonewalker.OutlawKnifeItem}), a
-     * {@code KnifeItem} of its own whose normal charge-stab is the Wathe knife's in every way (2026-12-08, PR #53): the
-     * stance, its three stabs, the plain click, and the cooldown on the knife that stabbed ({@link #knifeOf}). So does
+     * {@code KnifeItem} sharing Wathe's stance, three stabs and plain click (2026-12-08, PR #53), but paying the dash
+     * cooldown on a kill. The cooldown goes on the knife that stabbed ({@link #knifeOf}). This profile also takes
      * the Throwing Knife ({@code item.throwingknife.ThrowingKnifeItem}, owner 2026-12-11: its charge "当正常刀使用"),
      * whose drop key throws it instead.
      * Wathe 小刀的配置。它同样接纳亡命徒之刀（{@code role.neutral.lonewalker.OutlawKnifeItem}）——一把独立的
-     * {@code KnifeItem}，其普通蓄力刺击在各方面都是 Wathe 小刀的（2026-12-08，PR #53）：架势、架势的三刺、普通左键，以及记在
-     * 出刺那把刀上的冷却（{@link #knifeOf}）。飞刀（{@code item.throwingknife.ThrowingKnifeItem}，所有者 2026-12-11：蓄力
+     * {@code KnifeItem}，与 Wathe 小刀共用架势、三刺与普通左键（2026-12-08，PR #53），但击杀按冲刺命中计冷却。冷却记在出刺
+     * 的刀上（{@link #knifeOf}）。飞刀（{@code item.throwingknife.ThrowingKnifeItem}，所有者 2026-12-11：蓄力
      * “当正常刀使用”）同样如此，其丢弃键则把它投出。
      */
     public static final BladeProfile PROFILE = BladeProfile.of(
@@ -260,15 +260,6 @@ public final class WatheKnife {
     }
 
     /**
-     * The knife cooldown a kill with {@code blade} costs {@code holder} now, which prices the end of a stance: Wathe's
-     * ({@code NonPlayerTargetWeapons.knifeStabCooldownTicks}), and none for the Dual-Faced blades whose kills skip the
-     * native knife cooldown, the Dancer and Oath blades ({@code DualFacedWeapons.killSkipsNativeCooldown}; the Oath
-     * blade keeps its own timer). Reads the stack, never the role.
-     * {@code holder} 此刻用 {@code blade} 击杀一次所付的小刀冷却，架势结束时据此计价：Wathe 的
-     * （{@code NonPlayerTargetWeapons.knifeStabCooldownTicks}）；击杀跳过原生小刀冷却的双面人之刃——舞者之刃与影誓刀——没有
-     * （{@code DualFacedWeapons.killSkipsNativeCooldown}；影誓刀使用自己的计时）。只读取物品堆，从不读取职业。
-     */
-    /**
      * The knife item a stab of {@code attacker} charges its cooldown to: the item of the blade the mechanic reads
      * ({@code BladeStance.bladeStack}) when this profile takes it (the Wathe knife, the Outlaw Knife or the Throwing
      * Knife), else
@@ -283,8 +274,15 @@ public final class WatheKnife {
         return PROFILE.matches(blade) ? blade.getItem() : fallback;
     }
 
+    /**
+     * The stance uses the actual knife's kill cooldown. The Dancer and Oath blades skip the native cooldown
+     * ({@code DualFacedWeapons.killSkipsNativeCooldown}; the Oath blade keeps its own timer).
+     * 架势按出刺的刀自身的击杀冷却计价。舞者之刃和影誓刀跳过原生冷却（{@code DualFacedWeapons.killSkipsNativeCooldown}；
+     * 影誓刀使用自己的计时）。
+     */
     private static int killCooldownTicks(ServerPlayerEntity holder, ItemStack blade) {
-        return DualFacedWeapons.killSkipsNativeCooldown(blade) ? 0 : NonPlayerTargetWeapons.knifeStabCooldownTicks(holder);
+        return DualFacedWeapons.killSkipsNativeCooldown(blade) ? 0
+                : NonPlayerTargetWeapons.knifeStabCooldownTicks(holder, blade.getItem());
     }
 
     private static BladeProfile.PlainClick.Landed beginPlainClick(ServerPlayerEntity attacker,
@@ -298,8 +296,7 @@ public final class WatheKnife {
         Item knife = PROFILE.matches(mainHand) ? mainHand.getItem() : WatheItems.KNIFE;
         return costsAKill -> {
             if (costsAKill) {
-                // Wathe's formula; none for an instant-knife Coroner, in creative or in Loose Ends.
-                // Wathe 的公式；验尸官瞬发刀、创造模式与 Loose Ends 没有冷却。
+                // A bleed-out can settle after the holder switched knives. / 出血致死结算时，持有者可能已换刀。
                 NonPlayerTargetWeapons.applyKnifeStabCooldown(attacker, new ItemStack(knife));
             }
         };

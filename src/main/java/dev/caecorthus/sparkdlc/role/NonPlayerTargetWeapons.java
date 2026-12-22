@@ -3,11 +3,14 @@ package dev.caecorthus.sparkdlc.role;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneWeaponRules;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranRules;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.OutlawKnifeItem;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.item.KnifeItem;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Hand;
@@ -54,11 +57,19 @@ public final class NonPlayerTargetWeapons {
      * 瞬刀伪装为 0（它们的刺杀本就不设冷却）。小刀架势结束时也据此计价（{@code item.blade.BladeRules.stanceCooldownTicks}）。
      */
     public static int knifeStabCooldownTicks(ServerPlayerEntity attacker) {
+        return knifeStabCooldownTicks(attacker, WatheItems.KNIFE);
+    }
+
+    /** Price the actual knife, even after a swap. / 即使已经换手，仍按出刺的刀计价。 */
+    public static int knifeStabCooldownTicks(ServerPlayerEntity attacker, Item knife) {
         GameWorldComponent game = GameWorldComponent.KEY.get(attacker.getWorld());
         if (attacker.isCreative() || game.getGameMode() == WatheGameModes.LOOSE_ENDS
                 || VeteranRules.isVeteran(game.getRole(attacker))
                 || CoronerService.hasInstantSilentKnifeDisguise(attacker)) {
             return 0;
+        }
+        if (knife instanceof OutlawKnifeItem) {
+            return LoneWalkerRules.KNIFE_COOLDOWN_TICKS;
         }
         return DroneWeaponRules.knifeCooldownTicks(
                 GameConstants.ITEM_COOLDOWNS.getOrDefault(WatheItems.KNIFE, GameConstants.getInTicks(1, 0)),
@@ -74,8 +85,13 @@ public final class NonPlayerTargetWeapons {
      * is 0. / 让 {@code knife} 的物品进入真实刺杀的冷却（{@link #knifeStabCooldownTicks}）；为 0 时不做任何事。
      */
     public static void applyKnifeStabCooldown(ServerPlayerEntity attacker, ItemStack knife) {
-        int cooldown = knifeStabCooldownTicks(attacker);
-        if (cooldown > 0) {
+        int cooldown = knifeStabCooldownTicks(attacker, knife.getItem());
+        if (cooldown <= 0) {
+            return;
+        }
+        if (knife.getItem() instanceof OutlawKnifeItem outlaw) {
+            outlaw.coolDownAfterHit(attacker);
+        } else {
             attacker.getItemCooldownManager().set(knife.getItem(), cooldown);
         }
     }

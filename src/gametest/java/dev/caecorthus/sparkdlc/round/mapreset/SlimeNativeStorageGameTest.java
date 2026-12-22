@@ -13,10 +13,12 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Queue;
 import java.util.UUID;
@@ -98,11 +100,35 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             context.assertTrue(base.equals(collector.getRoot()), "native scanner did not see the complete template");
             NbtCompound changed = base.copy();
             changed.putString("OpaqueMod", "changed in A");
+            changed.putByteArray("Payload", new byte[4096]);
+            NbtCompound expected = changed.copy();
             ((SlimeRegionStorageInvoker) (Object) first).sparkdlc$write(position, changed);
             changed.putString("OpaqueMod", "mutated caller buffer");
-            context.assertTrue("changed in A".equals(first.getTagAt(position).getString("OpaqueMod")), "runtime writes retain mutable caller aliases");
+            context.assertTrue(expected.equals(first.getTagAt(position)), "runtime lost or aliased the vanilla write");
             context.assertTrue(base.equals(second.getTagAt(position)), "one Slime runtime changed another");
+
+            SlimeChunkIo.ChunkStorage region = SlimeChunkIo.find(a.resolve("region"));
+            byte[] noise = new byte[4096];
+            new java.util.Random(54).nextBytes(noise);
+            NbtCompound noisy = new NbtCompound();
+            noisy.putByteArray("Payload", noise);
+            writeWorkerSlice(region, position, SlimeNbt.encode(noisy));
+            context.assertTrue(noisy.equals(first.getTagAt(position)), "incompressible worker write lost or aliased");
+
+            changed.putString("OpaqueMod", "latest worker write");
+            byte[] raw = SlimeNbt.encode(changed);
+            writeWorkerSlice(region, position, raw);
+            String entry = SlimeChunkIo.entry("region", position);
+            byte[] snapshot = mountA.chunkMutations().get(entry).orElseThrow();
+            context.assertTrue(Arrays.equals(raw, snapshot), "snapshot did not expose the latest raw NBT");
+            Arrays.fill(snapshot, (byte) 0);
+            try (var input = region.openInput(position)) {
+                context.assertTrue(input != null && Arrays.equals(raw, input.readAllBytes()),
+                        "worker input lost the latest NBT or shared the snapshot buffer");
+            }
             ((SlimeRegionStorageInvoker) (Object) first).sparkdlc$write(position, null);
+            context.assertTrue(region.openInput(position) == null && mountA.chunkMutations().get(entry).isEmpty(),
+                    "deletion exposed a previous write or the template instead of a tombstone");
             context.assertTrue(first.getTagAt(position) == null && base.equals(second.getTagAt(position)), "runtime deletion leaked into the template");
             for (String channel : java.util.List.of("entities", "poi")) {
                 try (var reader = SlimeRegionStorageInvoker.sparkdlc$open(new StorageKey("test", context.getWorld().getRegistryKey(), channel), a.resolve(channel), false)) {
@@ -115,6 +141,17 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             context.assertTrue(base.equals(SlimeNbt.decode(archive.read(SlimeChunkIo.entry("region", position)))), "template bytes changed after mutable runtimes closed");
         }
         context.complete();
+    }
+
+    private static void writeWorkerSlice(SlimeChunkIo.ChunkStorage region, ChunkPos position, byte[] raw)
+            throws java.io.IOException {
+        // C2ME skips a five-byte header in a slice and may immediately reuse the buffer.
+        // C2ME 在切片内跳过五字节的头部，写完即可复用缓冲区。
+        int header = Integer.BYTES + 1;
+        ByteBuffer frame = ByteBuffer.allocate(header + raw.length + 2).position(1).slice();
+        frame.position(header).put(raw).flip().position(header);
+        region.writeSerialized(position, frame);
+        Arrays.fill(frame.array(), (byte) 0);
     }
 
     // Use the real worker: C2ME's region-file calls bypass direct RegionBasedStorage tests.

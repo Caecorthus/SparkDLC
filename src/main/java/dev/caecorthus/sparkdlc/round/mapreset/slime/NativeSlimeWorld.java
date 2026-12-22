@@ -484,7 +484,7 @@ public final class NativeSlimeWorld implements AutoCloseable {
             DimensionOptions options = new DimensionOptions(type, new FlatChunkGenerator(flat));
             metadata = SlimeMapConfiguration.withLegacyJump(metadata);
             MapEnhancementsConfiguration configuration = SlimeMapConfiguration.read(server.getRegistryManager(), metadata);
-            mount = SlimeChunkIo.attach(directory, archive);
+            mount = SlimeChunkIo.attach(directory, archive, editor);
             data = SlimeWorldData.attach(directory, archive, metadata.getCompound("AssetPaths"));
             MapBundleAssets.attach(directory, archive, metadata);
             SOURCES.put(key, logicalKey);

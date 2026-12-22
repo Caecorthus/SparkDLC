@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.round.mapreset.slime;
 
+import com.github.luben.zstd.ZstdCompressCtx;
+import com.github.luben.zstd.ZstdDecompressCtx;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import java.io.ByteArrayInputStream;
@@ -41,12 +43,16 @@ public final class SlimeChunkIo {
     /** The caller closes the native ServerWorld before closing this mount, draining queued IO first.
      * 先关闭原生 ServerWorld 并排空 IO，再释放挂载；每次挂载独立拥有归档与修改层。
      */
-    public static synchronized Mount attach(Path worldDirectory, SlimeTemplateStore.Archive archive) throws IOException {
+    public static Mount attach(Path worldDirectory, SlimeTemplateStore.Archive archive) throws IOException {
+        return attach(worldDirectory, archive, false);
+    }
+
+    static synchronized Mount attach(Path worldDirectory, SlimeTemplateStore.Archive archive, boolean editor) throws IOException {
         List<Path> paths = CHANNELS.stream().map(channel -> normal(worldDirectory.resolve(channel))).toList();
         if (paths.stream().anyMatch(MOUNTS::containsKey)) throw new IOException("Slime runtime path is already mounted");
         Mount mount = new Mount(archive, paths);
         for (int i = 0; i < paths.size(); i++) {
-            ChunkStorage channel = new ChunkStorage(mount, CHANNELS.get(i));
+            ChunkStorage channel = new ChunkStorage(mount, CHANNELS.get(i), !editor);
             mount.channels.add(channel);
             MOUNTS.put(paths.get(i), channel);
         }
@@ -231,16 +237,53 @@ public final class SlimeChunkIo {
     }
 
     public static final class ChunkStorage {
+        // Small tags saved almost no space in the arena samples. Editors transfer raw arrays directly to drafts.
+        // 实测比赛地图的小标签几乎没有压缩收益。编辑副本要把原始数组直接移交给草稿。
+        private static final int MIN_COMPRESS_BYTES = 1024;
+        private static final int ZSTD_LEVEL = 1;
         private final Mount owner;
         private final String channel;
-        private final Map<Long, Optional<byte[]>> changes = new ConcurrentHashMap<>();
+        private final boolean compressChanges;
+        private final Map<Long, Change> changes = new ConcurrentHashMap<>();
+        // All access, including release, holds this channel's monitor. / 读写与释放均持有本通道的锁。
+        private @Nullable ZstdCompressCtx encoder;
+        private @Nullable ZstdDecompressCtx decoder;
 
-        private ChunkStorage(Mount owner, String channel) {
+        private ChunkStorage(Mount owner, String channel, boolean compressChanges) {
             this.owner = owner;
             this.channel = channel;
+            this.compressChanges = compressChanges;
         }
 
-        private synchronized void release() { changes.clear(); }
+        private synchronized void release() {
+            changes.clear();
+            if (encoder != null) encoder.close();
+            if (decoder != null) decoder.close();
+        }
+
+        // A deletion shadows the template; an absent entry still reads it. / 删除要遮住模板，缺项才回读模板。
+        private record Change(@Nullable byte[] payload, int rawLength) {
+            private static final Change DELETED = new Change(null, 0);
+        }
+
+        private Change pack(byte[] raw) {
+            if (!compressChanges || raw.length < MIN_COMPRESS_BYTES) {
+                return new Change(raw, raw.length);
+            }
+            if (encoder == null) {
+                encoder = new ZstdCompressCtx().setLevel(ZSTD_LEVEL);
+            }
+            byte[] packed = encoder.compress(raw);
+            return new Change(packed.length < raw.length ? packed : raw, raw.length);
+        }
+
+        private @Nullable byte[] unpack(Change change, boolean copyPayload) {
+            byte[] payload = change.payload();
+            if (payload == null) return null;
+            if (payload.length == change.rawLength()) return copyPayload ? payload.clone() : payload;
+            if (decoder == null) decoder = new ZstdDecompressCtx();
+            return decoder.decompress(payload, change.rawLength());
+        }
 
         private synchronized void collectMutations(Map<String, Optional<byte[]>> target, boolean copyPayload) {
             List<Long> positions = new ArrayList<>(changes.keySet());
@@ -248,8 +291,8 @@ public final class SlimeChunkIo {
             for (long packed : positions) {
                 int x = (int) packed;
                 int z = (int) (packed >> 32);
-                Optional<byte[]> value = changes.get(packed);
-                target.put(entry(channel, new ChunkPos(x, z)), copyPayload ? value.map(byte[]::clone) : value);
+                byte[] raw = unpack(changes.get(packed), copyPayload);
+                target.put(entry(channel, new ChunkPos(x, z)), Optional.ofNullable(raw));
             }
         }
 
@@ -262,8 +305,8 @@ public final class SlimeChunkIo {
             // 字段可能中途变空。关闭前已拿到引用的读取照常完成，因为归档对关闭前开始的调用保持可读。
             SlimeTemplateStore.Archive archive = owner.archive;
             if (owner.closed || archive == null) throw new IOException("The Slime instance was already released");
-            Optional<byte[]> changed = changes.get(position.toLong());
-            if (changed != null) return changed.map(byte[]::clone).orElse(null);
+            Change changed = changes.get(position.toLong());
+            if (changed != null) return unpack(changed, true);
             String entry = entry(channel, position);
             try {
                 return archive.has(entry) ? archive.read(entry) : null;
@@ -282,7 +325,7 @@ public final class SlimeChunkIo {
 
         public synchronized void write(ChunkPos position, @Nullable NbtCompound tag) throws IOException {
             if (owner.closed) throw new IOException("A stale Slime instance cannot write into another round");
-            changes.put(position.toLong(), Optional.ofNullable(tag == null ? null : SlimeNbt.encode(tag)));
+            changes.put(position.toLong(), tag == null ? Change.DELETED : pack(SlimeNbt.encode(tag)));
         }
 
         /** Uncompressed NBT for a worker that decodes off-thread. Null includes a deleted chunk.
@@ -301,7 +344,7 @@ public final class SlimeChunkIo {
             if (owner.closed) throw new IOException("A stale Slime instance cannot write into another round");
             byte[] raw = new byte[nbt.remaining()];
             nbt.get(nbt.position(), raw);
-            changes.put(position.toLong(), Optional.of(raw));
+            changes.put(position.toLong(), pack(raw));
         }
 
         public void scan(ChunkPos position, NbtScanner scanner) throws IOException {

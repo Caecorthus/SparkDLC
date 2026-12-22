@@ -80,8 +80,8 @@ public abstract class C2meStorageThreadMixin {
             original.call(file, pos, frame);
             return;
         }
-        // The four-byte length includes the codec byte. Slime compresses only at publication.
-        // 长度字段包含压缩类型字节，Slime 只在发布时压缩。
+        // The length includes the codec byte. Only the mount may compress the raw NBT it receives.
+        // 长度字段包含压缩类型字节。传给挂载层的 NBT 必须是原文，由挂载层决定是否压缩。
         ByteBuffer data = frame.slice();
         if (data.remaining() <= 5 || data.getInt() != data.remaining()
                 || data.get() != ChunkCompressionFormat.UNCOMPRESSED.getId()) {

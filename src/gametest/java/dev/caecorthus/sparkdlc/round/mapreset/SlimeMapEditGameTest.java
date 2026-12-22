@@ -26,7 +26,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.mob.ZombieEntity;
+import net.minecraft.entity.passive.CowEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
@@ -1207,7 +1207,7 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
         BlockPos diamondPos = context.getAbsolutePos(new BlockPos(5, 2, 1));
         BlockPos lapisPos = context.getAbsolutePos(new BlockPos(7, 2, 1));
         BlockPos redstonePos = context.getAbsolutePos(new BlockPos(9, 2, 1));
-        UUID zombieUuid = UUID.randomUUID();
+        UUID cowUuid = UUID.randomUUID();
 
         AtomicReference<Editor> first = new AtomicReference<>();
         AtomicReference<Editor> second = new AtomicReference<>();
@@ -1268,13 +1268,13 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             ChestBlockEntity chest = (ChestBlockEntity) world.getBlockEntity(chestPos);
             ctx.assertTrue(chest != null, "baseline chest block entity missing in the editing copy");
             chest.setStack(1, new ItemStack(Items.DIAMOND, 5));
-            ZombieEntity zombie = new ZombieEntity(world);
-            zombie.setUuid(zombieUuid);
-            zombie.setNoGravity(true);
-            zombie.setAiDisabled(true);
-            zombie.setPersistent();
-            zombie.setPosition(goldPos.getX() + 0.5, goldPos.getY() + 1, goldPos.getZ() + 0.5);
-            world.spawnEntity(zombie);
+            CowEntity cow = new CowEntity(net.minecraft.entity.EntityType.COW, world);
+            cow.setUuid(cowUuid);
+            cow.setNoGravity(true);
+            cow.setAiDisabled(true);
+            cow.setPersistent();
+            cow.setPosition(goldPos.getX() + 0.5, goldPos.getY() + 1, goldPos.getZ() + 0.5);
+            world.spawnEntity(cow);
             NativeSlimeWorld instance = NativeSlimeWorld.find(world);
             instance.savedData().write("editprobe.dat", dataProbe.get());
 
@@ -1401,12 +1401,12 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             ctx.assertTrue(config.getCompound("MapVariables").getDouble("spectatorSpawnPosX") == chestPos.getX() + 1.5,
                     "post-publish configuration edit did not round trip");
             world.getChunk(goldPos);
-            return findEntity(world, zombieUuid) != null;
+            return findEntity(world, cowUuid) != null;
         }, 1500));
 
         steps.add(new Step("reopened-entity", ctx -> {
-            Entity zombie = findEntity(editWorld.get(), zombieUuid);
-            ctx.assertTrue(zombie instanceof ZombieEntity, "the edited entity did not round trip through publish");
+            Entity cow = findEntity(editWorld.get(), cowUuid);
+            ctx.assertTrue(cow instanceof CowEntity, "the edited entity did not round trip through publish");
             return true;
         }, 20));
 

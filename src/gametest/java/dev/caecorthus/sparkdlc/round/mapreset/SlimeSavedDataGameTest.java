@@ -424,18 +424,18 @@ public final class SlimeSavedDataGameTest implements FabricGameTest {
                 };
                 runtime.addBlockEntity(chestProbe);
                 java.util.function.IntFunction<net.minecraft.entity.Entity> spawnProbe = height -> {
-                    var zombie = new net.minecraft.entity.mob.ZombieEntity(net.minecraft.entity.EntityType.ZOMBIE, runtime) {
+                    var cow = new net.minecraft.entity.passive.CowEntity(net.minecraft.entity.EntityType.COW, runtime) {
                         @Override public NbtCompound writeNbt(NbtCompound nbt) {
                             entityWrites.incrementAndGet();
                             return super.writeNbt(nbt);
                         }
                     };
-                    zombie.setAiDisabled(true);
-                    zombie.setNoGravity(true);
-                    zombie.setPersistent();
-                    zombie.setPosition(marker.getX() + 0.5, marker.getY() + height, marker.getZ() + 0.5);
-                    runtime.spawnEntity(zombie);
-                    return zombie;
+                    cow.setAiDisabled(true);
+                    cow.setNoGravity(true);
+                    cow.setPersistent();
+                    cow.setPosition(marker.getX() + 0.5, marker.getY() + height, marker.getZ() + 0.5);
+                    runtime.spawnEntity(cow);
+                    return cow;
                 };
                 spawnProbe.apply(5);
                 // A live copy that is asked to save does save: the probes see it.
@@ -447,12 +447,12 @@ public final class SlimeSavedDataGameTest implements FabricGameTest {
                 // (The entity flush above stores and unloads entities nobody is tracking, so the
                 // close gets a probe of its own.)
                 runtime.setBlockState(marker.up(4), Blocks.STONE.getDefaultState());
-                var zombie = spawnProbe.apply(7);
-                context.assertTrue(runtime.getBlockEntity(probePos) == chestProbe && !zombie.isRemoved()
+                var cow = spawnProbe.apply(7);
+                context.assertTrue(runtime.getBlockEntity(probePos) == chestProbe && !cow.isRemoved()
                                 && runtime.getChunk(marker).needsSaving(),
                         "the probes were unloaded before the close; the test would prove nothing: block entity "
                                 + (runtime.getBlockEntity(probePos) == chestProbe) + ", entity removed "
-                                + zombie.getRemovalReason() + ", chunk dirty " + runtime.getChunk(marker).needsSaving());
+                                + cow.getRemovalReason() + ", chunk dirty " + runtime.getChunk(marker).needsSaving());
                 context.assertTrue(!NativeSlimeWorld.discarding(runtime), "a live copy reads as being discarded");
                 blockEntityWrites.set(0);
                 entityWrites.set(0);

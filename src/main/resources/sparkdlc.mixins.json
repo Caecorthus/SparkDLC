@@ -42,6 +42,7 @@
     "round.mapreset.CommandManagerMapResetMixin",
     "round.mapreset.GameFunctionsMapResetMixin",
     "round.mapreset.MapVotingComponentMapResetMixin",
+    "round.mapreset.MapMonsterSpawnMixin",
     "round.mapreset.SlimeRegionStorageMixin",
     "compat.c2me.C2meStorageThreadMixin",
     "round.mapreset.SlimeRegionStorageInvoker",

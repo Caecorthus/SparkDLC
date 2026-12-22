@@ -78,7 +78,9 @@ public final class NativeSlimeRetirementGameTest implements FabricGameTest {
         NbtCompound properties = source.getServer().getSaveProperties().cloneWorldNbt(source.getRegistryManager(), null);
         properties.putLong("Time", 1234);
         properties.putLong("DayTime", 6000);
+        properties.putByte("Difficulty", (byte) 3);
         properties.put("GameRules", source.getGameRules().toNbt());
+        properties.getCompound("GameRules").putString("doMobSpawning", "true");
         NbtCompound metadata = new NbtCompound();
         metadata.putString("MapId", mapId);
         metadata.putInt("DataVersion", SharedConstants.getGameVersion().getSaveVersion().getId());
@@ -143,6 +145,8 @@ public final class NativeSlimeRetirementGameTest implements FabricGameTest {
         ServerWorld world = instance.world();
         RegistryKey<World> runtimeKey = world.getRegistryKey();
         context.assertTrue(instance.frozen(), "prepared editor must boot frozen");
+        context.assertTrue(world.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL,
+                "the editor inherited a hard template's difficulty");
         context.assertTrue(instance.editor(), "prepared copy must be an editor copy");
         context.assertTrue(!instance.simulating(), "prepared copy must carry no simulation profile");
         context.assertTrue(server.getWorld(runtimeKey) == world, "prepared copy is not registered with the server");
@@ -154,6 +158,10 @@ public final class NativeSlimeRetirementGameTest implements FabricGameTest {
             // session's simulation profile.
             CompletableFuture<Boolean> activated = atEnd(() -> {
                 instance.activate();
+                instance.setSimulating(true);
+                context.assertTrue(world.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL
+                                && !world.spawnEntity(new net.minecraft.entity.mob.ZombieEntity(world)),
+                        "full simulation allowed monsters in the editor");
                 instance.setSimulating(false);
                 return null;
             });

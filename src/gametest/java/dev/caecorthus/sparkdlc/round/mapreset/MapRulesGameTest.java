@@ -284,6 +284,25 @@ public final class MapRulesGameTest implements FabricGameTest {
         context.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_peaceful")
+    public void lobbyIsPeacefulAndRejectsMonsters(TestContext context) {
+        var lobby = context.getWorld().getServer().getOverworld();
+        context.assertTrue(lobby.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL, "the lobby is not peaceful");
+        var zombie = new net.minecraft.entity.mob.ZombieEntity(lobby);
+        var cow = net.minecraft.entity.EntityType.COW.create(lobby);
+        try {
+            var pos = context.getAbsolutePos(new net.minecraft.util.math.BlockPos(2, 2, 2));
+            zombie.setPosition(Vec3d.ofBottomCenter(pos));
+            cow.setPosition(Vec3d.ofBottomCenter(pos));
+            context.assertTrue(!lobby.spawnEntity(zombie), "a hostile mob entered the lobby");
+            context.assertTrue(lobby.spawnEntity(cow), "a peaceful animal was blocked");
+        } finally {
+            zombie.discard();
+            cow.discard();
+        }
+        context.complete();
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_bots")
     public void testBotsUseCarpetsCommandAndOnlyTouchTheirOwn(TestContext context) {
         context.assertTrue(LobbyBots.isBot("carpet.patches.EntityPlayerMPFake", "BOT12"), "a Carpet bot was not recognised");

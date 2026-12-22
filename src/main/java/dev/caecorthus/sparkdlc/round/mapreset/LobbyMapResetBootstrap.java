@@ -29,6 +29,9 @@ public final class LobbyMapResetBootstrap {
         ServerLifecycleEvents.SERVER_STOPPED.register(
                 dev.caecorthus.sparkdlc.round.mapreset.slime.SourceMapRetirement::executePendingPostShutdown);
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            // The lobby and legacy maps share the server difficulty. Native copies have their own level properties.
+            // 大厅与旧版地图共享存档难度，原生副本独立设置。
+            server.setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
             if (dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode.enabled(server)) {
                 // Old rounds: the Slime pipeline stays unstarted and the countdown is not parked by it.
                 // 旧版开局：Slime 流程不启动，倒计时也不被它停住。

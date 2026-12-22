@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.mixin.wathe.GameFunctionsAccessor;
 import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetRules;
+import dev.caecorthus.sparkdlc.round.mapreset.OpeningPositions;
 import dev.caecorthus.sparkdlc.round.mapreset.VoteParticipation;
 import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
@@ -20,6 +21,7 @@ import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.MapVotingComponent;
 import dev.doctor4t.wathe.config.datapack.MapRegistry;
 import dev.doctor4t.wathe.config.datapack.MapRegistryEntry;
+import dev.doctor4t.wathe.config.datapack.RoomConfig.SpawnPoint;
 import dev.doctor4t.wathe.game.GameFunctions;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -556,13 +558,15 @@ public final class SlimeMaps {
         GameWorldComponent lobbyGame = GameWorldComponent.KEY.get(lobby);
         GameWorldComponent arenaGame = GameWorldComponent.KEY.get(arena);
         try {
-            EntryPoint anchor;
-            try {
-                anchor = arenaStartAnchor(arena);
-            } catch (IllegalStateException unconfigured) {
-                // Nobody has been moved yet. Validation keeps such a map out of the vote; this is the last guard.
-                // 此时还没有移动任何玩家。校验本应让这样的地图进不了投票；这里是最后一道防线。
+            List<SpawnPoint> entries = OpeningPositions.arenaEntries(arena, roster.size());
+            if (entries == null) {
                 needsConfiguration(slot, List.of("missing_spawn"));
+                return;
+            }
+            if (entries.size() < roster.size() || !OpeningPositions.separateWaiting(lobby, roster)) {
+                cancelPendingStart();
+                tellLobby(lobby.getServer(), "message.sparkdlc.slime_map.not_enough_space",
+                        "There isn't enough space for everyone to stand apart. The round has not started.");
                 return;
             }
             NbtCompound settings = new NbtCompound();
@@ -582,7 +586,7 @@ public final class SlimeMaps {
             arenaGame.setFade(0);
             arenaGame.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
             for (ServerPlayerEntity player : roster) JOIN_ROUTES.remove(player.getUuid());
-            Boarding boarding = new Boarding(slot.runtime, anchor, new ArrayList<>(roster),
+            Boarding boarding = new Boarding(slot.runtime, entries, new ArrayList<>(roster),
                     MapRules.timeOfDay(mapConfig, lobbyRules), MapRules.timeFlow(mapConfig, lobbyRules));
             waitingStart = new Start(start.source(), mode, start.effect(), start.time(), boarding);
         } catch (RuntimeException error) {
@@ -592,8 +596,8 @@ public final class SlimeMaps {
         }
     }
 
-    /** The lobby drives the preview against the frozen map's rules. Never park the roster on the one entry point.
-     * 大厅按冻结副本的规则推进预抽。所有人共用的入口只用于正式开局时的瞬间中转。
+    /** The frozen map stays empty during the preview. Disconnects can only shrink the roster.
+     * 预抽期间冻结副本保持无人。断线只会缩短名单，预留的落点仍然够用。
      */
     private static void dispatch(Slot slot, ServerWorld lobby, Boarding boarding) {
         if (slot.runtime != boarding.destination() || stopping || hasRunningArena()) {
@@ -617,9 +621,9 @@ public final class SlimeMaps {
             arenaGame.setFade(lobbyGame.getFade());
             arenaGame.setGameStatus(GameWorldComponent.GameStatus.STARTING);
             slot.startPlayers = roster.stream().map(ServerPlayerEntity::getUuid).collect(java.util.stream.Collectors.toUnmodifiableSet());
-            EntryPoint anchor = boarding.anchor();
-            for (ServerPlayerEntity player : roster) {
-                player.teleport(arena, anchor.x(), anchor.y(), anchor.z(), anchor.yaw(), anchor.pitch());
+            for (int i = 0; i < roster.size(); i++) {
+                SpawnPoint point = boarding.entries().get(i);
+                roster.get(i).teleport(arena, point.x(), point.y(), point.z(), point.yaw(), point.pitch());
             }
             waitingStart = null;
             lobbyGame.setFade(0);
@@ -774,22 +778,6 @@ public final class SlimeMaps {
                 id(slot.key), describe(error)));
         tellLobby(server, "message.sparkdlc.slime_map.start_failed", "The round could not start. Everyone is back in the lobby.");
     }
-
-    private static EntryPoint arenaStartAnchor(ServerWorld arena) {
-        var enhancements = dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent.KEY.get(arena);
-        for (int room = 1; room <= enhancements.getRoomCount(); room++) {
-            var point = enhancements.getSpawnPointForPlayer(room, 0).orElse(null);
-            if (point != null) return new EntryPoint(point.x(), point.y(), point.z(), point.yaw(), point.pitch());
-        }
-        var variables = MapVariablesWorldComponent.KEY.get(arena);
-        var spawn = variables.getSpawnPos();
-        if (spawn == null || !variables.getPlayArea().contains(spawn.pos)) {
-            throw new IllegalStateException("Set an absolute match spawn inside the play area for a map without rooms");
-        }
-        return new EntryPoint(spawn.pos.x, spawn.pos.y, spawn.pos.z, spawn.yaw, spawn.pitch);
-    }
-
-    private record EntryPoint(double x, double y, double z, float yaw, float pitch) { }
 
     public static ServerWorld roundCommandWorld(ServerWorld world) {
         if (LegacyMapMode.enabled(world)) return world;
@@ -1549,7 +1537,7 @@ public final class SlimeMaps {
     /** Keep the original connections, not just UUIDs: a reconnect during the opening is an observer.
      * 保留原连接对应的玩家实体，而不只记 UUID：开场期间重连的玩家应当观战。
      */
-    private record Boarding(NativeSlimeWorld destination, EntryPoint anchor, List<ServerPlayerEntity> players,
+    private record Boarding(NativeSlimeWorld destination, List<SpawnPoint> entries, List<ServerPlayerEntity> players,
                             int timeOfDay, int timeFlow) { }
     private record SaveWork(Slot slot, SlimeMapSnapshot.Capture capture, CompletableFuture<SlimeTemplateStore.Published> result) { }
     private static final class Slot {

@@ -1,9 +1,13 @@
 package dev.caecorthus.sparkdlc.gamemode;
 
 import dev.caecorthus.sparkdlc.mixin.wathe.GameFunctionsAccessor;
+import dev.caecorthus.sparkdlc.round.mapreset.OpeningPositions;
 import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
+import dev.doctor4t.wathe.cca.AutoStartComponent;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.text.Text;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,6 +37,26 @@ public final class DrawPreview {
     /** Only same-world rounds read the live ready area. / 只有同世界开局才实时读取准备区。 */
     public static List<ServerPlayerEntity> readyPlayers(ServerWorld world, @Nullable List<ServerPlayerEntity> roster) {
         return roster == null ? GameFunctionsAccessor.sparkdlc$getReadyPlayerList(world) : new ArrayList<>(roster);
+    }
+
+    /** A null result cancels this initialization. Shared lobbies already reserved the waiting positions.
+     * 返回 null 表示本次初始化已取消。共享大厅已提前预留等候位置。
+     */
+    public static @Nullable List<ServerPlayerEntity> openingPlayers(ServerWorld world,
+                                                                   @Nullable List<ServerPlayerEntity> roster) {
+        List<ServerPlayerEntity> players = readyPlayers(world, roster);
+        if (roster != null || OpeningPositions.separateWaiting(world, players)) {
+            return players;
+        }
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        game.setFade(0);
+        game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+        AutoStartComponent.KEY.get(world).reset();
+        Text message = Text.translatable("message.sparkdlc.slime_map.not_enough_space");
+        for (ServerPlayerEntity player : players) {
+            player.sendMessage(message, false);
+        }
+        return null;
     }
 
     /** Anchors belong to the waiting players, not the map used for the draw. / 锚点属于等候的玩家，而非用于预抽的地图。 */

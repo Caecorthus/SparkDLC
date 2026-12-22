@@ -129,6 +129,25 @@ public final class DualSelectGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void crowdedReadyAreaCancelsBeforeBoarding(TestContext test) {
+        try (Table table = new Table(test)) {
+            List<ServerPlayerEntity> players = table.add(5);
+            Vec3d at = players.getFirst().getPos();
+            for (ServerPlayerEntity player : players) {
+                player.setPosition(at);
+            }
+            table.ready();
+            require(DualSelectService.holdStart(table.world), "the cancelled start reached Wathe's deal");
+            require(table.pick.phase() == DualRoleSelectionComponent.Phase.IDLE
+                            && table.game.getGameStatus() == GameWorldComponent.GameStatus.INACTIVE
+                            && table.game.getFade() == 0,
+                    "a ready area with space for one player left the roster in the opening");
+            require(players.stream().allMatch(player -> at.equals(player.getPos())), "only part of the roster moved");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void murderBoardsWithTheEffectiveFactionBeforeDealingOnce(TestContext test) {
         try (Table table = new Table(test)) {
             table.game.setGameMode(WatheGameModes.MURDER);

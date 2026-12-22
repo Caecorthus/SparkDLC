@@ -159,7 +159,8 @@ public final class SelfSelectService {
         SelfSelectComponent board = board(server);
         SelfSelectOpening current = current(server);
         if (current == null) {
-            return begin(world, game, DrawPreview.readyPlayers(world, roster));
+            List<ServerPlayerEntity> players = DrawPreview.openingPlayers(world, roster);
+            return players == null || begin(world, game, players);
         }
         if (!world.getRegistryKey().equals(current.worldKey)) {
             // A second self-select round elsewhere waits for this opening to finish.

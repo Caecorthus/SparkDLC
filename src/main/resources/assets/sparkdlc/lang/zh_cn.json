@@ -831,6 +831,7 @@
   "message.sparkdlc.slime_map.start_in_lobby": "请在公共大厅发起下一局。",
   "message.sparkdlc.slime_map.no_selection": "请先投票或选择一张比赛地图。",
   "message.sparkdlc.slime_map.no_ready_area": "请先在编辑面板中设置公共大厅准备区。",
+  "message.sparkdlc.slime_map.not_enough_space": "没有足够的空位让大家分开站。这一局没有开始。",
   "commands.sparkdlc.mapedit.lobby_save_failed": "大厅配置保存失败：%s",
   "message.sparkdlc.slime_map.failed": "这张地图加载失败了，请等待更换地图。",
   "message.sparkdlc.slime_map.failed_operator": "[SparkDLC] 地图 %s 失败：%s。在 /sparkdlc slimeMap retry 成功或重新发布之前，它不进入地图投票。",

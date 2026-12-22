@@ -422,6 +422,19 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         if (!condition) throw new GameTestException(message);
     }
 
+    private static void expectSeparate(List<ServerPlayerEntity> players, Box area) {
+        for (int i = 0; i < players.size(); i++) {
+            ServerPlayerEntity player = players.get(i);
+            expect(area.contains(player.getPos()), "opening position outside the area: " + player.getPos());
+            expect(player.getServerWorld().isBlockSpaceEmpty(player, player.getBoundingBox()),
+                    "opening position inside terrain: " + player.getPos());
+            for (int j = 0; j < i; j++) {
+                expect(!player.getBoundingBox().intersects(players.get(j).getBoundingBox()),
+                        "opening stacked players at " + player.getPos() + " and " + players.get(j).getPos());
+            }
+        }
+    }
+
     private static boolean near(Vec3d actual, Vec3d expected) {
         return actual.squaredDistanceTo(expected) < 1.0E-6;
     }
@@ -1131,6 +1144,9 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             expect(selfSelect != null, "the self-select mode is not registered");
             expect(opening.phase() == SelfSelectComponent.Phase.IDLE && SelfSelectFlowAccess.opening(server) == null
                     && !SelfSelectComms.isOpen(), "a self-select opening is already running");
+            for (BlockPos floor : BlockPos.iterate(origin.add(-2, 0, -2), origin.add(2, 0, 2))) {
+                lobby.setBlockState(floor, Blocks.STONE.getDefaultState());
+            }
             for (int seat = 0; seat < 12; seat++) table.add(onlineActor(lobby, "FlowSelf" + seat, inReadyArea));
             watchSelfSelect(server);
             startsBefore[0] = selfSelectStarts;
@@ -1147,6 +1163,7 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             if (opening.phase() == SelfSelectComponent.Phase.IDLE) return false;
             expect(opening.phase() == SelfSelectComponent.Phase.CHOOSING && SelfSelectFlowAccess.runsIn(server, arena),
                     "the opening did not use the destination map");
+            expectSeparate(table, lobbyAreas.getReadyArea());
             held.set(SelfSelectFlowAccess.opening(server));
             table.getFirst().getInventory().setStack(0, new ItemStack(Items.DIAMOND));
             firstSeen[0] = server.getTicks();
@@ -1251,6 +1268,7 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
                         player.getGameProfile().getName() + " lacks a trait the opening showed: " + shownTraits.get(player.getUuid()));
             }
             expect(table.stream().allMatch(player -> player.getServerWorld() == arena), "a player left the copy at the start");
+            expectSeparate(table, PLAY_AREA);
             expect(SlimeMaps.lockedStartPlayers(arena) == null, "the start roster stayed locked after the round started");
             expect(voter.get().getServerWorld() == arena && voter.get().isSpectator(),
                     "the observer does not watch the started round");

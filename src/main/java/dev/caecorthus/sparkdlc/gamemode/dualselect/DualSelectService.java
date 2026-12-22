@@ -90,7 +90,10 @@ public final class DualSelectService {
         }
         DualRoleSelectionComponent pick = pick(world.getServer());
         return switch (pick.phase()) {
-            case IDLE -> deal(world, game, pick, DrawPreview.readyPlayers(world, roster));
+            case IDLE -> {
+                List<ServerPlayerEntity> players = DrawPreview.openingPlayers(world, roster);
+                yield players == null || deal(world, game, pick, players);
+            }
             case CHOOSING, BOARDING -> {
                 if (!world.getRegistryKey().equals(pick.worldKey())) {
                     // A second round elsewhere waits for this opening to finish.

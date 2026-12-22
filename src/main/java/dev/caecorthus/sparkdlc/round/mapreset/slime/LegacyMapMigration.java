@@ -29,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p><b>Entry point of a map without rooms.</b> Wathe kept such a map's {@code spawnPos} at its lobby and moved each
  * ready player into the play area by {@code playAreaOffset} from where they stood in the ready area (plus one block
- * up). A match copy has neither a ready area nor that offset: everyone enters at one absolute spawn inside the play
+ * up). A match copy has neither a ready area nor that offset: players spread around one absolute spawn inside the play
  * area. {@link #migrate} derives that spawn from the legacy data — where a player standing at the legacy spawn, or
  * else in the ready area, would have landed — and stores it as the map's {@code spawnPos}. A map that already has
  * rooms, or whose spawn is already inside the play area, is left alone. When no landing point lies inside the play
@@ -41,7 +41,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>旧版 Wathe 地图在成为模板时需要做一次的事。
  * <b>无房间地图的入场点。</b>Wathe 把这类地图的 {@code spawnPos} 留在大厅，开局时按 {@code playAreaOffset} 把准备区里的
- * 每名玩家从其站立位置平移进游玩区（再抬高一格）。比赛副本既没有准备区也没有该偏移：所有人从游玩区内的一个绝对出生点入场。
+ * 每名玩家从其站立位置平移进游玩区（再抬高一格）。比赛副本既没有准备区也没有该偏移：玩家在游玩区内的绝对出生点附近分散入场。
  * {@link #migrate} 用旧数据推出这个出生点——站在旧出生点（否则站在准备区内）的玩家原本会落到的位置——并写成地图的
  * {@code spawnPos}。已有房间或出生点已在游玩区内的地图保持不变。没有任何落点位于游玩区内时不写入，
  * {@link #problems} 会把地图报告为待配置。

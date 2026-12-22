@@ -831,6 +831,7 @@
   "message.sparkdlc.slime_map.start_in_lobby": "Start the next round from the shared lobby.",
   "message.sparkdlc.slime_map.no_selection": "Vote for or select a match map first.",
   "message.sparkdlc.slime_map.no_ready_area": "Set the shared lobby ready area in the map editor first.",
+  "message.sparkdlc.slime_map.not_enough_space": "There isn't enough space for everyone to stand apart. The round has not started.",
   "commands.sparkdlc.mapedit.lobby_save_failed": "Could not save the shared lobby configuration: %s",
   "message.sparkdlc.slime_map.failed": "This map could not be loaded. Please wait for another map.",
   "message.sparkdlc.slime_map.failed_operator": "[SparkDLC] Map %s failed: %s. It is out of the map vote until /sparkdlc slimeMap retry succeeds or it is published again.",

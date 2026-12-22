@@ -7,6 +7,8 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.attack.api.AttackScope;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
+import dev.caecorthus.sparkdlc.item.tofana.TofanaRules;
+import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodChaseRuntime;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.doctor4t.wathe.api.event.ShouldPiercePsychoArmour;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
@@ -157,6 +159,12 @@ public final class WathePsychoArmourCompat {
      */
     public static int pierceInClassicKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
                                           Identifier deathReason, int armour, String source) {
+        // Tofana retaliates via this kill in both modes. Skip only the chase layer, not the Stowaway reward before it.
+        // 仙液反噬在两种模式下都走这次击杀。只跳过追杀自带的一层，不跳过此前的偷渡客奖励盾。
+        if (armour == 1 && TofanaRules.DEATH_REASON_ID.equals(deathReason)
+                && PigGodChaseRuntime.ownsPsychoShield(victim)) {
+            return 0;
+        }
         PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(victim);
         int left = armour;
         while (left > 0 && ClassicProtection.pierceNativeLayer(victim)) {

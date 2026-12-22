@@ -7,6 +7,8 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskRewards;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.item.tofana.TofanaProtectionService;
+import dev.caecorthus.sparkdlc.item.tofana.TofanaRules;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskKind;
 import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
@@ -71,6 +73,7 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -612,6 +615,33 @@ public final class RoleTuningGameTest implements FabricGameTest {
             round.kill(officer, killer);
             test.assertFalse(round.dead(officer), "the chase shield stops the first knife hit");
             test.assertEquals(0, PlayerPsychoComponent.KEY.get(officer).getArmour(), "no second layer remains");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void tofanaRetaliatesAgainstTheChasingPigGod(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            var officer = round.add(SparkDlcRoles.pigGod(), 0);
+            var maiden = round.add(SparkDlcRoles.witchMaiden(), 2);
+            maiden.getInventory().setStack(4, SparkDlcItems.tofanaElixir().getDefaultStack());
+            var chase = WitchPlayerComponent.KEY.get(officer);
+            PigGodChaseRuntime.begin(officer, chase, PigGodRules.FREEZE_TICKS, PigGodRules.CHASE_TICKS);
+            var armour = PlayerPsychoComponent.KEY.get(officer);
+            test.assertEquals(1, armour.getArmour(), "the chase grants a shield");
+            officer.setStackInHand(Hand.MAIN_HAND, WatheItems.BAT.getDefaultStack());
+            var charge = LivingEntity.class.getDeclaredField("lastAttackedTicks");
+            charge.setAccessible(true);
+            charge.setInt(officer, 100);
+            officer.attack(maiden);
+            test.assertFalse(round.dead(maiden), "the elixir saves the Witch Maiden from the bat");
+            test.assertEquals(0, maiden.getInventory().count(SparkDlcItems.tofanaElixir()), "the elixir was spent");
+            invoke(TofanaProtectionService.class, "drainRetaliations", new Class<?>[0], null);
+            invoke(TofanaProtectionService.class, "drainRetaliations", new Class<?>[0], null);
+            test.assertTrue(round.dead(officer), "the elixir must kill the chasing Pig God; shields left: "
+                    + armour.getArmour());
+            test.assertEquals(TofanaRules.DEATH_REASON_ID, DEATH_REASONS.remove(officer.getUuid()), "retaliation");
+            test.assertEquals(maiden.getUuid(), KILLERS.remove(officer.getUuid()), "the Witch Maiden gets the kill");
         }
         test.complete();
     }

@@ -24,6 +24,8 @@ public final class HandcuffsRules {
     public static final String SHOP_ENTRY_ID = "sparkdlc_handcuffs";
     /** Base price before any discount (Charisma), owner 2026-12-16: "100块". / 未计折扣（魅力）的原价，所有者 2026-12-16。 */
     public static final int SHOP_PRICE = 100;
+    public static final int OPENING_COOLDOWN_TICKS = 45 * 20;
+    public static final int PURCHASE_COOLDOWN_TICKS = 30 * 20;
     /** {@code SparkFactionApi.canAffectPlayer} action id of putting cuffs on and of taking them off. / 戴上与取下手铐的 canAffectPlayer 行为 id。 */
     public static final Identifier ACTION_ID = SparkDLC.id("handcuffs");
 

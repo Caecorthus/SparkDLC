@@ -59,6 +59,13 @@ public final class PigGodChaseRuntime {
         }
     }
 
+    /** A chase can borrow an existing psycho without owning its shield. / 追杀也能沿用已有的疯魔，此时护盾不属于追杀。 */
+    public static boolean ownsPsychoShield(ServerPlayerEntity player) {
+        WitchPlayerComponent component = WitchPlayerComponent.KEY.get(player);
+        return component.isPigChaseActive() && component.pigChaseState().ownsPsycho()
+                && PigGodRules.isPigGod(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
+    }
+
     public static void clear(ServerPlayerEntity player, WitchPlayerComponent component) {
         clear(player, component, true);
     }

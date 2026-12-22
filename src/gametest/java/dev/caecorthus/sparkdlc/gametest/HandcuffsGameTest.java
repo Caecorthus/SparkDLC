@@ -548,12 +548,30 @@ public final class HandcuffsGameTest implements FabricGameTest {
             }
 
             PlayerShopComponent shop = buy(insider, HandcuffsRules.SHOP_ENTRY_ID, 250);
+            check(shop.getBalance() == 250 && count(insider, SparkDlcItems.handcuffs()) == 0,
+                    "the shop refuses the cuffs at round start");
+            int row = ids(ShopUtils.getShopEntriesForPlayer(insider)).indexOf(HandcuffsRules.SHOP_ENTRY_ID);
+            buyCuffsAfter(shop, row, 45 * 20);
             check(shop.getBalance() == 150 && count(insider, SparkDlcItems.handcuffs()) == 1,
                     "buying charges 100 and hands over one pair: " + shop.getBalance());
+            buyCuffsAfter(shop, row, 30 * 20);
+            check(shop.getBalance() == 50 && count(insider, SparkDlcItems.handcuffs()) == 2,
+                    "a second pair is available after 30 s");
         } finally {
             stage.restore();
         }
         context.complete();
+    }
+
+    private static void buyCuffsAfter(PlayerShopComponent shop, int row, int ticks) {
+        int balance = shop.getBalance();
+        for (int tick = 1; tick < ticks; tick++) {
+            shop.serverTick();
+        }
+        shop.tryBuy(row);
+        check(shop.getBalance() == balance, "one tick before " + ticks + " the shop still refuses the cuffs");
+        shop.serverTick();
+        shop.tryBuy(row);
     }
 
     /** A wearer who really dies is no longer cuffed. */

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.prophet;
 
+import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.net.OpenProphecyS2CPacket;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
@@ -194,7 +195,7 @@ public final class ProphetProphecyService {
         }
         shop.addToBalance(-ProphetRules.PROPHECY_COIN_COST);
         WitchSkillUseService.startDedicatedSkillCooldown(player, ProphetRules.PROPHECY_ID);
-        // W11 tracks the actual culprit even if absent from the list. / W11 只记真凶，即便其不在名单上。
+        // W11 tracks only the actual culprit, never the decoys. / W11 只记真凶，不记干扰项。
         AchievementRecords.prophecy(player, victim, guess.id(), verdict.isCorrect(), attempt,
                 verdict == Verdict.CORRECT_KILLER ? death.responsible() : null);
         // Private chat line and sound: nobody else learns that a Prophecy happened. / 私有聊天与音效：其他人不会得知发生了预言。
@@ -207,15 +208,23 @@ public final class ProphetProphecyService {
     }
 
     private static String suspectNames(ServerPlayerEntity prophet, UUID culprit) {
-        Map<UUID, String> living = new HashMap<>();
-        for (ServerPlayerEntity player : prophet.getServerWorld().getPlayers()) {
+        ServerWorld world = prophet.getServerWorld();
+        Map<UUID, String> names = new HashMap<>();
+        for (ServerPlayerEntity player : world.getPlayers()) {
             if (GameFunctions.isPlayerPlayingAndAlive(player)) {
-                living.put(player.getUuid(), player.getGameProfile().getName());
+                names.put(player.getUuid(), player.getGameProfile().getName());
             }
         }
-        List<UUID> suspects = ProphetProphecyRules.suspects(prophet.getUuid(), culprit, living.keySet(),
+        List<UUID> suspects = ProphetProphecyRules.suspects(prophet.getUuid(), culprit, names.keySet(),
                 ThreadLocalRandom.current());
-        return suspects.isEmpty() ? "?" : String.join(", ", suspects.stream().map(living::get).toList());
+        // Wathe keeps dead players' profiles, but they must not count towards the draw.
+        // Wathe 保留死者的档案，但抽取名单时不能把死者计入存活人数。
+        names.computeIfAbsent(culprit, id -> {
+            GameProfile profile = GameWorldComponent.KEY.get(world).getGameProfiles().get(id);
+            return profile != null ? profile.getName()
+                    : ProphetDeathLedger.get(world, id).map(ProphetDeathRecord::victimName).orElse("?");
+        });
+        return String.join(", ", suspects.stream().map(names::get).toList());
     }
 
     private static String packetName(ProphetDeathRecord record) {

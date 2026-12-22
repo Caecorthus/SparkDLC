@@ -112,17 +112,15 @@ public final class ProphetProphecyRules {
         return (current == null ? 0 : current.excluded().size()) + 1;
     }
 
-    /** The Prophet counts towards the size but is never a decoy. A living culprit has no fixed position.
-     * 先知计入存活人数，但不充当干扰项。存活的真凶在名单中的位置随机。 */
+    /** The Prophet counts towards the size but is never a decoy. Even a dead culprit takes one random slot.
+     * 先知计入存活人数，但不充当干扰项。真凶即使已死，也会随机占一个名额。 */
     static List<UUID> suspects(UUID prophet, UUID culprit, Set<UUID> living, RandomGenerator random) {
         int count = Math.max(1, living.size() / ALIVE_PER_SUSPECT);
         List<UUID> pool = new ArrayList<>(living);
         pool.remove(prophet);
         pool.remove(culprit);
         Collections.shuffle(pool, random);
-        if (living.contains(culprit)) {
-            pool.add(random.nextInt(count), culprit);
-        }
-        return pool.subList(0, Math.min(count, pool.size()));
+        pool.add(random.nextInt(count), culprit);
+        return pool.subList(0, count);
     }
 }

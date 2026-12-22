@@ -445,8 +445,9 @@ Current build baseline:
   Client: `client/role/civilian/bartender/ShakerScreen`; checks: `BartenderGameTest`.
 - `role/civilian/piggod/`: Pig God is a civilian police variant (`PoliceSlotAssignmentService`, `PoliceRoles`),
   with a starter revolver (one if missing on a late grant too) and Vigilante post-shot cooldown and mood treatment.
-  The chase keeps Wathe's one starting psycho layer. `PigChaseMusic` sends the clip to the round world, not just
-  tracking clients; `PigChaseSound` is listener-relative and late joiners start partway through.
+  The chase keeps Wathe's one starting psycho layer, but that layer cannot block Tofana retaliation during the chase.
+  `PigChaseMusic` sends the clip to the round world, not just tracking clients; `PigChaseSound` is listener-relative
+  and late joiners start partway through.
 - `role/killer/serialkiller/`: `SerialKillerConstants.PSYCHO_PRICE` is 500 coins. `ConscienceSerialKillerService`
   replaces the native row for this role only and keeps the 250-coin Conscience price.
 - `role/civilian/prophet/`: passive Death Sense (world-wide corpse pulse every 60 s; skips Scavenger-hidden bodies and,
@@ -478,8 +479,9 @@ Current build baseline:
     `sparkdlc:` death reason needs an owner-picked entry: the local `ProphetDeathCauseGroupTest` collects them from
     `SparkDlcDeathReasons`, the `death_reason.sparkdlc.*` lang keys and every `*DEATH_REASON*` constant, and fails
     on a missing one. The responsible player is the Judge attribution's actor, else the killer; a self-kill counts as
-    no killer. On a correct guess with a culprit, the server draws max(1, living / 6) living suspects at confirmation,
-    including the culprit if still alive, never the Prophet as a decoy. Only the shuffled names go to chat and the
+    no killer. On a correct guess with a culprit, the server draws max(1, living / 6) suspects at confirmation.
+    The culprit always takes one slot, even if dead. Decoys are living players other than the Prophet.
+    Only the shuffled names go to chat and the
     owner-only `KillerName` field; the achievement keeps the true culprit. Each ledger death carries a serial;
     a Prophecy record made against an earlier death of the same victim (revived, then killed again) is
     treated as fresh. Never in the Witch skill panel;
@@ -8849,7 +8851,8 @@ disconnect,
 `ResetPlayer`, the end of the round, and a server tick that finds a wearer no longer playing and alive. Three replay
 lines (`HandcuffsReplay`: cuffed, taken off, broken). What stays with the roles (`HandcuffsRules.isLawRole`, the one
 predicate: `PoliceRoles.contains` or `InsiderParticipation.isTeamRole`): the shop row (`HandcuffsShop`, last step of
-`FinalShopEntriesMixin`, also for a law role with no shop of its own) and the empty-hand take-off, a
+`FinalShopEntriesMixin`, also for a law role with no shop of its own; 45 s opening cooldown, 30 s after each purchase,
+never a delay on using a pair already in hand) and the empty-hand take-off, a
 `UseEntityCallback` in phase `sparkdlc:handcuffs_take_off` after the default one: a living law-role player with free
 hands and an empty main hand, not a Black Raven acting another role (`BlackRavenActingRole.isDisguised`, on both sides;
 its disguised shop has no cuffs row either), takes the cuffs off a cuffed player in sight and gets the pair

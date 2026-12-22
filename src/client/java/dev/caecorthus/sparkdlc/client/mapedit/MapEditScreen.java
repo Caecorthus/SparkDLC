@@ -3799,7 +3799,11 @@ public final class MapEditScreen extends Screen {
             if (!busy && !isPending) {
                 switch (state) {
                     case "ready" -> {
-                        overlayRow(y, tr("imports.inbox_import", name.isEmpty() ? fileName : name), "inboxImport:" + token);
+                        boolean reimport = entry.getBoolean("reimport");
+                        if (reimport) y = overlayParagraph(y, tr("imports.reimport_hint"), MUTED) + 2;
+                        Text action = reimport ? tr("imports.reimport", mapId)
+                                : tr("imports.inbox_import", name.isEmpty() ? fileName : name);
+                        overlayRow(y, action, "inboxImport:" + token);
                         y += ROW_H + 2;
                     }
                     case "failed" -> {

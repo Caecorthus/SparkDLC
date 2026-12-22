@@ -169,7 +169,27 @@ final class MapImportInbox {
             put(new Entry(token(path,stamp,""),path,stamp,System.nanoTime(),embedded,old==null?path.getFileName().toString():old.name(),kind,digest,"failed",reason==null?"Import failed":reason));
         }catch(IOException absent){/* A removed input has no actionable record. */}
     }
-    NbtList snapshot(){var result=new NbtList();entries.values().stream().sorted(Comparator.comparing((Entry e)->e.path().getFileName().toString()).thenComparing(e->e.map()==null?"":e.map().toString())).limit(MAX_FILES).forEach(e->{var tag=e.info();var detail=details.get(e.token());if(detail!=null)tag.put("bundle",detail.copy());result.add(tag);});return result;}
+    NbtList snapshot(java.util.function.Predicate<Identifier> canRestore) {
+        var result = new NbtList();
+        entries.values().stream().sorted(Comparator.comparing((Entry e) -> e.path().getFileName().toString())
+                .thenComparing(e -> e.map() == null ? "" : e.map().toString())).limit(MAX_FILES).forEach(entry -> {
+            var tag = entry.info();
+            // Offer an explicit import only in the response. A periodic scan must never undo a deletion.
+            // 只在回给管理员的列表里提供重导按钮，周期扫描保留删除结果。
+            if (entry.map() != null && switch (entry.state()) {
+                case "conflict", "duplicate", "imported", "blocked" -> canRestore.test(entry.map());
+                default -> false;
+            }) {
+                tag.putString("state", "ready");
+                tag.putString("message", "");
+                tag.putBoolean("reimport", true);
+            }
+            var detail = details.get(entry.token());
+            if (detail != null) tag.put("bundle", detail.copy());
+            result.add(tag);
+        });
+        return result;
+    }
     void clear(){entries.clear();paths.clear();bundles.clear();details.clear();}
     private void put(Entry e){if(e.kind().equals("bundle")){entries.put(e.token(),e);return;}String old=paths.put(e.path(),e.token());if(old!=null&&!old.equals(e.token()))entries.remove(old);entries.put(e.token(),e);}
     private static String token(Path path,Stamp stamp,String map){return hash((path.toAbsolutePath().normalize()+"|"+stamp+"|"+map).getBytes(java.nio.charset.StandardCharsets.UTF_8));}

@@ -7617,6 +7617,8 @@
   "screen.sparkdlc.mapedit.imports.inbox_state_failed": "%s · failed",
   "screen.sparkdlc.mapedit.imports.inbox_state_blocked": "%s · configuration or dependencies need attention",
   "screen.sparkdlc.mapedit.imports.inbox_import": "Import %s",
+  "screen.sparkdlc.mapedit.imports.reimport": "Reimport with original ID %s",
+  "screen.sparkdlc.mapedit.imports.reimport_hint": "The template was removed. Reimporting archives the old draft and recovery copy. Check the map before enabling voting again.",
   "screen.sparkdlc.mapedit.imports.inbox_retry": "Retry import",
   "screen.sparkdlc.mapedit.imports.inbox_copy_new_id": "Import a copy with a new ID",
   "screen.sparkdlc.mapedit.imports.inbox_new_id_confirm": "The map ID of %s is already taken. Keep the existing map and enter a new ID to import %s as an independent copy.",

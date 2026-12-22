@@ -1030,11 +1030,16 @@ public final class MapBundleImportGameTest implements FabricGameTest {
 
     private static Path writeWorldZip(MinecraftServer server, String scenario, String root,
             String zipName, String levelName) throws Exception {
+        return writeWorldZip(server, scenario, root, zipName, levelName, true);
+    }
+
+    static Path writeWorldZip(MinecraftServer server, String scenario, String root,
+            String zipName, String levelName, boolean furniture) throws Exception {
         Path scratch = server.getSavePath(WorldSavePath.ROOT)
                 .resolve("sparkdlc/world-gametest-" + RUN + "-" + scenario);
         Files.createDirectories(scratch);
         Path world = scratch.resolve("world-src");
-        writeChannelRecord(server, world, "region", new ChunkPos(0, 0), terrainRecord());
+        writeChannelRecord(server, world, "region", new ChunkPos(0, 0), furniture ? terrainRecord() : terrainRecord(new NbtList()));
         writeChannelRecord(server, world, "entities", new ChunkPos(0, 0), worldEntitiesRecord());
         Path data = Files.createDirectories(world.resolve("data"));
         Files.write(data.resolve("cardinal_world_components.dat"), cardinalDat());
@@ -1056,7 +1061,7 @@ public final class MapBundleImportGameTest implements FabricGameTest {
                         .getBytes(StandardCharsets.UTF_8));
         entries.put(root + "datapacks/default/data/wathe/areas/default.json",
                 worldAreasJson().getBytes(StandardCharsets.UTF_8));
-        entries.put(root + "immersive_furniture/hash/" + FURNITURE_HASH + ".nbt", furnitureDesignNbt());
+        if (furniture) entries.put(root + "immersive_furniture/hash/" + FURNITURE_HASH + ".nbt", furnitureDesignNbt());
         addTree(entries, root, world);
         Path zip = scratch.resolve(zipName);
         try (OutputStream output = Files.newOutputStream(zip);

@@ -7617,6 +7617,8 @@
   "screen.sparkdlc.mapedit.imports.inbox_state_failed": "%s · 失败",
   "screen.sparkdlc.mapedit.imports.inbox_state_blocked": "%s · 等待修复配置或依赖",
   "screen.sparkdlc.mapedit.imports.inbox_import": "导入 %s",
+  "screen.sparkdlc.mapedit.imports.reimport": "按原 ID 重新导入 %s",
+  "screen.sparkdlc.mapedit.imports.reimport_hint": "原模板已移除。重导时会另存旧草稿和恢复副本，完成后请核对地图再开启投票。",
   "screen.sparkdlc.mapedit.imports.inbox_retry": "重试导入",
   "screen.sparkdlc.mapedit.imports.inbox_copy_new_id": "以新 ID 导入副本",
   "screen.sparkdlc.mapedit.imports.inbox_new_id_confirm": "%s 的地图 ID 已被占用。保留现有地图，输入新 ID 把 %s 导入为独立副本。",

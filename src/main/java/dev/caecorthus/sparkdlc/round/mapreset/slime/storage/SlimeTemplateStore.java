@@ -519,6 +519,20 @@ public final class SlimeTemplateStore {
         }
     }
 
+    /** Move an already verified private staging file under the same lock as other create-only writes. */
+    public void installStaged(Path staged, String mapId) throws IOException {
+        validateMapId(mapId);
+        if (!mapId.equals(templateIdentity(staged))) throw new IOException("Staged template identity changed");
+        WriteSlot slot = acquireWriteSlot(mapId, true);
+        try {
+            Files.move(staged, slot.target());
+            forceDirectory(slot.target().getParent());
+        } finally {
+            releaseQuietly(slot.lock());
+            closeQuietly(slot.lockChannel());
+        }
+    }
+
     /**
      * Same-identity import: full verification, then the verified input bytes atomically moved
      * into place. Verification is complete before anything is written — whole-file SHA-256 and

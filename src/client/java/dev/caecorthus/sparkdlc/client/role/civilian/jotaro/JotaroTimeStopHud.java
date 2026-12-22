@@ -8,6 +8,7 @@ package dev.caecorthus.sparkdlc.client.role.civilian.jotaro;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.hud.CachedHudText;
 import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
+import dev.caecorthus.sparkdlc.client.timestop.TimeStopClient;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroComponent;
@@ -22,12 +23,12 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.text.Text;
 
 /**
- * Draws Jotaro's owner-only time-stop line ({@link JotaroTimeStopHudRules}). Reads only the local player's
- * real synced role and its owner-only {@link JotaroComponent} ready tick, counted down against the client world
- * clock for display; the server alone decides a request. Called by {@link JotaroClientModule} only on a confirmed
- * SparkDLC server. Role-owned presentation: never the {@code gui.sparkdlc.skills} panel.
- * 绘制承太郎仅本人可见的时停行（{@link JotaroTimeStopHudRules}）。只读取本地玩家同步的真实职业及其仅本人同步的
- * {@link JotaroComponent} 就绪刻，并依据客户端世界时钟倒数用于展示；请求是否生效只由服务端决定。仅在已确认的 SparkDLC
+ * Draws Jotaro's owner-only time-stop line ({@link JotaroTimeStopHudRules}). A running stop hides the key hint,
+ * not the cooldown counted against the client world clock; the server alone decides a request.
+ * Called by {@link JotaroClientModule} only on a confirmed SparkDLC server. Role-owned presentation: never the
+ * {@code gui.sparkdlc.skills} panel.
+ * 绘制承太郎仅本人可见的时停行（{@link JotaroTimeStopHudRules}）。时停期间隐藏按键提示，保留按客户端世界时钟
+ * 倒数的冷却；请求是否生效只由服务端决定。仅在已确认的 SparkDLC
  * 服务器上由 {@link JotaroClientModule} 调用。属于职业自有展示：绝不进入 {@code gui.sparkdlc.skills} 面板。
  */
 public final class JotaroTimeStopHud {
@@ -64,6 +65,9 @@ public final class JotaroTimeStopHud {
         }
         JotaroTimeStopHudRules.Line line = JotaroTimeStopHudRules.line(
                 JotaroComponent.KEY.get(player).timeStopCooldownRemaining(client.world.getTime()));
+        if (line.keyHint() && TimeStopClient.isActive()) {
+            return;
+        }
         // The corner row is taken by the shared witch skill line (defensive: a Jotaro has no witch skill id) or by
         // the Saint's Karma line, which any killer of a Hellfire Saint can carry, drawn flush in the corner.
         // 右下角这一行可能被共享魔女技能行占用（防御性处理：承太郎没有魔女技能 id），或被圣徒业报行占用（任何在地狱火

@@ -102,7 +102,7 @@ final class BearEconomyService {
      */
     static void tickPassiveIncome(ServerWorld world) {
         int income = passiveIncomeAt(world.getTime());
-        if (income <= 0) {
+        if (income <= 0 || !world.getTickManager().shouldTick()) {
             return;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(world);

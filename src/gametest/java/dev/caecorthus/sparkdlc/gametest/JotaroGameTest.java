@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
+import dev.caecorthus.sparkdlc.economy.RolePassiveIncome;
 import dev.caecorthus.sparkdlc.item.ripple.RippleService;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroComponent;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroEconomyService;
@@ -11,10 +12,15 @@ import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroLoadoutService;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroPassiveService;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroTimeStopService;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioComponent;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioTimeStopService;
+import dev.caecorthus.sparkdlc.timestop.TimeStopService;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceRoleCategory;
 import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -31,6 +37,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.math.Box;
+import net.minecraft.world.level.ServerWorldProperties;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -112,6 +119,65 @@ public final class JotaroGameTest implements FabricGameTest {
             check(!TimeStops.isFrozen(first), "the other one keeps moving");
         }
         context.complete();
+    }
+
+    /** A payday frozen by Dio pays only once, even if Jotaro presses G. / 迪奥停在发钱那一刻，承太郎按 G 也只发一次。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void diosTimeStopDoesNotRepeatPayday(TestContext context) {
+        ServerWorld world = context.getWorld();
+        ServerWorldProperties clock = world.getServer().getSaveProperties().getMainWorldProperties();
+        long before = world.getTime();
+        try (JotaroTestStage stage = new JotaroTestStage(context, "pay", false)) {
+            ServerPlayerEntity dio = stage.join("dio", SparkDlcRoles.dio(), 2.5, 4.5, 0.0F, null);
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity jotaro = stage.join("jotaro", SparkDlcRoles.jotaro(), 5.5, 4.5, 0.0F, heard);
+            PlayerShopComponent shop = PlayerShopComponent.KEY.get(jotaro);
+            clock.setTime(JotaroRules.PASSIVE_INCOME_INTERVAL_TICKS);
+            int expected = shop.getBalance() + JotaroRules.PASSIVE_INCOME;
+            tickIncome(world);
+            check(shop.getBalance() == expected, "one ordinary payday");
+
+            GameTimeComponent.KEY.get(world).time = 5 * 60 * 20;
+            PlayerShopComponent killer = PlayerShopComponent.KEY.get(dio);
+            int start = killer.getBalance();
+            WatheGameModes.MURDER.tickServerGameLoop(world, stage.game);
+            int paid = killer.getBalance();
+            check(paid > start, "Dio received ordinary income");
+            DioComponent state = DioComponent.KEY.get(dio);
+            state.recordFeed();
+            DioTimeStopService.tryUse(dio);
+            int remaining = TimeStops.remainingTicks(dio);
+            JotaroTimeStopService.tryUse(jotaro);
+            check(remaining > 0 && TimeStops.remainingTicks(dio) == remaining && state.charges() == 0 && state.uses() == 1
+                    && JotaroComponent.KEY.get(jotaro).timeStopReadyTick() == 0L
+                    && heard.contains("message.sparkdlc.jotaro.time_stop.busy"), "only Dio spent a use: " + heard);
+            check(shop.getBalance() == expected && killer.getBalance() == paid, "presses pay nothing");
+            for (int tick = 0; tick < 2; tick++) {
+                world.getTickManager().step();
+                WatheGameModes.MURDER.tickServerGameLoop(world, stage.game);
+                tickIncome(world);
+            }
+            check(shop.getBalance() == expected && killer.getBalance() == paid,
+                    "frozen payday: Jotaro " + expected + " -> " + shop.getBalance()
+                            + ", Dio " + paid + " -> " + killer.getBalance());
+
+            TimeStopService.endOn(world.getServer());
+            world.getTickManager().step();
+            clock.setTime(world.getTime() + JotaroRules.PASSIVE_INCOME_INTERVAL_TICKS);
+            WatheGameModes.MURDER.tickServerGameLoop(world, stage.game);
+            tickIncome(world);
+            check(shop.getBalance() == expected + JotaroRules.PASSIVE_INCOME && killer.getBalance() == paid + (paid - start),
+                    "both incomes resume on the next payday");
+        } finally {
+            clock.setTime(before);
+            world.getTickManager().step();
+        }
+        context.complete();
+    }
+
+    private static void tickIncome(ServerWorld world) {
+        RolePassiveIncome.tick(world, JotaroRules.PASSIVE_INCOME_INTERVAL_TICKS, JotaroRules::isJotaro,
+                JotaroRules.PASSIVE_INCOME, JotaroRules.PASSIVE_INCOME_NO_CAP);
     }
 
     /** A gun's cooldown is doubled for Jotaro in an ACTIVE round, and for nobody and nothing else. / 枪械冷却翻倍。 */

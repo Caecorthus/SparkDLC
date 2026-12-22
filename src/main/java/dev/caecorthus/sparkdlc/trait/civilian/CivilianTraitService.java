@@ -125,7 +125,7 @@ public final class CivilianTraitService {
 
     private static void tickWorld(ServerWorld world) {
         long time = world.getTime();
-        if (time == 0 || time % MONEY_TREE_INTERVAL_TICKS != 0) {
+        if (time == 0 || time % MONEY_TREE_INTERVAL_TICKS != 0 || !world.getTickManager().shouldTick()) {
             return;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(world);

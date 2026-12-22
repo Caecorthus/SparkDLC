@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.jotaro;
 
+import dev.caecorthus.sparkdlc.client.timestop.TimeStopClient;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.UseJotaroTimeStopC2SPacket;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -42,10 +43,9 @@ public final class JotaroClientModule {
      * Jotaro. / 本地玩家的真实职业是承太郎时，由 {@code SparkDLCClient} 的共享技能键分发器调用。
      */
     public static void onAbilityKey(MinecraftClient client) {
-        // Server authority: the client only sends the empty request and checks nothing; skipped only when the server
-        // has no receiver for it (fail closed).
-        // 服务端权威：客户端只发送空请求，不做任何检查；仅在服务端没有该请求的接收器时跳过（失败即关闭）。
-        if (client != null && client.player != null
+        // A press late in a stop could otherwise arrive after it ends and spend the next stop.
+        // 时停末尾按下的请求可能在恢复后才到达，误用下一次时停。
+        if (client != null && client.player != null && !TimeStopClient.isActive()
                 && ClientPlayNetworking.canSend(UseJotaroTimeStopC2SPacket.ID)) {
             ClientPlayNetworking.send(new UseJotaroTimeStopC2SPacket());
         }

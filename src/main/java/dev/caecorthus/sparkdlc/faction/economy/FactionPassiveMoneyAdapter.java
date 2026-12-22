@@ -15,7 +15,8 @@ public final class FactionPassiveMoneyAdapter {
      * 为没有进入 wathe 原生杀手路径的自定义阵营镜像杀手被动金钱 tick。
      */
     public static void applyCustomPassiveMoney(ServerWorld serverWorld, GameWorldComponent gameComponent) {
-        if (gameComponent.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) {
+        if (gameComponent.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
+                || !serverWorld.getTickManager().shouldTick()) {
             return;
         }
         int balanceToAdd = GameConstants.PASSIVE_MONEY_TICKER.apply(serverWorld.getTime());

@@ -63,7 +63,7 @@ final class NoaEconomyService {
      */
     private static void tickPassiveIncome(ServerWorld world) {
         int income = NoaRules.passiveIncomeAt(world.getTime());
-        if (income <= 0
+        if (income <= 0 || !world.getTickManager().shouldTick()
                 || GameWorldComponent.KEY.get(world).getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) {
             return;
         }

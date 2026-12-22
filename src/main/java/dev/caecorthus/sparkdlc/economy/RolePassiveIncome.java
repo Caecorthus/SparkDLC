@@ -27,7 +27,8 @@ public final class RolePassiveIncome {
      */
     public static void tick(ServerWorld world, int intervalTicks, Predicate<Role> isRole, int amount, int balanceCap) {
         long worldTime = world.getTime();
-        if (intervalTicks <= 0 || worldTime % intervalTicks != 0) {
+        // END_WORLD_TICK repeats the same world time during a stop. / 时停期间 END_WORLD_TICK 会反复读到同一世界刻。
+        if (intervalTicks <= 0 || worldTime % intervalTicks != 0 || !world.getTickManager().shouldTick()) {
             return;
         }
 

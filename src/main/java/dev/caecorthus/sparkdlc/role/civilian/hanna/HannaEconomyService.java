@@ -66,7 +66,7 @@ final class HannaEconomyService {
 
     private static void tickPassiveIncome(ServerWorld world) {
         int income = HannaRules.passiveIncomeAt(world.getTime());
-        if (income <= 0
+        if (income <= 0 || !world.getTickManager().shouldTick()
                 || GameWorldComponent.KEY.get(world).getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) {
             return;
         }

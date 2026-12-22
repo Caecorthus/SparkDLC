@@ -30,6 +30,9 @@ import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantEnvironm
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantLifeService;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules.Fear;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanMomentService;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanPlayerComponent;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanRules;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadRules;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithSettings;
@@ -766,6 +769,44 @@ public final class RemiliaGameTest implements FabricGameTest {
                     "a player who is alive again is not turned: answered " + turned + ", role "
                             + stage.game.getRole(back).identifier() + ", corpses " + stage.bodiesOf(back).size());
         } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /** Filling the Charon's last place frees the other player's prompt for Remilia. / 卡戎名额满后，另一位死者仍能收到蕾米莉亚的邀请。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void oneSoulPlaceStillAsksBothAndWithdrawsTheUnusedOffer(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity charon = stage.join("rq_charon", SparkDlcRoles.ferryman(), -2.0, 0.0, null);
+            ServerPlayerEntity remilia = stage.join("rq_master", SparkDlcRoles.remilia(), -1.0, 0.0, null);
+            ServerPlayerEntity marked = stage.join("rq_marked", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+            ServerPlayerEntity soul = stage.join("rq_soul", WatheRoles.CIVILIAN, 2.0, 0.0, null);
+            GameFunctions.killPlayer(marked, true, remilia, GameConstants.DeathReasons.KNIFE);
+            GameFunctions.killPlayer(soul, true, remilia, GameConstants.DeathReasons.KNIFE);
+            for (ServerPlayerEntity dead : List.of(marked, soul)) {
+                announceOfferChannel(dead);
+                FerrymanPlayerComponent.KEY.get(charon).addFerried(dead.getUuid(), stage.bodyOf(dead).getUuid());
+            }
+            PlayerShopComponent shop = PlayerShopComponent.KEY.get(charon);
+            shop.setBalance(FerrymanRules.MOMENT_PRICE);
+            shop.tryBuy(ShopUtils.getShopEntriesForPlayer(charon).stream().map(ShopEntry::id).toList()
+                    .indexOf(FerrymanRules.MOMENT_SHOP_ENTRY_ID));
+            check(RevivalOffers.hasOpenOffer(marked) && RevivalOffers.hasOpenOffer(soul)
+                    && shop.getBalance() == FerrymanRules.MOMENT_PRICE, "both souls are asked before payment");
+            invoke(RevivalOffers.class, "answer", new Class<?>[]{ServerPlayerEntity.class, UUID.class, boolean.class},
+                    soul, offersTo(soul).getFirst().token(), true);
+            check(stage.game.getRole(soul) == SparkDlcRoles.lostSoul() && shop.getBalance() == 0
+                    && !RevivalOffers.hasOpenOffer(marked) && !offersTo(marked).getLast().open(),
+                    "one acceptance fills the quota and closes the other offer");
+            RemiliaServantComponent.KEY.get(marked).setRiseTick(stage.world.getTime());
+            conversionTick(stage.world);
+            check(offersTo(marked).getLast().open() && RevivalOffers.hasOpenOffer(marked),
+                    "Remilia can ask the remaining dead player");
+            RevivalOffers.cancel(marked, offersTo(marked).getLast().token());
+        } finally {
+            FerrymanMomentService.end(stage.world);
             stage.restore();
         }
         context.complete();

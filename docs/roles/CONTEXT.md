@@ -2168,8 +2168,9 @@ Current build baseline:
     that are not an active Wraith. Consent step (PR #33): the
     Charon's click, checked for an active Charon, no running moment and enough gold, sends every eligible soul a
     revival offer (`round.revive.RevivalOffers`, 15 s; one per world at a time) and is denied with
-    `message.sparkdlc.revive_offer.pending`, so no gold or stock is spent. Once as many as the soul target have
-    accepted, or nobody is left waiting, and the round is still ACTIVE with the same active Charon online, the
+    `message.sparkdlc.revive_offer.pending`, so no gold or stock is spent. Even when bodies outnumber places, each
+    soul is asked; the first acceptances fill the places and the remaining offers are withdrawn. Once as many as the
+    soul target have accepted, or nobody is left waiting, and the round is still ACTIVE with the same active Charon online, the
     service replays the purchase through `PlayerShopComponent.tryBuy`, which re-checks stock, price and every other
     `ShopPurchase.BEFORE` listener, and `tryStart` raises only the accepted souls that are still eligible; nobody
     accepting tells the Charon `message.sparkdlc.revive_offer.denied`, the Charon dying, leaving or the round

@@ -260,7 +260,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   sabotage's own halt). The registrant writes the clock itself. Part of the core's contract.
 - **Revival offer**: `round/revive/RevivalOffers` (payloads in `RevivalOfferPackets`, screen in
   `client/round/RevivalOfferClient`). A role that wants to bring a dead round player back first asks them: a
-  confirm screen ("你感受到一股低语..." / "You sense a whisper...") that names nobody. One open offer per player;
+  confirm screen ("你感受到一股低语..." / "You sense a whisper...") that names nobody. The client keeps the pending
+  offer across screen changes, chimes only on first display and forgets it on answer, withdrawal or disconnect.
+  One open offer per player;
   only that player answers, once, with the offer's token, within 15 s, while the round is ACTIVE and they are still
   a dead spectator in the same world. The role's callback runs once, `true` only for a valid acceptance, `false`
   for a refusal, timeout, disconnect, revival by other means, the round leaving ACTIVE or `cancel`; a round

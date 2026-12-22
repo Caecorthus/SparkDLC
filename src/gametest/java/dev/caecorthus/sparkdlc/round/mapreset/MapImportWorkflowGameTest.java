@@ -541,6 +541,10 @@ public final class MapImportWorkflowGameTest implements FabricGameTest {
                 context.assertTrue(id.toString().equals(archive.mapId()), "Berry lost its identity");
                 context.assertTrue(config.getList("rooms", 10).size() == 8, "Berry lost its eight rooms: " + config);
                 context.assertTrue(config.contains("fog"), "Berry lost its fog settings");
+                context.assertTrue(MapEditEnvironment.validate(metadata).isEmpty(),
+                        "Berry cannot be saved: " + MapEditEnvironment.validate(metadata));
+                context.assertTrue(MapEditEnvironment.getNumber(metadata, MapEditEnvironment.NumberField.FOG_NIGHT_COLOR)
+                        == 0xE406060BL, "Berry lost the original night color");
                 MapBundleAssets.validate(archive, metadata);
                 long furniture = archive.entries().stream().filter(name -> name.startsWith("shared/immersive_furniture/hash/")).count();
                 context.assertTrue(furniture > 0, "Berry lost its shared furniture");

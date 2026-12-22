@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.util.Identifier;
@@ -66,6 +67,7 @@ public final class MapEditEnvironment {
     private static final double WIND_BOUND = 16.0;
     private static final double SNOW_DENSITY_BOUND = 4.0;
     private static final double COLOR_BOUND = 4294967295.0;
+    private static final Pattern NIGHT_COLOR = Pattern.compile("(?:#|0[xX])?([0-9a-fA-F]{1,8})");
 
     private static final MapEnhancementsConfiguration.SceneryConfig SCENERY_DEFAULT =
             MapEnhancementsConfiguration.SceneryConfig.DEFAULT;
@@ -267,24 +269,11 @@ public final class MapEditEnvironment {
         return null;
     }
 
-    /** Wathe's night_color codec accepts {@code #RRGGBB} / {@code 0xAARRGGBB} strings; the numeric model normalizes
-     * them to the unsigned 32-bit value. / Wathe 的 night_color codec 接受 {@code #RRGGBB} / {@code 0xAARRGGBB}
-     * 字符串；数值模型把它们归一化为无符号 32 位值。 */
+    /** Wathe accepts one to eight hex digits with an optional {@code #}, {@code 0x} or {@code 0X} prefix.
+     * Wathe 接受 1 至 8 位十六进制雾色，可带 {@code #}、{@code 0x} 或 {@code 0X} 前缀。 */
     static @Nullable Double parseHexColor(String text) {
-        String digits = null;
-        if (text.startsWith("#")) {
-            digits = text.substring(1);
-        } else if (text.startsWith("0x") || text.startsWith("0X")) {
-            digits = text.substring(2);
-        }
-        if (digits == null || digits.isEmpty() || digits.length() > 8) {
-            return null;
-        }
-        try {
-            return (double) Long.parseLong(digits, 16);
-        } catch (NumberFormatException malformed) {
-            return null;
-        }
+        var match = NIGHT_COLOR.matcher(text.trim());
+        return match.matches() ? (double) Long.parseLong(match.group(1), 16) : null;
     }
 
     /**

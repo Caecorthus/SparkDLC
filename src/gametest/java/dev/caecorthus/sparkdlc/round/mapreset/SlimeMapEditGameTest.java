@@ -388,6 +388,8 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             config.getCompound("MapConfiguration").getCompound(MapTaskConfiguration.KEY).putString("PrivateTaskField", "preserved-task-settings");
             ctx.assertTrue(SlimeMapEdits.writeConfig(mapIdentifier, config, revision),
                     "the valid environment write was rejected");
+            ctx.assertTrue("E406060B".equals(SlimeMapEdits.draftConfig(mapIdentifier).getCompound("MapConfiguration")
+                            .getCompound("fog").getString("night_color")), "saving another field changed the imported fog");
             var component = dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent.KEY.get(editWorld.get());
             ctx.assertTrue(component.getSceneryConfig().heightOffset() == 130,
                     "the live copy kept rendering the stale height after the write, got "
@@ -1166,6 +1168,9 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
         NbtCompound scenery = new NbtCompound();
         scenery.putInt("height_offset", 120);
         configuration.put("scenery", scenery);
+        NbtCompound fog = new NbtCompound();
+        fog.putString("night_color", "E406060B");
+        configuration.put("fog", fog);
         NbtCompound custom = new NbtCompound();
         custom.putString("motion", "static");
         custom.putDouble("wind_x", 3.0);

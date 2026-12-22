@@ -1130,6 +1130,10 @@ public final class SlimeMapEdits {
             union.add(METADATA_ENTRY);
             NbtCompound metadata = snapshot.metadata().copy();
             metadata.put("AssetPaths", assetPathsNbt(union));
+            if (metadata.contains("SharedAssets", NbtElement.LIST_TYPE)) {
+                MapBundleAssets.refreshEditedMapArt(metadata, snapshot.mutations());
+                MapBundleAssets.validate(new OverlayArchive(snapshot.baseline, snapshot.mutations(), true), metadata);
+            }
             if (snapshot.baseline.has(SlimeMapRepair.LEDGER_ENTRY)) {
                 MinecraftServer active = owner;
                 if (active == null) throw new IOException("Server stopped before repair validation");

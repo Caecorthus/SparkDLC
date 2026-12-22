@@ -1516,7 +1516,9 @@ public final class SlimeMapImports {
             if (!source.mapId().equals(original.getString("MapId"))) throw new IOException("metadata MapId does not match its container");
             SlimeDataUpgrades.requireSupportedVersion(original.getInt("DataVersion"), "template " + source.mapId());
             SlimeSourceWorldIO.validateDataAssetPaths(source, original);
-            MapBundleAssets.validate(source, original);
+            // Inbox imports never consult a local workspace, even for a replacement with the same ID.
+            boolean installedTemplate = input.importing() == null || input.directTemplate();
+            MapBundleAssets.validate(source, original, installedTemplate ? templateStore : null);
             var probe = SlimeDataUpgrades.session(Identifier.of(source.mapId()), original.getInt("DataVersion"));
             // A package whose exact bytes already passed this pipeline under the same game data version and content
             // registries has nothing left to upgrade: its record-by-record probe would only decompress every entry

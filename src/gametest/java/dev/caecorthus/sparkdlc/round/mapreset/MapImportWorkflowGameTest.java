@@ -181,6 +181,79 @@ public final class MapImportWorkflowGameTest implements FabricGameTest {
         context.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "published_art_recheck", tickLimit = 3000)
+    public void onlyAnExactLocalPublicationDraftCanConfirmStaleMapArt(TestContext context) throws Exception {
+        var world = context.getWorld();
+        var server = world.getServer();
+        var root = SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT));
+        var store = SlimeTemplateStore.shared(root);
+        var suffix = UUID.randomUUID().toString().replace("-", "");
+        var old = SlimeMapEditGameTest.mapArt(world, 7);
+        var edited = SlimeMapEditGameTest.mapArt(world, 53);
+        var checks = new java.util.LinkedHashMap<String, java.util.concurrent.CompletableFuture<NbtCompound>>();
+        var originals = new java.util.LinkedHashMap<Path, byte[]>();
+        var direct = Identifier.of("wathe", "direct" + suffix);
+        for (String scenario : java.util.List.of("exact", "wrongpin", "otheredit", "missing", "badpixels", "direct")) {
+            var id = Identifier.of("wathe", scenario + suffix);
+            byte[] replacement = scenario.equals("badpixels") ? new byte[]{1, 2, 3} : edited;
+            var metadata = new NbtCompound();
+            metadata.putString("MapId", id.toString());
+            metadata.putInt("DataVersion", SharedConstants.getGameVersion().getSaveVersion().getId());
+            metadata.put("DimensionOptions", SlimeSourceWorldIO.encodeDimensionOptions(world.getRegistryManager(),
+                    new DimensionOptions(world.getDimensionEntry(), world.getChunkManager().getChunkGenerator())));
+            var variables = new NbtCompound();
+            dev.doctor4t.wathe.cca.MapVariablesWorldComponent.KEY.get(world).writeToNbt(variables, world.getRegistryManager());
+            metadata.put("MapVariables", variables);
+            metadata.put("MapConfiguration", new NbtCompound());
+            SlimeMapEditGameTest.describeMapArt(metadata, old);
+            String revision;
+            try (var writer = store.beginNewCapture(id.toString())) {
+                writer.put("metadata.nbt", SlimeNbt.encode(metadata));
+                writer.put(SlimeMapEditGameTest.MAP_ART, replacement);
+                revision = writer.publish().revision();
+            }
+            var path = store.templatePath(id.toString());
+            originals.put(path, Files.readAllBytes(path));
+            if (!scenario.equals("missing")) {
+                var draft = new NbtCompound();
+                draft.putString("Format", "sparkdlc-slime-draft");
+                draft.putInt("Version", 1);
+                draft.putString("MapId", id.toString());
+                draft.putString("BaseRevision", scenario.equals("wrongpin") ? "older" : revision);
+                var changes = new NbtCompound();
+                changes.putByteArray(SlimeMapEditGameTest.MAP_ART, scenario.equals("otheredit") ? old : replacement);
+                draft.put("Mutations", changes);
+                var file = Files.createDirectories(root.resolve("_drafts")).resolve("wathe=3a" + id.getPath() + ".sdraft");
+                net.minecraft.nbt.NbtIo.writeCompressed(draft, file);
+                originals.put(file, Files.readAllBytes(file));
+            }
+            if (!id.equals(direct)) checks.put(scenario, SlimeMapImports.requestMapRecheck(server, id));
+        }
+        SlimeMapImports.requestScan(server);
+        await(context, server, 0, () -> checks.values().stream().allMatch(java.util.concurrent.CompletableFuture::isDone)
+                && SlimeMapImports.status().stream().anyMatch(info -> direct.equals(info.map())
+                && info.state() == SlimeMapImports.CatalogState.ACTIVE), () -> {
+            for (var pair : checks.entrySet()) {
+                if (pair.getKey().equals("exact")) {
+                    context.assertTrue("ACTIVE".equals(pair.getValue().join().getString("importState")), "matching draft did not recover map art");
+                } else {
+                    context.assertTrue(pair.getValue().isCompletedExceptionally(), "unexpected recovery for " + pair.getKey());
+                }
+            }
+            try {
+                for (var entry : originals.entrySet()) context.assertTrue(Arrays.equals(entry.getValue(), Files.readAllBytes(entry.getKey())),
+                        "recheck modified the original file: " + entry.getKey());
+                try (var archive = SlimeTemplateStore.openExternal(originals.keySet().iterator().next())) {
+                    MapBundleAssets.validate(archive, SlimeNbt.decode(archive.read("metadata.nbt")));
+                    context.assertTrue(false, "ordinary import accepted a stale asset digest");
+                }
+            } catch (java.io.IOException expected) {
+                context.assertTrue(expected.getMessage().contains("Map asset hash/length mismatch: data/map_9014.dat"), expected.toString());
+            }
+            context.complete();
+        });
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "portable_templates")
     public void publishedLayoutsRegisterWithoutSourceDimensions(TestContext context) throws Exception {
         var server = context.getWorld().getServer();

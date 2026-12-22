@@ -18,13 +18,13 @@ import java.util.UUID;
 
 /**
  * External seam (pinned Wathe {@code 1.5.6-spark-1.21.1}), the Stowaway's seam: a Rival Blades who won its duel and
- * picked the civilian or neutral side wins with that side (spec §8.5; the killer pick is a real Killer and needs
+ * picked the civilians wins with them (the killer pick is a real Killer and needs
  * nothing here). Every writer of the round-end rows ends in {@code sync()}, so the rows are completed at its HEAD on
  * the server from the duel table ({@link RivalBladesFactions#completeRoundEndRows}), and a Rival Blades row then
  * decides {@code didWin} by its own flag. Priority 510: after the Stowaway's (500), before the faction core's and the
  * traits' HEADs on {@code didWin}. Server only: the client component has no server and only reads the synced rows.
- * 外部接缝（固定 Wathe {@code 1.5.6-spark-1.21.1}），与偷渡客相同的接缝：赢下决斗并选择平民或中立的对立双刃随该方获胜
- * （规格 §8.5；选择杀手者已是真正的杀手，此处无需处理）。所有结算行写入方都以 {@code sync()} 结束，因此在服务端于其 HEAD
+ * 外部接缝（固定 Wathe {@code 1.5.6-spark-1.21.1}），与偷渡客相同的接缝：赢下决斗并选择平民的对立双刃随平民获胜
+ * （选择杀手者已是真正的杀手，此处无需处理）。所有结算行写入方都以 {@code sync()} 结束，因此在服务端于其 HEAD
  * 按决斗表补全结算行（{@link RivalBladesFactions#completeRoundEndRows}），对立双刃行的 {@code didWin} 随后由该行自身的标记
  * 决定。优先级 510：在偷渡客（500）之后、阵营核心与天赋在 {@code didWin} 上的 HEAD 之前。仅服务端：客户端组件没有服务器，
  * 只读取已同步的行。

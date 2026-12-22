@@ -30,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
  *   Fear veto spares these targets ({@code WatheClientFearInstinctMixin}), the other vetoes (Phantom, Undercover, smoke,
  *   blackout) still hide them. {@code RivalDuelTrackingMixin} keeps them tracked and
  *   {@code RivalBladesRenderDistanceMixin} drawn at any distance within the loaded world;</li>
- *   <li>a viewer with the winner's see-all ({@link RivalDuelWorldComponent#seesAll}: pending, or the neutral choice)
+ *   <li>a pending winner with see-all ({@link RivalDuelWorldComponent#seesAll})
  *   holding the instinct key sees every other living player in gold (the Koko instinct-all pattern; {@code withKeybind},
  *   {@link #SEE_ALL_PRIORITY});</li>
  *   <li>a living DUELING duellist's own instinct is off ({@link #blocksOwnInstinct}, read by
@@ -43,7 +43,7 @@ import org.jetbrains.annotations.Nullable;
  *   按阵营方为红 / 蓝（{@code always}，{@link #GLOW_PRIORITY}）；大魔女的恐惧否决对这些目标豁免（{@code WatheClientFearInstinctMixin}），其他否决
  *   （幻影、卧底、烟雾、停电）仍会隐藏它们。{@code RivalDuelTrackingMixin} 让它们一直被追踪，{@code RivalBladesRenderDistanceMixin}
  *   让它们在已加载的世界内任意距离都会绘制；</li>
- *   <li>拥有胜者全场透视的观察者（{@link RivalDuelWorldComponent#seesAll}：待选择，或选择了中立）按住本能键时，以金色看到其他所有存活
+ *   <li>待选边的胜者（{@link RivalDuelWorldComponent#seesAll}）按住本能键时，以金色看到其他所有存活
  *   玩家（沿用可可的全员透视写法；{@code withKeybind}，{@link #SEE_ALL_PRIORITY}）；</li>
  *   <li>存活且在决斗中的决斗者自身本能关闭（{@link #blocksOwnInstinct}，由 {@code RivalBladesInstinctGateMixin} 读取）：
  *   “杀死宿敌前杀手本能无法透视任何人”。</li>

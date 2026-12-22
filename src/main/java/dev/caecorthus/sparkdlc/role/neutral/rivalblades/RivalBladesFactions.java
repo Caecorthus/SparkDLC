@@ -29,8 +29,7 @@ import java.util.UUID;
 
 /**
  * Which side a Rival Blades is on, for wins, settlement and friendly fire (owner 2026-12-08, "你的存在不会影响其它独立胜利职业
- * 的胜负"; "选择平民或中立阵营……选择中立阵营时还会与最终独立胜利者一同获胜"; decision 8: after the civilian choice 小脑 applies like
- * to any good player).
+ * 的胜负"; decision 8: after the civilian choice 小脑 applies like to any good player).
  * <ul>
  *   <li>Settlement: the raw role never counts as a living player ({@link SettlementExclusions}), so a duellist or a
  *   winner never holds up or blocks another side's or a solo neutral's win. The killer choice is a real role change to
@@ -41,13 +40,11 @@ import java.util.UUID;
  *   Blades shooter, so Wathe's revolver never drops nor kills him for shooting an innocent, whatever the phase or pick;
  *   {@code GameFunctionsRivalBladesGunDropMixin} keeps his guns out of the death drop. Melee weapons that judge 小脑
  *   themselves call {@link #punishesFriendlyFire} / {@link #innocentKillPunishment} (the blank longblade).</li>
- *   <li>Round end: a civilian-choice row wins with PASSENGERS / TIME; a neutral-choice row wins with an independent win
- *   (Wathe's NEUTRAL or LOOSE_END with another winner, or a custom faction's win as a co-winner); an undecided or
- *   DUELING row wins nothing (StarRailExpress: no timeout, no default).</li>
+ *   <li>Round end: a civilian pick wins with PASSENGERS / TIME. A duellist who never picks wins nothing.</li>
  * </ul>
  *
- * 对立双刃在胜负、结算与误伤上属于哪一方（所有者 2026-12-08：“你的存在不会影响其它独立胜利职业的胜负”；“选择平民或中立阵营……
- * 选择中立阵营时还会与最终独立胜利者一同获胜”；决定 8：选择平民后与任何好人一样适用小脑）。
+ * 对立双刃在胜负、结算与误伤上属于哪一方（所有者 2026-12-08：“你的存在不会影响其它独立胜利职业的胜负”；
+ * 决定 8：选择平民后与任何好人一样适用小脑）。
  * <ul>
  *   <li>结算：原始职业永不算存活玩家（{@link SettlementExclusions}），因此决斗者或胜者绝不会拖住或阻止其他阵营或独立中立的胜利。
  *   选择杀手是真正改为 Wathe 杀手，之后与任何杀手一样计算。</li>
@@ -55,8 +52,7 @@ import java.util.UUID;
  *   模组里每条“好人”规则都把他看作好人。枪是例外（所有者 2026-12-12，“对立双刃应该不会掉枪”）：一条枪罚策略豁免所有对立双刃开枪者，
  *   因此无论处于哪个阶段、选了哪一边，他用 Wathe 左轮射杀无辜者既不掉枪也不赔命；{@code GameFunctionsRivalBladesGunDropMixin}
  *   让他的枪不在死亡时掉落。自行判定小脑的近战武器调用 {@link #punishesFriendlyFire} / {@link #innocentKillPunishment}（白板长刀）。</li>
- *   <li>对局结束：选平民的行随 PASSENGERS / TIME 获胜；选中立的行随独立胜利获胜（Wathe 的 NEUTRAL 或 LOOSE_END 且另有胜者，
- *   或自定义阵营胜利时作为共同赢家）；未选择或仍在决斗的行什么也赢不到（StarRailExpress：没有超时、没有默认）。</li>
+ *   <li>对局结束：选择平民则随 PASSENGERS / TIME 获胜；未选边的决斗者不会获胜。</li>
  * </ul>
  */
 public final class RivalBladesFactions {
@@ -80,15 +76,6 @@ public final class RivalBladesFactions {
         SparkFactionApi.registerGunPunishmentPolicy((player, subject, game) ->
                 subject == FactionGunPunishmentPolicy.Subject.SHOOTER
                         && RivalBladesRules.isRivalBlades(game.getRole(player)) ? Boolean.FALSE : null);
-        // A custom faction's win (Witch, Team Jiahao …) is an independent win: neutral-choice winners share it.
-        // 自定义阵营（魔女、嘉豪……）的胜利属于独立胜利：选择中立的胜者共享它。
-        SparkFactionApi.registerFactionCoWinnerRule((world, game, faction, winners) -> {
-            for (Duellist row : RivalDuelWorldComponent.KEY.get(world).duellists()) {
-                if (row.phase() == Phase.WON_DECIDED && row.chosen() == Choice.NEUTRAL) {
-                    winners.add(row.id());
-                }
-            }
-        });
     }
 
     /**
@@ -175,13 +162,6 @@ public final class RivalBladesFactions {
         if (status == GameFunctions.WinStatus.NONE || rows.isEmpty() || table.isEmpty()) {
             return;
         }
-        boolean independentWinner = false;
-        for (GameRoundEndComponent.RoundEndData row : rows) {
-            if (row.isWinner() && !RivalBladesRules.ROLE_ID.equals(row.role())) {
-                independentWinner = true;
-                break;
-            }
-        }
         List<GameRoundEndComponent.RoundEndData> winners = new ArrayList<>();
         Iterator<GameRoundEndComponent.RoundEndData> iterator = rows.iterator();
         List<GameRoundEndComponent.RoundEndData> rewritten = new ArrayList<>();
@@ -192,7 +172,7 @@ public final class RivalBladesFactions {
                 rewritten.add(row);
                 continue;
             }
-            boolean wins = winsWith(duel, status, independentWinner);
+            boolean wins = winsWith(duel, status);
             GameRoundEndComponent.RoundEndData next = row.isWinner() == wins ? row
                     : new GameRoundEndComponent.RoundEndData(row.player(), row.role(), row.endStatus(), wins);
             if (wins) {
@@ -209,18 +189,16 @@ public final class RivalBladesFactions {
     /**
      * Pure: whether a Rival Blades row wins with the round's result. / 纯规则：对立双刃的行是否随本局结果获胜。
      */
-    public static boolean winsWith(Duellist row, GameFunctions.WinStatus status, boolean independentWinner) {
+    public static boolean winsWith(Duellist row, GameFunctions.WinStatus status) {
         if (row.phase() != Phase.WON_DECIDED) {
             return false;
         }
         return switch (row.chosen()) {
             case CIVILIAN -> status == GameFunctions.WinStatus.PASSENGERS || status == GameFunctions.WinStatus.TIME;
-            case NEUTRAL -> independentWinner && (status == GameFunctions.WinStatus.NEUTRAL
-                    || status == GameFunctions.WinStatus.LOOSE_END);
             // The killer choice is the real Killer role: its row carries that role, not this one.
             // 杀手选择是真正的杀手职业：其行记录的是该职业，而不是本职业。
             case KILLER -> status == GameFunctions.WinStatus.KILLERS;
-            case NONE -> false;
+            case NONE, NEUTRAL -> false;
         };
     }
 

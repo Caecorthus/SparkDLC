@@ -27,7 +27,7 @@ variant that shares the Vigilante slots, carries a revolver, buys the Throwing K
 time for 5 s with the shared ability key (G); listRoles lists her in 【联动-残月】 after the Magic Apprentice.
 The Rival Blades (`sparkdlc:rival_blades`, 对立双刃, 2026-12-08) is the third StarRailExpress crossover: a neutral
 dealt as a pair from 12 players up; the two rivals duel on the train with the Rival Longblade until one kills the
-other, and the winner then picks the civilian, killer or neutral side to win with.
+other, and the winner then picks the civilians or killers to win with.
 The Lone Walker (`sparkdlc:lone_walker`, 孤行者, PR #53, 2026-12-08) is the fourth StarRailExpress crossover, its
 亡命徒 renamed so it does not clash with Wathe's Loose End: a neutral never dealt, made only by the hidden civilian trait
 难民 Refugee (`sparkdlc:refugee`) two minutes after its holder's death; it must kill everyone else, and its death or the
@@ -2768,7 +2768,7 @@ Current build baseline:
 - `role/neutral/rivalblades/`: the Rival Blades (`sparkdlc:rival_blades`, 对立双刃), owner 2026-12-08: a crossover
   role adapted from StarRailExpress's `rival_blades` (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Rival Blades"); the
   owner's pasted Chinese text is the spec where it differs from the upstream code (shields = starting player count,
-  the winner keeps 1 shield, +1 shield for the civilian or neutral choice, the duel on the train with no arena, the
+  the winner keeps 1 shield, +1 shield for the civilian choice, the duel on the train with no arena, the
   body-part pool instead of virtual health).
   - `RivalBladesRules`: ids, colours (role colour, crimson / azure side colours, gold after the duel), every number
     (tiers, combo, parry, clash, dodge, heavy strike, item grants, out-of-combat drain, 「角争」) and the pure predicates.
@@ -2819,7 +2819,8 @@ Current build baseline:
     attack speed gone, pool back to base and uncovered, WON_PENDING, a title + chat line + toast sound to everyone,
     `RivalBladesPresentation.victory`, the faction screen opened and its counts refreshed every second). The win gives
     the tablet back at once (owner 2026-12-12); a successful pick restores one lost while pending and syncs the new
-    view. CIVILIAN or NEUTRAL adds 1 shield. KILLER
+    view. Only CIVILIAN and KILLER are accepted (owner 2026-12-22); NEUTRAL keeps its wire ordinal for old clients.
+    CIVILIAN adds 1 shield. KILLER
     makes a real Wathe Killer under replay cause `sparkdlc:rival_blades_killer` (Schrödinger's Cat steps, balance 150,
     starter ascender if eligible after trait replacement). No timeout, NONE refused. 「角争」 (any winner, gates of a role skill,
     Glowing 5 s on every living player, bell, 45 s). Cooldown stores 39–41 in `RoleForcedCooldowns` (dodge, heavy,
@@ -2830,11 +2831,10 @@ Current build baseline:
     `mixin/role/neutral/rivalblades/GameFunctionsRivalBladesGunDropMixin` keeping his guns out of Wathe's death drop
     (`keepsGunOnDeath`; owner 2026-12-12, "对立双刃应该不会掉枪", replacing decision 8's gun 小脑 for the civilian
     pick); `punishesFriendlyFire(PlayerEntity)` and
-    `innocentKillPunishment(attacker, victim)` for melee weapons (the blank longblade); a `FactionCoWinnerRule` that
-    adds neutral picks to custom-faction wins; and the round-end rows, completed at the HEAD of
-    `GameRoundEndComponent.sync()` by `mixin/role/neutral/rivalblades/GameRoundEndComponentRivalBladesWinnerMixin`
-    (priority 510, after the Stowaway's): civilian pick wins on PASSENGERS / TIME, neutral pick on NEUTRAL /
-    LOOSE_END beside another winner, undecided never; the killer pick is a Killer row.
+    `innocentKillPunishment(attacker, victim)` for melee weapons (the blank longblade); and the round-end rows,
+    completed at the HEAD of `GameRoundEndComponent.sync()` by `mixin/role/neutral/rivalblades/GameRoundEndComponentRivalBladesWinnerMixin`
+    (priority 510, after the Stowaway's): civilian pick wins on PASSENGERS / TIME, undecided never; the killer pick
+    is a Killer row.
   - Client keys (`client/role/neutral/rivalblades/RivalBladesSkillKeys`, by the duel row): G = dodge in a duel,
     「角争」 after it; Role Skill 2 = heavy strike in a duel, the faction screen while pending.
   - Payloads (records and their registration in `net/`; rows in `config/payload-policy/actions.tsv`): S2C `sparkdlc:rival_blades_combat_fx`,

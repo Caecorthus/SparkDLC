@@ -43,7 +43,7 @@ import java.util.Set;
  *   ({@code SparkTraitsApi.isTerminalDeathReason}, the out-of-combat drain among them) and a forced kill (which
  *   ignores every {@code BEFORE} answer). A fall off the train is a rescue instead: the room spawn
  *   ({@link WraithRoomDestination}), one shield (free at none), the pool refilled.</li>
- *   <li>After the duel, the winner's shields (1, +1 for the civilian or neutral choice) each save one death the same
+ *   <li>After the duel, the winner's shields (1, +1 for the civilian choice) each save one death the same
  *   way, the pool refilled when it covers him; with none the death goes through. A bleed-out is not saved (owner
  *   2026-12-03: shields never answer a bleed-out), nor the 小脑 punishment ({@code wathe:shot_innocent}).</li>
  * </ul>
@@ -61,7 +61,7 @@ import java.util.Set;
  *   <li>决斗中、其他任何死亡（“宿敌未死前你不会被强制击杀”）：免费取消，终结死因（{@code SparkTraitsApi.isTerminalDeathReason}，
  *   脱战惩罚也在其中）与强制击杀（它无视所有 {@code BEFORE} 回答）除外。坠出列车改为救回：房间出生点（{@link WraithRoomDestination}），
  *   一层护盾（没有护盾时免费），血量池回满。</li>
- *   <li>决斗之后，胜者的护盾（1 层，选平民或中立再 +1）以同样方式每层救一次死亡，血量池覆盖他时回满；没有护盾时死亡照常发生。
+ *   <li>决斗之后，胜者的护盾（1 层，选平民再 +1）以同样方式每层救一次死亡，血量池覆盖他时回满；没有护盾时死亡照常发生。
  *   流血致死不救（所有者 2026-12-03：护盾绝不回应流血致死），小脑惩罚（{@code wathe:shot_innocent}）也不救。</li>
  * </ul>
  * 每碎一层护盾：动作栏提示、Wathe 疯魔护甲音效，并向受害者发送 {@code EVENT_SHIELD_BREAK} 屏幕提示。

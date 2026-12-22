@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.compat.mapcontent.MapContentBlocks;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskGuidance;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService;
+import dev.caecorthus.sparkdlc.economy.RoleEconomyRules;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -552,11 +553,15 @@ public final class MapSceneTaskGameTest implements FabricGameTest {
                 public NbtCompound toNbt(){return new NbtCompound();}
             });
             mood.serverTick();
-            context.assertTrue(PlayerShopComponent.KEY.get(player).getBalance()==before+37,"custom native base coins were not applied");
+            int expectedBalance = before + 37 + RoleEconomyRules.TASK_MONEY_REWARD;
+            context.assertEquals(PlayerShopComponent.KEY.get(player).getBalance(), expectedBalance,
+                    "native task should pay the custom base and civilian reward once");
             context.assertTrue(MapTaskPlayerComponent.KEY.get(player).tokens()==3,"custom native task tokens were not applied");
             context.assertTrue(Math.abs(mood.getMood()-0.25F)<0.01F,"custom native task sanity did not replace the base gain");
             context.assertTrue(events.get()==1,"native task completion listener chain was lost");
-            mood.serverTick();context.assertTrue(events.get()==1 && PlayerShopComponent.KEY.get(player).getBalance()==before+37,"native reward was repeated");
+            mood.serverTick();
+            context.assertTrue(events.get() == 1 && PlayerShopComponent.KEY.get(player).getBalance() == expectedBalance,
+                    "native reward was repeated");
         } finally {MapTaskService.clear(player);game.getRoles().remove(player.getUuid());game.setGameStatus(status);player.cleanup();MapTaskService.forgetWorld(world);}
         context.complete();
     }
@@ -579,7 +584,13 @@ public final class MapSceneTaskGameTest implements FabricGameTest {
             PlayerMoodComponent.KEY.get(player).setMood(0);int coins=PlayerShopComponent.KEY.get(player).getBalance();
             context.assertTrue(MapTaskService.assign(player,"pray"),"custom prayer was not assigned");
             for(int i=0;i<100;i++)MapTaskService.tick(player);
-            context.assertTrue(MapTaskPlayerComponent.KEY.get(player).taskId()==null&&PlayerShopComponent.KEY.get(player).getBalance()==coins+7&&MapTaskPlayerComponent.KEY.get(player).tokens()==2&&Math.abs(PlayerMoodComponent.KEY.get(player).getMood()-0.25F)<0.01F,"prayer did not replace the three base rewards");
+            int expectedAfterPrayer = coins + 7 + RoleEconomyRules.TASK_MONEY_REWARD;
+            context.assertEquals(PlayerShopComponent.KEY.get(player).getBalance(), expectedAfterPrayer,
+                    "prayer should pay the custom base and civilian reward once");
+            context.assertTrue(MapTaskPlayerComponent.KEY.get(player).taskId() == null
+                    && MapTaskPlayerComponent.KEY.get(player).tokens() == 2
+                    && Math.abs(PlayerMoodComponent.KEY.get(player).getMood() - 0.25F) < 0.01F,
+                    "prayer did not finish with the configured tokens and sanity");
             player.refreshPositionAndAngles(quest.getX()+0.5,quest.getY(),quest.getZ()+2.5,180,0);
             context.assertTrue(MapTaskService.assign(player,"minigame:math"),"custom minigame was not assigned");
             context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.open(player,quest),"custom minigame did not open");
@@ -591,8 +602,18 @@ public final class MapSceneTaskGameTest implements FabricGameTest {
                 ((net.minecraft.world.level.ServerWorldProperties)world.getLevelProperties()).setTime(time+i+1);
                 context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.act(player,new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameActionC2SPacket(view.session(),quest,view.sequence(),"choose",selected,0)),"custom minigame rejected a correct answer");
             }
-            context.assertTrue(PlayerShopComponent.KEY.get(player).getBalance()==coins+18&&MapTaskPlayerComponent.KEY.get(player).tokens()==7&&Math.abs(PlayerMoodComponent.KEY.get(player).getMood()-0.45F)<0.01F,"minigame retained its default token reward or lost its configured coins/sanity");
-            context.assertTrue(!dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.act(player,new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameActionC2SPacket(first.session(),quest,0,"choose",0,0))&&MapTaskPlayerComponent.KEY.get(player).tokens()==7&&PlayerShopComponent.KEY.get(player).getBalance()==coins+18,"custom reward replay was paid");
+            int expectedAfterMath = expectedAfterPrayer + 11;
+            context.assertEquals(PlayerShopComponent.KEY.get(player).getBalance(), expectedAfterMath,
+                    "minigame should add only its configured coins");
+            context.assertTrue(MapTaskPlayerComponent.KEY.get(player).tokens() == 7
+                    && Math.abs(PlayerMoodComponent.KEY.get(player).getMood() - 0.45F) < 0.01F,
+                    "minigame retained its default token reward or lost its configured sanity");
+            context.assertTrue(!dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.act(player,
+                    new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameActionC2SPacket(
+                            first.session(), quest, 0, "choose", 0, 0))
+                    && MapTaskPlayerComponent.KEY.get(player).tokens() == 7
+                    && PlayerShopComponent.KEY.get(player).getBalance() == expectedAfterMath,
+                    "custom reward replay was paid");
         } finally {MapTaskService.clear(player);game.getRoles().remove(player.getUuid());game.setGameStatus(status);((net.minecraft.world.level.ServerWorldProperties)world.getLevelProperties()).setTime(time);player.cleanup();MapTaskService.forgetWorld(world);}
         context.complete();
     }
@@ -718,7 +739,9 @@ public final class MapSceneTaskGameTest implements FabricGameTest {
             ((net.minecraft.world.level.ServerWorldProperties)world.getLevelProperties()).setTime(time+40*20L+2);
             MapTaskService.rewardCleanup(player);
             context.assertTrue(MapTaskPlayerComponent.KEY.get(player).tokens()==8,"cleanup ignored the configured custom token reward");
-            context.assertTrue(dev.doctor4t.wathe.cca.PlayerShopComponent.KEY.get(player).getBalance()==coins+9,"cleanup ignored the configured custom coin reward");
+            context.assertEquals(PlayerShopComponent.KEY.get(player).getBalance(),
+                    coins + 9 + RoleEconomyRules.TASK_MONEY_REWARD,
+                    "cleanup should pay the custom base and civilian reward once");
             game.getRoles().remove(player.getUuid());
             int tokens=MapTaskPlayerComponent.KEY.get(player).tokens();
             ((net.minecraft.world.level.ServerWorldProperties)world.getLevelProperties()).setTime(time+60*20L+3);

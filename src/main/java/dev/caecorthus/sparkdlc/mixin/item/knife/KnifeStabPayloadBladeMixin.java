@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.OutlawKnifeItem;
 import dev.doctor4t.wathe.util.KnifeStabPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.player.ItemCooldownManager;
@@ -42,9 +43,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     Form crow resolved to its owner (the payload's id is then not the victim's).</li>
  *     <li>Wathe's {@code ItemCooldownManager.set} for the knife is skipped after a blow that costs nothing (a wound,
  *     or a blow an immunity voided, in either mode): the cooldown is paid for a lethal blow and for one a shield
- *     absorbed whole (owner, 2026-11-30), with Wathe's own formula and every modifier of that call; a wound pays it if
- *     the victim bleeds out of it. It is set on the knife that stabbed ({@code WatheKnife.knifeOf}: the Outlaw Knife
- *     is a Wathe knife of its own item), Wathe's knife otherwise.</li>
+ *     absorbed whole (owner, 2026-11-30). A wound pays it if the victim bleeds out of it. The stabbing knife
+ *     ({@code WatheKnife.knifeOf}) pays Wathe's cooldown except for the Outlaw Knife, which pays its dash price.</li>
  *     <li>Wathe's {@code swingHand(MAIN_HAND)} swings the hand the stance was raised in for a stab the stance accepted
  *     at the head: an off-hand stab shows an off-hand swing to the other players (owner, 2026-12-01, the blade rule
  *     takes the off hand). Every other stab keeps Wathe's main-hand swing.</li>
@@ -66,9 +66,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     造成 7 点伤害，只有当血量池因此致死时才执行 Wathe 的击杀；血量池不接下这一刺时，以及化鸦乌鸦被解析为其主人时（此时数据包的
  *     id 不是受害者的 id），就是原调用本身。</li>
  *     <li>不付出任何代价的一击（未致死的伤害，或两种模式下被免疫判为无效的一击）之后，跳过 Wathe 对小刀的
- *     {@code ItemCooldownManager.set}：冷却是为致命一击以及被护盾整个吸收的一击支付的（所有者，2026-11-30），沿用 Wathe 自身的
- *     公式以及该调用上的全部修正；伤势在受害者因它流血而死时支付。冷却记在出刺的那把刀上（{@code WatheKnife.knifeOf}：亡命徒之刀
- *     是一件独立物品的 Wathe 小刀），否则记在 Wathe 小刀上。</li>
+ *     {@code ItemCooldownManager.set}：冷却是为致命一击以及被护盾整个吸收的一击支付的（所有者，2026-11-30）；伤势在受害者因它
+ *     流血而死时支付。出刺的刀（{@code WatheKnife.knifeOf}）沿用 Wathe 的冷却，唯独亡命徒之刀按冲刺命中计冷却。</li>
  *     <li>对在开头被架势接受的一刺，Wathe 的 {@code swingHand(MAIN_HAND)} 改为挥动举起架势的那只手：副手的刺击在其他玩家眼中是
  *     副手挥动（所有者，2026-12-01，刀规则接入副手）。其他所有刺击保留 Wathe 的主手挥动。</li>
  * </ol>
@@ -138,10 +137,14 @@ public abstract class KnifeStabPayloadBladeMixin {
                                                      Operation<Void> original,
                                                      KnifeStabPayload payload, ServerPlayNetworking.Context context,
                                                      @Share("survivedBlow") LocalBooleanRef survivedBlow) {
-        if (!survivedBlow.get()) {
-            // On the knife that stabbed (the Outlaw Knife is a Wathe knife of its own item), else Wathe's knife.
-            // 记在出刺的那把刀上（亡命徒之刀是一件独立物品的 Wathe 小刀），否则记在 Wathe 小刀上。
-            original.call(cooldowns, WatheKnife.knifeOf(context.player(), knife), ticks);
+        if (survivedBlow.get()) {
+            return;
+        }
+        Item blade = WatheKnife.knifeOf(context.player(), knife);
+        if (blade instanceof OutlawKnifeItem outlaw) {
+            outlaw.coolDownAfterHit(context.player());
+        } else {
+            original.call(cooldowns, blade, ticks);
         }
     }
 }

@@ -34,28 +34,27 @@ import java.util.Comparator;
  * {@link LoneWalkerRules#KNIFE_CHARGE_TICKS} ticks, launches its wielder forward on release. Whoever holds it uses it
  * (items are never bound to a role): nothing here reads the holder's role.
  * <ul>
- *     <li>It is a Wathe knife in every other way: its normal charge-stab is Wathe's ({@code KnifeStabPayload}, the
- *     blade mechanic's profile {@code WatheKnife.PROFILE} counts this item as a Wathe knife: the stance, three stabs a
- *     stance, the plain click, the knife cooldown on this item).</li>
+ *     <li>Its normal charge-stab is Wathe's ({@code KnifeStabPayload}); {@code WatheKnife.PROFILE} supplies the
+ *     stance, three stabs and plain click. A kill costs the same as a dash hit.</li>
  *     <li>The dash (owner's suggestion "冲刺加击杀判定"): on release after the charge, a horizontal impulse of
  *     {@link LoneWalkerRules#KNIFE_DASH_SPEED} (the velocity packet carries
  *     {@link LoneWalkerRules#KNIFE_DASH_PACKET_SCALE} of it, as upstream), and the first living player whose body the
  *     path ahead collides with (a wall cuts the sweep) is struck by the very attack of an ordinary knife stab (owner:
  *     "伤害与普通刀蓄力刺杀相同": {@code WatheKnife.stabFrom}, the stab damage on the part struck in health mode, the
  *     kill in classic mode, death reason {@code KNIFE}, the holder credited) through the attack core. A dash that hits
- *     somebody leaves {@link LoneWalkerRules#KNIFE_DASH_HIT_COOLDOWN_TICKS} of cooldown on this knife.</li>
+ *     somebody leaves {@link LoneWalkerRules#KNIFE_COOLDOWN_TICKS} of cooldown on this knife.</li>
  * </ul>
  * 亡命徒之刀，移植自 StarRailExpress 的 {@code DesperadoKnifeItem}：一把 Wathe 小刀，按住
  * {@link LoneWalkerRules#KNIFE_CHARGE_TICKS} 刻后松手会把持刀者向前弹出。谁持有谁就能使用（物品永不绑定身份）：这里不读取持有者
  * 的身份。
  * <ul>
- *     <li>其他方面它就是 Wathe 小刀：普通蓄力刺击是 Wathe 的（{@code KnifeStabPayload}，刀刃机制的配置 {@code WatheKnife.PROFILE}
- *     把本物品算作 Wathe 小刀：架势、每次架势三刺、普通左键、小刀冷却记在本物品上）。</li>
+ *     <li>普通蓄力刺击沿用 Wathe 的 {@code KnifeStabPayload}，架势、三刺与普通左键由 {@code WatheKnife.PROFILE} 提供。
+ *     击杀与冲刺命中的冷却相同。</li>
  *     <li>冲刺（所有者建议“冲刺加击杀判定”）：蓄力后松手，给予 {@link LoneWalkerRules#KNIFE_DASH_SPEED} 的水平冲量（速度包携带其
  *     {@link LoneWalkerRules#KNIFE_DASH_PACKET_SCALE}，与上游一致）；前方路径上身体被撞到的第一名存活玩家（墙体截断扫掠）受到与
  *     普通刀刺完全相同的攻击（所有者：“伤害与普通刀蓄力刺杀相同”：{@code WatheKnife.stabFrom}，血量模式下对被击中的部位造成刺击
  *     伤害，经典模式下击杀，死因 {@code KNIFE}，记在持刀者名下），经攻击核心出手。冲刺命中任何人后本刀进入
- *     {@link LoneWalkerRules#KNIFE_DASH_HIT_COOLDOWN_TICKS} 刻冷却。</li>
+ *     {@link LoneWalkerRules#KNIFE_COOLDOWN_TICKS} 刻冷却。</li>
  * </ul>
  */
 public class OutlawKnifeItem extends KnifeItem {
@@ -154,10 +153,20 @@ public class OutlawKnifeItem extends KnifeItem {
     private static void coolDownDash(ServerPlayerEntity holder) {
         ItemStack knife = holder.getStackInHand(Hand.MAIN_HAND).getItem() instanceof OutlawKnifeItem
                 ? holder.getStackInHand(Hand.MAIN_HAND) : holder.getStackInHand(Hand.OFF_HAND);
-        int cooldown = LoneWalkerRules.KNIFE_DASH_HIT_COOLDOWN_TICKS;
-        if (!holder.isCreative() && knife.getItem() instanceof OutlawKnifeItem
-                && ExactItemCooldowns.remainingTicks(holder, knife.getItem()) < cooldown) {
-            holder.getItemCooldownManager().set(knife.getItem(), cooldown);
+        if (knife.getItem() instanceof OutlawKnifeItem outlaw) {
+            outlaw.coolDownAfterHit(holder);
+        }
+    }
+
+    /** A delayed kill must not replace a forced cooldown. / 延迟结算的击杀不能覆盖强制冷却。 */
+    public void coolDownAfterHit(ServerPlayerEntity holder) {
+        if (holder.isCreative()) {
+            return;
+        }
+        if (holder.getItemCooldownManager().isCoolingDown(this)) {
+            ExactItemCooldowns.raiseInPlace(holder, this, LoneWalkerRules.KNIFE_COOLDOWN_TICKS);
+        } else {
+            holder.getItemCooldownManager().set(this, LoneWalkerRules.KNIFE_COOLDOWN_TICKS);
         }
     }
 

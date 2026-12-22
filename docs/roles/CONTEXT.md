@@ -8648,8 +8648,9 @@ stab, stance and three-stab price are the knife's, and the stab's cooldown goes 
 knife's normal damage and knockback. Its charged dash (`OutlawKnifeItem.onStoppedUsing`) strikes the first eligible
 player in its path for any living participant. It skips Wraiths that the holder cannot hit. A miss allows another
 charge immediately, including during a stance. A stance stab ends the charge without firing a second attack.
-An unused Outlaw Knife stance costs no cooldown. A dash hit costs 30 ticks and preserves a longer cooldown owed
-for earlier stabs. The gun (`OutlawGunItem.use`, in
+An unused Outlaw Knife stance costs no cooldown. Dash hits, stabs and plain clicks that cost a kill (including a
+later bleed-out) share a 30-tick base on this knife, without shortening a longer lock (owner 2026-12-21). A stance
+ending without a kill still costs 33% per stab, now 10/20/30 ticks. The gun (`OutlawGunItem.use`, in
 `sparkdlc:pistols`) fires the derringer's shot under Wathe's derringer ammo rule, one round reloaded by any kill of its
 holder (`OutlawGunItem.reloadSpent`), and slows every living player near its beam. What stays with the role: the kit
 handed out at the Lone Walker's promotion (`LoneWalkerService.promote`), his buffs, shield layers, instinct and win.

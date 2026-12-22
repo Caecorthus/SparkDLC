@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
+import dev.caecorthus.sparkdlc.SparkDlcItemGroups;
 import dev.caecorthus.sparkdlc.block.teleport.TeleportPadBlockEntity;
 import dev.caecorthus.sparkdlc.block.teleport.TeleportPadService;
 import net.fabricmc.fabric.api.entity.FakePlayer;
@@ -9,9 +10,12 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemGroup;
+import net.minecraft.item.ItemGroups;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemUsageContext;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.Registries;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
@@ -44,6 +48,20 @@ public final class TeleportPadGameTest implements FabricGameTest {
     private static final BlockPos LANDING = new BlockPos(1, 1, 5);
     /** Somewhere that is no teleport block, to step off onto. / 不是传送方块的地方，用来走下传送点。 */
     private static final BlockPos FLOOR = new BlockPos(3, 1, 3);
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void linkerAppearsInSparkDlcAndOperatorTabs(TestContext context) {
+        ServerWorld world = context.getWorld();
+        ItemGroup spark = Registries.ITEM_GROUP.get(SparkDlcItemGroups.ITEMS_GROUP);
+        spark.updateEntries(new ItemGroup.DisplayContext(world.getEnabledFeatures(), false, world.getRegistryManager()));
+        check(spark.getDisplayStacks().stream().anyMatch(stack -> stack.isOf(SparkDlcBlocks.teleportLinker())),
+                "the linker is visible in SparkDLC without the operator tab");
+        ItemGroup operator = Registries.ITEM_GROUP.get(ItemGroups.OPERATOR);
+        operator.updateEntries(new ItemGroup.DisplayContext(world.getEnabledFeatures(), true, world.getRegistryManager()));
+        check(operator.getDisplayStacks().stream().anyMatch(stack -> stack.isOf(SparkDlcBlocks.teleportLinker())),
+                "the linker is still available under Operator Utilities");
+        context.complete();
+    }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aPadLinkedToALandingSendsPlayersOneWay(TestContext context) {
@@ -83,6 +101,59 @@ public final class TeleportPadGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void padTriggersThroughOneFloorBlockOnly(TestContext context) {
+        placeBlocks(context);
+        TestPlayer operator = TestPlayer.create(context.getWorld(), "teleport-op", 2, GameMode.CREATIVE);
+        holdLinker(operator);
+        click(context, operator, PAD_A, false);
+        click(context, operator, LANDING, false);
+        TestPlayer walker = TestPlayer.create(context.getWorld(), "teleport-walker", 0, GameMode.ADVENTURE);
+        context.setBlockState(PAD_A.up(), Blocks.STONE);
+        context.setBlockState(PAD_A.up(2), Blocks.STONE);
+        standOn(context, walker, PAD_A.up(2));
+        check(!TeleportPadService.step(walker), "a pad triggered through two blocks");
+        context.setBlockState(PAD_A.up(2), Blocks.AIR);
+        standOn(context, walker, PAD_A.up());
+        walker.setOnGround(false);
+        check(!TeleportPadService.step(walker), "a covered pad triggered in midair");
+        walker.setOnGround(true);
+        check(TeleportPadService.step(walker), "a pad under one floor block did not trigger");
+        requireOnTop(context, walker, LANDING);
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void landingUsesOneCoverSurfaceWithRoomForThePlayer(TestContext context) {
+        placeBlocks(context);
+        TestPlayer operator = TestPlayer.create(context.getWorld(), "teleport-op", 2, GameMode.CREATIVE);
+        holdLinker(operator);
+        click(context, operator, PAD_A, false);
+        click(context, operator, LANDING, false);
+        TestPlayer walker = TestPlayer.create(context.getWorld(), "teleport-walker", 0, GameMode.ADVENTURE);
+        Vec3d base = Vec3d.ofBottomCenter(abs(context, LANDING).up());
+        context.setBlockState(LANDING.up(), Blocks.RED_CARPET);
+        standOn(context, walker, PAD_A);
+        check(TeleportPadService.step(walker), "a carpet blocked arrival");
+        check(walker.getPos().squaredDistanceTo(base.add(0, 1.0 / 16, 0)) < 1.0E-6, "missed the carpet surface");
+        context.setBlockState(LANDING.up(), Blocks.STONE_SLAB);
+        standOn(context, walker, PAD_A);
+        check(TeleportPadService.step(walker), "a slab blocked arrival");
+        check(walker.getPos().squaredDistanceTo(base.add(0, 0.5, 0)) < 1.0E-6, "missed the slab surface");
+        context.setBlockState(LANDING.up(), Blocks.STONE);
+        context.setBlockState(LANDING.up(2), Blocks.STONE);
+        standOn(context, walker, PAD_A);
+        check(!TeleportPadService.step(walker), "the player was moved through two cover blocks");
+        context.setBlockState(LANDING.up(2), Blocks.AIR);
+        context.setBlockState(LANDING.up(3), Blocks.STONE);
+        check(!TeleportPadService.step(walker), "the raised landing had no headroom");
+        requireOnTop(context, walker, PAD_A);
+        context.setBlockState(LANDING.up(3), Blocks.AIR);
+        check(TeleportPadService.step(walker), "one floor block blocked arrival");
+        requireOnTop(context, walker, LANDING.up());
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void twoLinkedPadsSendPlayersBothWaysWithoutBouncing(TestContext context) {
         placeBlocks(context);
         TestPlayer operator = TestPlayer.create(context.getWorld(), "teleport-op", 2, GameMode.CREATIVE);
@@ -118,6 +189,33 @@ public final class TeleportPadGameTest implements FabricGameTest {
         check(!TeleportPadService.step(operator), "a sneaking creative-mode player was teleported");
         operator.setSneaking(false);
         check(TeleportPadService.step(operator), "a creative-mode player who stands normally is teleported");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void coveredPadsWaitForPlayersToStepOffBeforeReturning(TestContext context) {
+        placeBlocks(context);
+        TestPlayer operator = TestPlayer.create(context.getWorld(), "teleport-op", 2, GameMode.CREATIVE);
+        holdLinker(operator);
+        click(context, operator, PAD_A, false);
+        click(context, operator, PAD_B, false);
+        context.setBlockState(PAD_A.up(), Blocks.RED_CARPET);
+        context.setBlockState(PAD_B.up(), Blocks.STONE);
+        TestPlayer walker = TestPlayer.create(context.getWorld(), "teleport-walker", 0, GameMode.ADVENTURE);
+        Vec3d carpet = Vec3d.ofBottomCenter(abs(context, PAD_A).up()).add(0, 1.0 / 16, 0);
+        walker.refreshPositionAndAngles(carpet.x, carpet.y, carpet.z, 0, 0);
+        walker.setOnGround(true);
+        check(TeleportPadService.step(walker), "a carpet prevented departure");
+        requireOnTop(context, walker, PAD_B.up());
+        walker.setOnGround(true);
+        check(!TeleportPadService.step(walker), "the buried partner bounced the player back");
+        standOn(context, walker, FLOOR);
+        check(!TeleportPadService.step(walker), "plain floor teleported the player");
+        standOn(context, walker, PAD_B.up());
+        check(TeleportPadService.step(walker), "the buried partner did not rearm");
+        check(walker.getPos().squaredDistanceTo(carpet) < 1.0E-6, "the return missed the carpet");
+        walker.setOnGround(true);
+        check(!TeleportPadService.step(walker), "the carpeted pad bounced the player back");
         context.complete();
     }
 

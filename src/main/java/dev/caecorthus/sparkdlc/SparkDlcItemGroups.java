@@ -121,8 +121,11 @@ public final class SparkDlcItemGroups {
         }
         // Vanilla shows this tab only to operators with "Operator Items Tab" on (Wathe's barrier blocks live here too).
         // 原版只向开启「显示管理员用品」的管理员显示该物品栏（Wathe 的屏障方块也在这里）。
-        ItemGroupEvents.modifyEntriesEvent(ItemGroups.OPERATOR)
-                .register(entries -> operatorOnlyItems().forEach(entries::add));
+        ItemGroupEvents.modifyEntriesEvent(ItemGroups.OPERATOR).register(entries -> {
+            operatorOnlyItems().forEach(entries::add);
+            // Also listed beside the pad and landing in SparkDLC. / SparkDLC 栏中也与传送点和落点一起展示。
+            entries.add(SparkDlcBlocks.teleportLinker());
+        });
         roleSectionRegistered = true;
     }
 
@@ -291,7 +294,7 @@ public final class SparkDlcItemGroups {
 
     /** Items of the mod's own roles kept out of the tab and listed under Operator Utilities. / 管理员专用物品。 */
     private static List<Item> operatorOnlyItems() {
-        return List.of(SparkDlcItems.riftGateRemover(), SparkDlcBlocks.teleportLinker());
+        return List.of(SparkDlcItems.riftGateRemover());
     }
 
     /**

@@ -169,6 +169,21 @@ public final class SlimeMaps {
         registerMapKey(source.getServer(), source.getRegistryKey());
     }
 
+    /** The lobby, native copies and registered map dimensions, including old rounds.
+     * 大厅、原生副本与已登记地图的实际维度，含旧版开局。 */
+    public static boolean isPeacefulMap(World world) {
+        RegistryKey<World> key = world.getRegistryKey();
+        if (key == World.OVERWORLD || NativeSlimeWorld.isRuntimeKey(key)) {
+            return true;
+        }
+        for (MapRegistryEntry entry : MapRegistry.getInstance().getMaps().values()) {
+            if (entry.dimensionId().equals(key.getValue())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isManaged(World world) {
         return !LegacyMapMode.enabled(world) && isManagedWorldKey(world.getRegistryKey());
     }

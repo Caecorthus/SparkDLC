@@ -2,13 +2,18 @@ package dev.caecorthus.sparkdlc.round.mapreset;
 
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.math.Vec3d;
 
 /**
@@ -20,7 +25,20 @@ import net.minecraft.util.math.Vec3d;
  */
 public final class LobbyBots {
     public static final int MAX_BOTS = 50;
-    private static final Pattern NAME = Pattern.compile("BOT\\d{1,3}");
+    private static final Pattern NAME = Pattern.compile("BOT\\d{1,3}", Pattern.CASE_INSENSITIVE);
+    private static final int TIMEOUT_TICKS = 20 * 15;
+    private static final List<Request> pending = new ArrayList<>();
+    private static int lastCount;
+
+    // Carpet resolves profiles asynchronously and may return different casing. Match the actual online names.
+    // Carpet 异步获取档案，返回的名字大小写可能不同，以实际在线名单确认结果。
+    record Request(UUID sender, boolean clear, Set<String> targets, int deadline) {
+        int completed(Set<String> online) {
+            int done = 0;
+            for (String name : targets) if (online.contains(name) != clear) done++;
+            return done;
+        }
+    }
     private static final String FAKE_PLAYER = "carpet.patches.EntityPlayerMPFake";
 
     private LobbyBots() { }
@@ -56,35 +74,61 @@ public final class LobbyBots {
         return "player " + name + " kill";
     }
 
-    /**
-     * Spawns BOT1…BOT{@code count} that are not online yet, never past the server's free slots. Returns how many
-     * commands were issued. / 召唤尚未在线的 BOT1…BOT{@code count}，不超过服务器剩余名额；返回发出的指令数。
-     */
-    public static int spawn(MinecraftServer server, int count) {
-        if (!available() || server.getOverworld() == null) return 0;
-        int wanted = Math.max(0, Math.min(MAX_BOTS, count));
-        int free = Math.max(0, server.getMaxPlayerCount() - server.getCurrentPlayerCount());
-        var spawn = MapVariablesWorldComponent.KEY.get(server.getOverworld()).getSpawnPos();
-        Vec3d pos = spawn == null ? Vec3d.ofBottomCenter(server.getOverworld().getSpawnPos()) : spawn.pos;
-        float yaw = spawn == null ? 0 : spawn.yaw, pitch = spawn == null ? 0 : spawn.pitch;
-        int issued = 0;
-        for (int i = 1; i <= wanted && issued < free; i++) {
-            String name = "BOT" + i;
-            if (server.getPlayerManager().getPlayer(name) != null) continue;
-            server.getCommandManager().executeWithPrefix(source(server), spawnCommand(name, pos, yaw, pitch));
-            issued++;
+    public static void request(MinecraftServer server, UUID sender, boolean clear, int count) {
+        if (!available() || server.getOverworld() == null) return;
+        Set<String> targets = new HashSet<>();
+        if (clear) {
+            for (ServerPlayerEntity bot : online(server)) {
+                String name = bot.getGameProfile().getName();
+                targets.add(name.toUpperCase(Locale.ROOT));
+                server.getCommandManager().executeWithPrefix(source(server), killCommand(name));
+            }
+        } else {
+            int wanted = Math.min(MAX_BOTS, count);
+            int free = server.getMaxPlayerCount() - server.getCurrentPlayerCount();
+            Set<String> joining = new HashSet<>();
+            for (Request request : pending) if (!request.clear()) joining.addAll(request.targets());
+            joining.removeIf(name -> server.getPlayerManager().getPlayer(name) != null);
+            var spawn = MapVariablesWorldComponent.KEY.get(server.getOverworld()).getSpawnPos();
+            Vec3d pos = spawn == null ? Vec3d.ofBottomCenter(server.getOverworld().getSpawnPos()) : spawn.pos;
+            float yaw = spawn == null ? 0 : spawn.yaw, pitch = spawn == null ? 0 : spawn.pitch;
+            for (int i = 1; i <= wanted && targets.size() + joining.size() < free; i++) {
+                String name = "BOT" + i;
+                if (joining.contains(name) || server.getPlayerManager().getPlayer(name) != null) continue;
+                targets.add(name);
+                server.getCommandManager().executeWithPrefix(source(server), spawnCommand(name, pos, yaw, pitch));
+            }
         }
-        return issued;
+        pending.add(new Request(sender, clear, targets, server.getTicks() + TIMEOUT_TICKS));
     }
 
-    /** Removes every online bot; returns how many. / 清除所有在线假人，返回数量。 */
-    public static int clear(MinecraftServer server) {
-        if (!available()) return 0;
-        List<ServerPlayerEntity> bots = online(server);
-        for (ServerPlayerEntity bot : bots) {
-            server.getCommandManager().executeWithPrefix(source(server), killCommand(bot.getGameProfile().getName()));
+    /** Return true when all open lobby editors need a new count. / 实际人数变化时刷新所有编辑者。 */
+    public static boolean poll(MinecraftServer server) {
+        if (!available()) return false;
+        var players = online(server);
+        boolean changed = lastCount != players.size();
+        lastCount = players.size();
+        if (pending.isEmpty()) return changed;
+        Set<String> names = new HashSet<>();
+        for (var player : players) names.add(player.getGameProfile().getName().toUpperCase(Locale.ROOT));
+        for (var it = pending.iterator(); it.hasNext();) {
+            var request = it.next();
+            int done = request.completed(names);
+            if (done < request.targets().size() && server.getTicks() < request.deadline()) continue;
+            it.remove();
+            var sender = server.getPlayerManager().getPlayer(request.sender());
+            if (sender != null) {
+                String key = request.clear() ? "commands.sparkdlc.mapedit.bots.cleared" : "commands.sparkdlc.mapedit.bots.spawned";
+                sender.sendMessage(Text.translatable(key, done).formatted(Formatting.YELLOW), true);
+            }
+            changed = true;
         }
-        return bots.size();
+        return changed;
+    }
+
+    public static void reset() {
+        pending.clear();
+        lastCount = 0;
     }
 
     private static ServerCommandSource source(MinecraftServer server) {

@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerCompo
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.ShapeContext;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.NbtComponent;
 import net.minecraft.entity.player.PlayerEntity;
@@ -29,8 +30,8 @@ import java.util.WeakHashMap;
  * Teleport pads at work, server side.
  * <p>
  * Every server tick each player standing on a linked pad is moved on top of the linked block: a landing (one way) or
- * another pad (both ways, each pad of the pair holds the other). The block stood on is found from the position, as
- * vanilla finds a landing position, so a teleport takes effect at once and never sees a stale block. A player who has
+ * another pad (both ways, each pad of the pair holds the other). Both ends may be covered by one layer, with the
+ * destination height determined by the collision surface under the player's feet. A player who has
  * just arrived on a pad does not go back until they have stepped off it. Spectators, riders, players in the air and
  * creative-mode players who sneak (so that map makers can work on a pad) are left alone. A link whose target is no
  * longer a teleport block does nothing. The player keeps facing the way they faced. A pad can announce its use: then
@@ -45,7 +46,7 @@ import java.util.WeakHashMap;
  * 传送点的服务端运行。
  * <p>
  * 每个服务器刻，站在已绑定传送点上的玩家会被移到绑定方块的上方：绑定的是落点则为单向，绑定另一个传送点则为双向（一对传送点
- * 互相保存对方）。脚下方块按位置求得，与原版求落脚位置的方式相同，因此传送立即生效，也不会读到过时的方块。刚到达某个传送点的
+ * 互相保存对方）。两端都可以覆盖一层方块，玩家会落在目标上方覆盖物的实际碰撞面上。刚到达某个传送点的
  * 玩家要先离开它，才会再次被传送回去。旁观者、乘坐载具者、悬空的玩家以及潜行的创造模式玩家（便于地图作者在传送点上施工）不会
  * 被传送。目标已不是传送方块的绑定不起作用。玩家保持原来的朝向。传送点可以开启传送提示：开启后本世界的所有玩家都会在快捷栏上方
  * 看到“有人进行了传送”，与转换前地图里命令方块传送器告知全场的做法相同。
@@ -57,8 +58,8 @@ import java.util.WeakHashMap;
 public final class TeleportPadService {
     private static final String SELECTION_KEY = "sparkdlc_teleport_selection";
     private static final String NOTICE = "message.sparkdlc.teleport_linker.";
-    /** How far below the feet the block stood on is looked for, as vanilla's landing position. / 在脚下多深处寻找所站方块，与原版的落脚位置相同。 */
-    private static final double STAND_DEPTH = 0.2;
+    /** Sample just below the feet so even a carpet counts as one layer. / 贴近脚底取格，地毯也算一层。 */
+    private static final double STAND_DEPTH = 1.0E-5;
 
     /** The pad each player last arrived on, until they step off it. / 每名玩家最近到达的传送点，直到其离开为止。 */
     private static final Map<ServerPlayerEntity, Arrival> ARRIVALS = new WeakHashMap<>();
@@ -98,7 +99,8 @@ public final class TeleportPadService {
         BlockPos standing = BlockPos.ofFloored(player.getX(), player.getY() - STAND_DEPTH, player.getZ());
         Arrival arrival = ARRIVALS.get(player);
         if (arrival != null) {
-            if (arrival.world().equals(world.getRegistryKey()) && arrival.pos().equals(standing)) {
+            if (arrival.world().equals(world.getRegistryKey())
+                    && (arrival.pos().equals(standing) || arrival.pos().equals(standing.down()))) {
                 return false;
             }
             ARRIVALS.remove(player);
@@ -112,7 +114,14 @@ public final class TeleportPadService {
         if (EngineerStunnedPlayerComponent.KEY.get(player).isStunned() || TimeStops.isFrozen(player)) {
             return false;
         }
-        if (!world.getBlockState(standing).isOf(SparkDlcBlocks.teleportPad())
+        // A pad or landing directly underfoot takes precedence over a buried pad.
+        // 脚下的传送点或落点优先，普通地板下再检查一格。
+        BlockState surface = world.getBlockState(standing);
+        if (!isTeleportBlock(surface)) {
+            standing = standing.down();
+            surface = world.getBlockState(standing);
+        }
+        if (!surface.isOf(SparkDlcBlocks.teleportPad())
                 || !(world.getBlockEntity(standing) instanceof TeleportPadBlockEntity pad)) {
             return false;
         }
@@ -127,10 +136,18 @@ public final class TeleportPadService {
                 && !(world.getBlockEntity(target) instanceof TeleportPadBlockEntity partner && standing.equals(partner.target()))) {
             return false;
         }
-        // Never into a wall: the landing's top must hold the player, inside the world border. / 绝不传进墙里：落点上方
-        // 须容得下玩家，且在世界边界内。
-        double dx = target.getX() + 0.5 - player.getX(), dy = target.getY() + 1.0 - player.getY(), dz = target.getZ() + 0.5 - player.getZ();
-        var box = player.getBoundingBox().offset(dx, dy, dz);
+        // Only the first layer can raise the arrival. Check the entire body again at the actual surface height.
+        // 只按目标正上方一格的碰撞面抬高落脚位置，再检查全身空间。
+        BlockPos cover = target.up();
+        double x = target.getX() + 0.5, z = target.getZ() + 0.5;
+        var box = player.getBoundingBox().offset(x - player.getX(), cover.getY() - player.getY(), z - player.getZ());
+        var shape = world.getBlockState(cover).getCollisionShape(world, cover, ShapeContext.of(player));
+        double lift = 0.0;
+        for (var part : shape.getBoundingBoxes()) {
+            if (part.offset(cover).intersects(box)) lift = Math.max(lift, part.maxY);
+        }
+        if (lift > 1.0) return false;
+        box = box.offset(0, lift, 0);
         if (!world.getWorldBorder().contains(box) || !world.isSpaceEmpty(player, box)) {
             return false;
         }
@@ -138,8 +155,7 @@ public final class TeleportPadService {
         if (DecreeEntryGates.blocksTeleportOf(player)) {
             return false;
         }
-        player.teleport(world, target.getX() + 0.5, target.getY() + 1.0, target.getZ() + 0.5,
-                player.getYaw(), player.getPitch());
+        player.teleport(world, x, cover.getY() + lift, z, player.getYaw(), player.getPitch());
         player.onLanding();
         ARRIVALS.put(player, new Arrival(world.getRegistryKey(), target));
         if (pad.announces()) {

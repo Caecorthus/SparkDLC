@@ -757,7 +757,10 @@
     "gamemode.GameWorldComponentOpeningResetMixin",
     "faction.nativefaction.GameWorldComponentNeutralDividendMixin",
     "wathe.PlayerPsychoComponentAccessor",
-    "role.neutral.lonewalker.GameWorldComponentLoneWalkerDeathMixin"
+    "role.neutral.lonewalker.GameWorldComponentLoneWalkerDeathMixin",
+    "round.mapreset.MapMonsterSpawnMixin",
+    "round.mapreset.MapDifficultyMixin",
+    "round.mapcontrol.MapVotePongMixin"
   ],
   "injectors": {
     "defaultRequire": 1

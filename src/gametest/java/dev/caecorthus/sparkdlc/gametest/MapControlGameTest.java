@@ -7,17 +7,28 @@ import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyRules;
 import dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
+import dev.doctor4t.wathe.WatheConfig;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.MapVotingComponent;
 import dev.doctor4t.wathe.config.datapack.MapEnhancementsConfiguration;
 import dev.doctor4t.wathe.config.datapack.MapRegistry;
 import dev.doctor4t.wathe.config.datapack.MapRegistryEntry;
+import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
-import net.minecraft.server.command.CommandOutput;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.common.CommonPongC2SPacket;
+import net.minecraft.network.packet.s2c.common.CommonPingS2CPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.command.CommandOutput;
 import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.server.network.ConnectedClientData;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
@@ -40,10 +51,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 
 /**
- * Administrator map control: a closed map leaves the vote list built by Wathe's {@code startVoting} and is listed as
- * unavailable with the closed reason; open maps and maps already unavailable for their player count are untouched;
+ * Administrator map control: a closed map leaves both lists built by Wathe's {@code startVoting};
+ * open maps and maps unavailable only for their player count are untouched;
  * the closed set survives a save and load. Wathe registers maps under a logical id whose dimension id may differ, so
  * closing normalizes to the dimension id while every entry point accepts either id, state written under the logical
  * id (before the normalization) still filters, and an explicit {@code on} clears it; opening a stale key of an
@@ -56,8 +68,8 @@ import java.util.TreeSet;
  * here too: it is refused in both directions during a round, switching it off selects the map of the last vote
  * again, its lobby repair also covers a lobby file without a ready area, and its vote leaves out a map whose
  * dimension is not loaded.
- * 管理员地图控制：被关闭的地图离开 Wathe {@code startVoting} 建好的投票列表，并以关闭原因列为不可用；开启的地图与已因人数
- * 不可用的地图不受影响；关闭集合在保存与读取后保持不变。Wathe 以逻辑 ID 注册地图而维度 ID 可以不同，因此关闭时规范化到
+ * 管理员地图控制：被关闭的地图离开 Wathe {@code startVoting} 建好的两份投票列表，开启的地图与仅因人数不可用的地图
+ * 不受影响；关闭集合在保存与读取后保持不变。Wathe 以逻辑 ID 注册地图而维度 ID 可以不同，因此关闭时规范化到
  * 维度 ID，而每个入口两种 ID 都接受；规范化之前以逻辑 ID 写入的状态仍能过滤，显式的 {@code on} 会清除它；开启未注册地图的
  * 残留键只是清除遗留状态。{@code /sparkdlc mapControl} 可由没有玩家的命令源（控制台、RCON、命令方块）列出并开关地图，
  * 走的是与地图编辑器相同的服务端路径，会输出地图无法开启的原因，并要求管理员权限。调用过滤的 mixin 由启动审计确认已应用。
@@ -74,7 +86,7 @@ public final class MapControlGameTest implements FabricGameTest {
     private static final Identifier STALE = Identifier.of("sparkdlc_gametest", "stale_map");
 
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void aClosedMapLeavesTheVoteAndIsListedAsClosed(TestContext context) {
+    public void aClosedMapLeavesBothVoteLists(TestContext context) {
         MinecraftServer server = context.getWorld().getServer();
         MapControlComponent state = MapControl.state(server);
         Set<Identifier> before = new TreeSet<>(state.disabledMaps());
@@ -85,21 +97,17 @@ public final class MapControlGameTest implements FabricGameTest {
             List<MapVotingComponent.VotingMapEntry> available = new ArrayList<>(List.of(
                     new MapVotingComponent.VotingMapEntry(CLOSED, "Closed", "", 1, 16),
                     new MapVotingComponent.VotingMapEntry(OPEN, "Open", "", 1, 16)));
+            var tooSmall = new MapVotingComponent.UnavailableMapEntry(TOO_SMALL, "Too small", "max_players:2");
             List<MapVotingComponent.UnavailableMapEntry> unavailable = new ArrayList<>(List.of(
-                    new MapVotingComponent.UnavailableMapEntry(TOO_SMALL, "Too small", "max_players:2")));
+                    tooSmall, new MapVotingComponent.UnavailableMapEntry(CLOSED, "Closed", "min_players:8"),
+                    new MapVotingComponent.UnavailableMapEntry(STALE, "Old vote", MapControl.CLOSED_REASON),
+                    new MapVotingComponent.UnavailableMapEntry(DIMENSION, "Incomplete", MapControl.INCOMPLETE_REASON)));
             MapControl.removeClosedMaps(server, available, unavailable);
 
             expect(available.size() == 1 && available.get(0).dimensionId().equals(OPEN),
                     "only the open map stays in the vote, found " + available);
-            expect(unavailable.size() == 2, "the closed map joins the unavailable list, found " + unavailable);
-            expect(unavailable.get(0).reason().equals("max_players:2"),
-                    "a map unavailable for its player count keeps Wathe's reason");
-            expect(unavailable.get(1).dimensionId().equals(CLOSED)
-                            && unavailable.get(1).displayName().equals("Closed")
-                            && unavailable.get(1).reason().equals(MapControl.CLOSED_REASON),
-                    "the closed map is listed with the closed reason, found " + unavailable.get(1));
-            expect(!MapControl.CLOSED_REASON.contains(":"),
-                    "the closed reason must not look like Wathe's 'min_players:N' / 'max_players:N'");
+            expect(unavailable.equals(List.of(tooSmall)),
+                    "only the public map with its original player-count reason should stay, found " + unavailable);
 
             NbtCompound saved = new NbtCompound();
             state.writeToNbt(saved, server.getRegistryManager());
@@ -116,6 +124,126 @@ public final class MapControlGameTest implements FabricGameTest {
             restoreState(state, before);
         }
         context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontrol_vote")
+    public void aRunningVoteNeverSyncsOrSelectsHiddenMaps(TestContext context) {
+        MinecraftServer server = context.getWorld().getServer();
+        var registry = MapRegistry.getInstance();
+        var previous = new HashMap<>(registry.getMaps());
+        var state = MapControl.state(server);
+        var before = new TreeSet<>(state.disabledMaps());
+        boolean legacyBefore = state.legacyMaps();
+        boolean ignoreLimit = WatheConfig.ignoreMapPlayerLimit;
+        var vote = MapVotingComponent.KEY.get(server.getScoreboard());
+        NbtCompound saved = new NbtCompound();
+        vote.writeToNbt(saved, server.getRegistryManager());
+        try {
+            // Two registrations of the loaded dimension keep the vote open without requiring extra worlds.
+            state.setLegacyMaps(true);
+            WatheConfig.ignoreMapPlayerLimit = false;
+            restoreState(state, Set.of(CLOSED));
+            registry.clear();
+            for (Identifier key : List.of(OPEN, LOGICAL)) {
+                registry.register(key, new MapRegistryEntry(World.OVERWORLD.getValue(), key.getPath(),
+                        Optional.empty(), enhancements(), 0, 100));
+            }
+            registry.register(CLOSED, new MapRegistryEntry(CLOSED, "Private", Optional.of("Secret"), enhancements(), 0, 100));
+            registry.register(TOO_SMALL, new MapRegistryEntry(TOO_SMALL, "Public", Optional.empty(), enhancements(), 100, 200));
+            vote.setLastSelectedDimensionDirect(CLOSED);
+            vote.startVoting();
+            expect(vote.isVotingActive() && vote.getAvailableMaps().size() == 2 && vote.getVoteCounts().length == 2,
+                    "the filter must run before Wathe sizes its vote counts");
+            var publicLimit = new MapVotingComponent.UnavailableMapEntry(TOO_SMALL, "Public", "min_players:100");
+            var client = syncedVote(server, vote);
+            expect(client.isVotingActive() && client.getAvailableMaps().equals(vote.getAvailableMaps())
+                            && client.getUnavailableMaps().equals(List.of(publicLimit)) && client.getLastSelectedDimension() == null,
+                    "a private map leaked, or the public player-count entry was lost");
+            expect(CLOSED.equals(vote.getLastSelectedDimension()), "sync erased the server's last map");
+
+            UUID voter = UUID.randomUUID();
+            vote.castVote(voter, 0);
+            MapControl.close(server, TOO_SMALL);
+            expect(syncedVote(server, vote).getUnavailableMaps().isEmpty(), "a join before the next tick leaked a closed map");
+            vote.serverTick();
+            expect(vote.getUnavailableMaps().isEmpty() && vote.getVotedMapIndex(voter) == 0,
+                    "hiding a non-candidate must preserve the ballot");
+
+            // A persisted roulette is one tick from selecting a now-closed map. Rebuild before it can finish.
+            NbtCompound stale = new NbtCompound();
+            vote.writeToNbt(stale, server.getRegistryManager());
+            stale.getList("AvailableMaps", net.minecraft.nbt.NbtElement.COMPOUND_TYPE).getCompound(0)
+                    .putString("DimensionId", CLOSED.toString());
+            stale.putBoolean("RoulettePhase", true);
+            stale.putInt("SelectedMapIndex", 0);
+            stale.putInt("RouletteTicksRemaining", 1);
+            vote.readFromNbt(stale, server.getRegistryManager());
+            client = syncedVote(server, vote);
+            expect(!client.isVotingActive() && client.getAvailableMaps().isEmpty() && client.getVoteCounts().length == 0,
+                    "the stale roulette reached a joining player");
+            vote.serverTick();
+            expect(vote.isVotingActive() && !vote.isRoulettePhase() && vote.getSelectedMapIndex() == -1
+                            && vote.getPlayerVoteCount() == 0 && vote.getAvailableMaps().size() == 2
+                            && vote.getAvailableMaps().stream().noneMatch(map -> map.dimensionId().equals(CLOSED)),
+                    "the vote retained a hidden candidate or stale indices");
+
+            // A public candidate can also stop being playable, e.g. a dimension missing after reload.
+            // 公开候选也可能失效，例如重载后维度不再可用。
+            stale.getList("AvailableMaps", net.minecraft.nbt.NbtElement.COMPOUND_TYPE).getCompound(0)
+                    .putString("DimensionId", STALE.toString());
+            vote.readFromNbt(stale, server.getRegistryManager());
+            var player = net.fabricmc.fabric.api.entity.FakePlayer.get(server.getOverworld(),
+                    new com.mojang.authlib.GameProfile(voter, "DelayedVote"));
+            var pings = new ArrayList<Integer>();
+            player.networkHandler = new ServerPlayNetworkHandler(server, new ClientConnection(NetworkSide.CLIENTBOUND),
+                    player, ConnectedClientData.createDefault(player.getGameProfile(), false)) {
+                @Override
+                public void send(Packet<?> packet, PacketCallbacks callbacks) {
+                    if (packet instanceof CommonPingS2CPacket ping) {
+                        pings.add(ping.getParameter());
+                    }
+                }
+            };
+            server.getOverworld().onPlayerConnected(player);
+            try {
+                vote.serverTick();
+                expect(vote.isVotingActive() && !vote.isRoulettePhase() && vote.getPlayerVoteCount() == 0,
+                        "an unloaded dimension stayed in the roulette");
+                vote.castVote(voter, 1);
+                expect(vote.getPlayerVoteCount() == 0, "an old index counted against the replacement ballot");
+                player.networkHandler.onPong(new CommonPongC2SPacket(pings.getLast()));
+                vote.castVote(voter, 1);
+                expect(vote.getVotedMapIndex(voter) == 1, "the replacement ballot never accepted a fresh vote");
+            } finally {
+                server.getOverworld().removePlayer(player, net.minecraft.entity.Entity.RemovalReason.DISCARDED);
+            }
+            MapControl.close(server, LOGICAL);
+            vote.castVote(voter, 0);
+            expect(vote.getVotedMapIndex(voter) == 1, "a stale ballot landed before the next tick");
+            vote.serverTick();
+            expect(!vote.isVotingActive() && vote.getAvailableMaps().isEmpty() && vote.getUnavailableMaps().isEmpty(),
+                    "an all-private vote stayed open");
+        } finally {
+            registry.clear();
+            previous.forEach(registry::register);
+            state.setLegacyMaps(legacyBefore);
+            WatheConfig.ignoreMapPlayerLimit = ignoreLimit;
+            restoreState(state, before);
+            vote.readFromNbt(saved, server.getRegistryManager());
+        }
+        context.complete();
+    }
+
+    private static MapVotingComponent syncedVote(MinecraftServer server, MapVotingComponent vote) {
+        RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), server.getRegistryManager());
+        try {
+            vote.writeSyncPacket(buf, null);
+            var client = new MapVotingComponent(server.getScoreboard(), null);
+            client.applySyncPacket(buf);
+            return client;
+        } finally {
+            buf.release();
+        }
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)

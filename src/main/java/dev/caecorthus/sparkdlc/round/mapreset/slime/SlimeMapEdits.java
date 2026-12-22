@@ -607,6 +607,11 @@ public final class SlimeMapEdits {
         return value;
     }
 
+    /** A loaded or loading editor still owns its baseline. / 加载中及已打开的编辑副本仍占用原模板。 */
+    static boolean hasOpenWorkspace(Identifier mapId) {
+        return MAPS.containsKey(mapId.toString());
+    }
+
     /** Whether a publication is currently in flight for the map, for UI state mirroring. */
     public static boolean publishInFlight(Identifier mapId) {
         MapState state = MAPS.get(mapId.toString());
@@ -1125,6 +1130,10 @@ public final class SlimeMapEdits {
             union.add(METADATA_ENTRY);
             NbtCompound metadata = snapshot.metadata().copy();
             metadata.put("AssetPaths", assetPathsNbt(union));
+            if (metadata.contains("SharedAssets", NbtElement.LIST_TYPE)) {
+                MapBundleAssets.refreshEditedMapArt(metadata, snapshot.mutations());
+                MapBundleAssets.validate(new OverlayArchive(snapshot.baseline, snapshot.mutations(), true), metadata);
+            }
             if (snapshot.baseline.has(SlimeMapRepair.LEDGER_ENTRY)) {
                 MinecraftServer active = owner;
                 if (active == null) throw new IOException("Server stopped before repair validation");
@@ -2694,6 +2703,34 @@ public final class SlimeMapEdits {
             return legacy.resolve(stem + DRAFT_SUFFIX);
         }
         return current.resolve(stem + DRAFT_SUFFIX);
+    }
+
+    /** Keep both layouts out of the new baseline, including the files that reset recovery would replay. */
+    static void installReimport(SlimeTemplateStore templates, String mapId, Path staged) throws IOException {
+        String stem = escapeFileName(mapId);
+        var moved = new LinkedHashMap<Path, Path>();
+        try {
+            for (Path template : List.of(templates.templatePath(mapId), templates.legacyTemplatePath(mapId))) {
+                Path dir = template.resolveSibling(DRAFTS_DIR);
+                if (!hasWorkspace(dir, stem)) continue;
+                Path backup = Files.createTempDirectory(dir, "reimport-");
+                for (String suffix : WORKSPACE_SUFFIXES) {
+                    Path source = dir.resolve(stem + suffix);
+                    if (Files.notExists(source, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+                    if (!Files.isRegularFile(source, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                        throw new IOException("Unexpected draft file: " + source);
+                    moved.put(source, Files.move(source, backup.resolve(source.getFileName())));
+                }
+            }
+            templates.installStaged(staged, mapId);
+        } catch (IOException | RuntimeException failure) {
+            for (var file : moved.entrySet()) {
+                try { Files.move(file.getValue(), file.getKey()); }
+                catch (IOException rollback) { failure.addSuppressed(rollback); }
+            }
+            if (failure instanceof IOException ioFailure) throw ioFailure;
+            throw new IOException("Could not restore template " + mapId, failure);
+        }
     }
 
     private static boolean hasWorkspace(Path dir, String stem) {

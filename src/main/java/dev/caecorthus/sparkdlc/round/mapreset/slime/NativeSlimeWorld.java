@@ -472,7 +472,8 @@ public final class NativeSlimeWorld implements AutoCloseable {
             GeneratorOptions generator = propertiesTag.contains("WorldGenSettings")
                     ? GeneratorOptions.CODEC.codec().parse(NbtOps.INSTANCE, propertiesTag.get("WorldGenSettings")).result().orElse(save.getGeneratorOptions())
                     : save.getGeneratorOptions();
-            LevelInfo info = LevelInfo.fromDynamic(new Dynamic<>(NbtOps.INSTANCE, propertiesTag), save.getDataConfiguration());
+            LevelInfo info = LevelInfo.fromDynamic(new Dynamic<>(NbtOps.INSTANCE, propertiesTag), save.getDataConfiguration())
+                    .withDifficulty(net.minecraft.world.Difficulty.PEACEFUL);
             LevelProperties properties = LevelProperties.readProperties(new Dynamic<>(NbtOps.INSTANCE, propertiesTag),
                     info, LevelProperties.SpecialProperty.NONE, generator, save.getLifecycle());
             var biome = server.getRegistryManager().get(RegistryKeys.BIOME).getEntry(BiomeKeys.PLAINS).orElseThrow();
@@ -490,6 +491,7 @@ public final class NativeSlimeWorld implements AutoCloseable {
             long seed = metadata.contains("Seed") ? metadata.getLong("Seed") : generator.getSeed();
             created = new ServerWorld(server, access.sparkdlc$getWorkerExecutor(), access.sparkdlc$getSession(),
                     properties, key, options, new QuietProgress(), false, seed, List.of(), true, null);
+            created.setMobSpawnOptions(false, true);
             NativeSlimeWorld instance = new NativeSlimeWorld(logicalKey, created, mount, data, directory, metadata, configuration, editor);
             OPEN.put(key, instance);
             var variables = MapVariablesWorldComponent.KEY.get(created);

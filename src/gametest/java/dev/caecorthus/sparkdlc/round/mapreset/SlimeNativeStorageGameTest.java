@@ -31,7 +31,7 @@ import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.datafixer.DataFixTypes;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
-import net.minecraft.entity.mob.ZombieEntity;
+import net.minecraft.entity.passive.CowEntity;
 import net.minecraft.entity.vehicle.BoatEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -189,6 +189,7 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
         NbtCompound properties = source.getServer().getSaveProperties().cloneWorldNbt(source.getRegistryManager(), null);
         properties.putLong("Time", 1234);
         properties.putLong("DayTime", 6000);
+        properties.putByte("Difficulty", (byte) 3);
         properties.put("GameRules", source.getGameRules().toNbt());
         NbtCompound metadata = new NbtCompound();
         metadata.putString("MapId", source.getRegistryKey().getValue().toString());
@@ -211,6 +212,10 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
                         store.open(source.getRegistryKey().getValue().toString())));
         context.waitAndRun(2, () -> {
             NativeSlimeWorld first = created.join();
+            context.assertTrue(first.world().getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL,
+                    "the arena inherited the template's hard difficulty");
+            context.assertTrue(!first.world().spawnEntity(new net.minecraft.entity.mob.ZombieEntity(first.world())),
+                    "a monster spawned on the map");
             context.assertTrue(first.world().getBlockState(chestPos).isOf(Blocks.CHEST), "native chunk did not load from the Slime template");
             var chest = (ChestBlockEntity) first.world().getBlockEntity(chestPos);
             context.assertTrue(chest != null && chest.getStack(0).getCount() == 7, "native block entity inventory did not survive");
@@ -426,7 +431,7 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
         ProbeGameMode mode = new ProbeGameMode(Identifier.of("sparkdlc", "probe_mode"));
         ProbeMapEffect effect = new ProbeMapEffect(Identifier.of("sparkdlc", "probe_effect"));
         UUID boatUuid = UUID.randomUUID();
-        UUID zombieUuid = UUID.randomUUID();
+        UUID cowUuid = UUID.randomUUID();
         AtomicReference<CompletableFuture<SlimeTemplateStore.Published>> saveResult = new AtomicReference<>();
         AtomicReference<ServerPlayerEntity> editingActor = new AtomicReference<>();
         AtomicReference<dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.Session> editSession = new AtomicReference<>();
@@ -457,16 +462,16 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             boat.setNoGravity(true);
             boat.setPosition(chestPos.getX() + 2.5, chestPos.getY(), chestPos.getZ() + 0.5);
             source.spawnEntity(boat);
-            ZombieEntity zombie = new ZombieEntity(source);
-            zombie.setUuid(zombieUuid);
-            zombie.setNoGravity(true);
-            zombie.setAiDisabled(true);
-            zombie.setPosition(chestPos.getX() + 2.5, chestPos.getY() + 1, chestPos.getZ() + 0.5);
-            zombie.setPersistent();
-            zombie.setCustomName(net.minecraft.text.Text.literal("Snapshot-僵尸"));
-            zombie.setStackInHand(Hand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
-            source.spawnEntity(zombie);
-            ctx.assertTrue(zombie.startRiding(boat, true), "zombie fixture failed to ride the boat");
+            CowEntity cow = new CowEntity(EntityType.COW, source);
+            cow.setUuid(cowUuid);
+            cow.setNoGravity(true);
+            cow.setAiDisabled(true);
+            cow.setPosition(chestPos.getX() + 2.5, chestPos.getY() + 1, chestPos.getZ() + 0.5);
+            cow.setPersistent();
+            cow.setCustomName(net.minecraft.text.Text.literal("Snapshot-奶牛"));
+            cow.setStackInHand(Hand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+            source.spawnEntity(cow);
+            ctx.assertTrue(cow.startRiding(boat, true), "cow fixture failed to ride the boat");
             source.setTimeOfDay(6000);
             source.setWeather(0, 6000, true, false);
             source.getGameRules().get(GameRules.DO_DAYLIGHT_CYCLE).set(false, source.getServer());
@@ -544,17 +549,17 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             // Keep this opaque disk record outside loaded POI sections; native save owns loaded records.
             ChunkPos poiChunk = new ChunkPos(new ChunkPos(chestPos).x + 128, new ChunkPos(chestPos).z + 128);
             try (SlimeTemplateStore.Archive archive = liveStore.open(mapId)) {
-                boolean foundZombie = false, foundBoat = false;
+                boolean foundCow = false, foundBoat = false;
                 for (String entry : archive.entries()) {
                     if (!entry.startsWith("entities/")) continue;
                     NbtCompound entityChunk = SlimeNbt.decode(archive.read(entry));
                     for (var element : entityChunk.getList("Entities", net.minecraft.nbt.NbtElement.COMPOUND_TYPE)) {
                         NbtCompound entity = (NbtCompound) element;
-                        foundZombie |= containsEntityId(entity, "minecraft:zombie");
+                        foundCow |= containsEntityId(entity, "minecraft:cow");
                         foundBoat |= containsEntityId(entity, "minecraft:boat");
                     }
                 }
-                ctx.assertTrue(foundZombie && foundBoat, "the automatic conversion lost the boat/passenger entity tree");
+                ctx.assertTrue(foundCow && foundBoat, "the automatic conversion lost the boat/passenger entity tree");
                 String poiEntry = "poi/" + poiChunk.x + "." + poiChunk.z + ".nbt";
                 ctx.assertTrue(archive.has(poiEntry), "the automatic conversion lost the poi channel: " + poiEntry);
                 ctx.assertTrue("portal-record-未解析".equals(
@@ -687,7 +692,7 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             ctx.assertTrue(source.getBlockState(chestPos).isOf(Blocks.CHEST)
                             && chest != null && chest.getStack(0).isOf(Items.EMERALD) && chest.getStack(0).getCount() == 3,
                     "archive failure damaged the original map");
-            ctx.assertTrue(findEntity(source, boatUuid) != null && findEntity(source, zombieUuid) != null,
+            ctx.assertTrue(findEntity(source, boatUuid) != null && findEntity(source, cowUuid) != null,
                     "archive failure cost the source map its entities");
             return true;
         }, 200));
@@ -744,24 +749,24 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             // the entity-loading pipeline, then poll until the riding pair streams in.
             runtime.getChunk(chestPos);
             runtime.getChunk(BlockPos.ofFloored(chestPos.getX() + 2.5, chestPos.getY(), chestPos.getZ() + 0.5));
-            return findEntity(runtime, boatUuid) != null && findEntity(runtime, zombieUuid) != null;
+            return findEntity(runtime, boatUuid) != null && findEntity(runtime, cowUuid) != null;
         }, 150));
 
         steps.add(new Step("riding-and-persistence", ctx -> {
             ServerWorld runtime = firstRuntime.get();
             Entity boat = findEntity(runtime, boatUuid);
-            Entity zombieEntity = findEntity(runtime, zombieUuid);
-            ctx.assertTrue(boat != null && zombieEntity != null, "entities vanished between ticks");
-            ctx.assertTrue(zombieEntity instanceof ZombieEntity, "the zombie came back as the wrong entity type");
-            ZombieEntity zombie = (ZombieEntity) zombieEntity;
-            ctx.assertTrue(zombie.getVehicle() == boat, "riding relationship did not round trip");
-            ctx.assertTrue(boat.getPassengerList().contains(zombie), "boat lost its passenger");
-            ctx.assertTrue(zombie.hasCustomName() && "Snapshot-僵尸".equals(zombie.getCustomName().getString()),
+            Entity cowEntity = findEntity(runtime, cowUuid);
+            ctx.assertTrue(boat != null && cowEntity != null, "entities vanished between ticks");
+            ctx.assertTrue(cowEntity instanceof CowEntity, "the cow came back as the wrong entity type");
+            CowEntity cow = (CowEntity) cowEntity;
+            ctx.assertTrue(cow.getVehicle() == boat, "riding relationship did not round trip");
+            ctx.assertTrue(boat.getPassengerList().contains(cow), "boat lost its passenger");
+            ctx.assertTrue(cow.hasCustomName() && "Snapshot-奶牛".equals(cow.getCustomName().getString()),
                     "entity custom name did not round trip");
-            ctx.assertTrue(zombie.isPersistent(), "persistence flag did not round trip");
-            ctx.assertTrue(zombie.getStackInHand(Hand.MAIN_HAND).isOf(Items.IRON_SWORD),
+            ctx.assertTrue(cow.isPersistent(), "persistence flag did not round trip");
+            ctx.assertTrue(cow.getStackInHand(Hand.MAIN_HAND).isOf(Items.IRON_SWORD),
                     "entity equipment did not round trip");
-            ctx.assertTrue(!zombie.isPlayer(), "a player payload leaked into the template");
+            ctx.assertTrue(!cow.isPlayer(), "a player payload leaked into the template");
             return true;
         }, 10));
 

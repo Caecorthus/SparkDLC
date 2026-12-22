@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.round.mapreset;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.MapBundleAssets;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
@@ -26,7 +27,9 @@ import net.minecraft.SharedConstants;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.mob.ZombieEntity;
+import net.minecraft.entity.passive.CowEntity;
+import net.minecraft.component.type.MapIdComponent;
+import net.minecraft.item.map.MapState;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
@@ -110,6 +113,35 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
     // Template fixture: one chest chunk captured from the live source world
     // ---------------------------------------------------------------------------------------------
 
+    static final String MAP_ART = "assets/data/map_9014.dat";
+
+    static byte[] mapArt(ServerWorld world, int color) throws Exception {
+        var state = MapState.of((byte) 0, false, world.getRegistryKey());
+        state.setColor(0, 0, (byte) color);
+        var root = new NbtCompound();
+        root.put("data", state.writeNbt(new NbtCompound(), world.getRegistryManager()));
+        net.minecraft.nbt.NbtHelper.putDataVersion(root);
+        var out = new java.io.ByteArrayOutputStream();
+        net.minecraft.nbt.NbtIo.writeCompressed(root, out);
+        return out.toByteArray();
+    }
+
+    static void describeMapArt(NbtCompound metadata, byte[] art) throws Exception {
+        var paths = new NbtCompound();
+        paths.putString(MAP_ART, "data/map_9014.dat");
+        metadata.put("AssetPaths", paths);
+        var row = new NbtCompound();
+        row.putString("kind", "map_art");
+        row.putString("archiveEntry", MAP_ART);
+        row.putString("targetRelativePath", paths.getString(MAP_ART));
+        row.putLong("size", art.length);
+        row.putString("sha256", java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(art)));
+        row.putString("source", "original-map-art");
+        var rows = new net.minecraft.nbt.NbtList();
+        rows.add(row);
+        metadata.put("SharedAssets", rows);
+    }
+
     private static void writeInitialTemplate(ServerWorld source, SlimeTemplateStore store, String mapId,
             net.minecraft.world.chunk.WorldChunk chunk) throws Exception {
         NbtCompound chunkTag = ChunkSerializer.serialize(source, chunk);
@@ -122,9 +154,12 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
         NbtCompound variables = new NbtCompound();
         MapVariablesWorldComponent.KEY.get(source).writeToNbt(variables, source.getRegistryManager());
         metadata.put("MapVariables", variables);
+        byte[] art = mapArt(source, 7);
+        describeMapArt(metadata, art);
         try (SlimeTemplateStore.Writer writer = store.begin(mapId)) {
             writer.put("metadata.nbt", SlimeNbt.encode(metadata));
             writer.put(SlimeChunkIo.entry("region", chunk.getPos()), SlimeNbt.encode(chunkTag));
+            writer.put(MAP_ART, art);
             writer.put("assets/data/editor_pin_probe.dat", new byte[]{42});
             writer.publish();
         }
@@ -388,6 +423,8 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             config.getCompound("MapConfiguration").getCompound(MapTaskConfiguration.KEY).putString("PrivateTaskField", "preserved-task-settings");
             ctx.assertTrue(SlimeMapEdits.writeConfig(mapIdentifier, config, revision),
                     "the valid environment write was rejected");
+            ctx.assertTrue("E406060B".equals(SlimeMapEdits.draftConfig(mapIdentifier).getCompound("MapConfiguration")
+                            .getCompound("fog").getString("night_color")), "saving another field changed the imported fog");
             var component = dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent.KEY.get(editWorld.get());
             ctx.assertTrue(component.getSceneryConfig().heightOffset() == 130,
                     "the live copy kept rendering the stale height after the write, got "
@@ -1166,6 +1203,9 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
         NbtCompound scenery = new NbtCompound();
         scenery.putInt("height_offset", 120);
         configuration.put("scenery", scenery);
+        NbtCompound fog = new NbtCompound();
+        fog.putString("night_color", "E406060B");
+        configuration.put("fog", fog);
         NbtCompound custom = new NbtCompound();
         custom.putString("motion", "static");
         custom.putDouble("wind_x", 3.0);
@@ -1207,7 +1247,7 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
         BlockPos diamondPos = context.getAbsolutePos(new BlockPos(5, 2, 1));
         BlockPos lapisPos = context.getAbsolutePos(new BlockPos(7, 2, 1));
         BlockPos redstonePos = context.getAbsolutePos(new BlockPos(9, 2, 1));
-        UUID zombieUuid = UUID.randomUUID();
+        UUID cowUuid = UUID.randomUUID();
 
         AtomicReference<Editor> first = new AtomicReference<>();
         AtomicReference<Editor> second = new AtomicReference<>();
@@ -1268,15 +1308,18 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             ChestBlockEntity chest = (ChestBlockEntity) world.getBlockEntity(chestPos);
             ctx.assertTrue(chest != null, "baseline chest block entity missing in the editing copy");
             chest.setStack(1, new ItemStack(Items.DIAMOND, 5));
-            ZombieEntity zombie = new ZombieEntity(world);
-            zombie.setUuid(zombieUuid);
-            zombie.setNoGravity(true);
-            zombie.setAiDisabled(true);
-            zombie.setPersistent();
-            zombie.setPosition(goldPos.getX() + 0.5, goldPos.getY() + 1, goldPos.getZ() + 0.5);
-            world.spawnEntity(zombie);
+            CowEntity cow = new CowEntity(net.minecraft.entity.EntityType.COW, world);
+            cow.setUuid(cowUuid);
+            cow.setNoGravity(true);
+            cow.setAiDisabled(true);
+            cow.setPersistent();
+            cow.setPosition(goldPos.getX() + 0.5, goldPos.getY() + 1, goldPos.getZ() + 0.5);
+            world.spawnEntity(cow);
             NativeSlimeWorld instance = NativeSlimeWorld.find(world);
             instance.savedData().write("editprobe.dat", dataProbe.get());
+            var art = world.getMapState(new MapIdComponent(9014));
+            ctx.assertTrue(art != null && art.colors[0] == 7, "the editor did not load the original map art");
+            art.setColor(0, 0, (byte) 53);
 
             NbtCompound config = SlimeMapEdits.draftConfig(mapIdentifier);
             long revision = SlimeMapEdits.configRevision(mapIdentifier);
@@ -1316,7 +1359,17 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             if (!future.isDone()) return false;
             ctx.assertTrue(!future.isCompletedExceptionally(), "first publication failed");
             firstRevision.set(future.join().revision());
+            try (var published = realStore(server).open(mapId)) {
+                var metadata = SlimeNbt.decode(published.read("metadata.nbt"));
+                MapBundleAssets.validate(published, metadata);
+                var row = metadata.getList("SharedAssets", 10).getCompound(0);
+                ctx.assertTrue("original-map-art".equals(row.getString("source")), "publication dropped map provenance");
+                var saved = net.minecraft.nbt.NbtIo.readCompressed(new java.io.ByteArrayInputStream(published.read(MAP_ART)),
+                        net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
+                ctx.assertTrue(saved.getCompound("data").getByteArray("colors")[0] == 53, "published map art lost the edit");
+            }
             ServerWorld match = matchCopy.get().world();
+            ctx.assertTrue(match.getMapState(new MapIdComponent(9014)).colors[0] == 7, "map art changed in the pinned match");
             ctx.assertTrue(!match.getBlockState(goldPos).isOf(Blocks.GOLD_BLOCK),
                     "publication rewrote the pinned match baseline");
             ChestBlockEntity chest = (ChestBlockEntity) match.getBlockEntity(chestPos);
@@ -1401,12 +1454,12 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             ctx.assertTrue(config.getCompound("MapVariables").getDouble("spectatorSpawnPosX") == chestPos.getX() + 1.5,
                     "post-publish configuration edit did not round trip");
             world.getChunk(goldPos);
-            return findEntity(world, zombieUuid) != null;
+            return findEntity(world, cowUuid) != null;
         }, 1500));
 
         steps.add(new Step("reopened-entity", ctx -> {
-            Entity zombie = findEntity(editWorld.get(), zombieUuid);
-            ctx.assertTrue(zombie instanceof ZombieEntity, "the edited entity did not round trip through publish");
+            Entity cow = findEntity(editWorld.get(), cowUuid);
+            ctx.assertTrue(cow instanceof CowEntity, "the edited entity did not round trip through publish");
             return true;
         }, 20));
 

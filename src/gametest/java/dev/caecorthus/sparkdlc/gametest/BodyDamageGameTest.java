@@ -490,10 +490,8 @@ public final class BodyDamageGameTest implements FabricGameTest {
                         + part.id() + " is at " + round.body.health(part));
             }
 
-            // A living striker with a damage type no difficulty scales: its ray decides the part.
-            // 带有不随难度缩放的伤害类型的生物攻击者：由其射线决定部位。
             ZombieEntity striker = create(EntityType.ZOMBIE, round.world);
-            DamageSource strike = new DamageSource(sources.generic().getTypeRegistryEntry(), striker);
+            DamageSource strike = aimedStrike(sources, striker);
             round.body.restoreAll();
             aim(striker, round.feet, 2 * PX, 28 * PX, 28 * PX);
             hit(player, strike, 2.0F);
@@ -770,7 +768,7 @@ public final class BodyDamageGameTest implements FabricGameTest {
                     hit(player, sources.fallingAnvil(anvil), 0.1F);
                 } else {
                     ZombieEntity striker = create(EntityType.ZOMBIE, round.world);
-                    DamageSource strike = new DamageSource(sources.generic().getTypeRegistryEntry(), striker);
+                    DamageSource strike = aimedStrike(sources, striker);
                     aim(striker, round.feet, 2 * PX, 28 * PX, 20 * PX);
                     hit(player, strike, 8.4F);
                     checkPool(round.body, "an 8.4-point strike at the chest", 35, 1, 70, 60, 60, 65, 65, 20, 20);
@@ -1112,6 +1110,12 @@ public final class BodyDamageGameTest implements FabricGameTest {
         } catch (ReflectiveOperationException failure) {
             throw new GameTestException("cannot end the join protection of the test player: " + failure);
         }
+    }
+
+    // Keep the mob as the ray source. Crediting it as the attacker would zero generic damage on Peaceful.
+    // 只用生物的视线定位命中部位。若同时把它记为攻击者，和平难度会将通用伤害降为零。
+    private static DamageSource aimedStrike(DamageSources sources, LivingEntity striker) {
+        return new DamageSource(sources.generic().getTypeRegistryEntry(), striker, null);
     }
 
     /**

@@ -44,6 +44,7 @@ public final class LobbyMapResetBootstrap {
             if (success) dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.requestRecheck();
         });
         ServerTickEvents.END_SERVER_TICK.register(SlimeMaps::tick);
+        LobbyEffects.register();
         // The old rounds' own reset job ticks only while the old-rounds switch is on. / 旧版重置任务只在旧版开关打开时推进。
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode.enabled(server)) {
@@ -61,6 +62,8 @@ public final class LobbyMapResetBootstrap {
         dev.caecorthus.sparkdlc.mapedit.MapEnvironmentService.register();
         // World keys are shared by every singleplayer save. / 所有单人存档共用同一组世界键。
         ServerLifecycleEvents.SERVER_STOPPED.register(SlimeMaps::clear);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server ->
+                dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.clearRegistrations());
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> LobbyRules.clear());
         ServerLifecycleEvents.SERVER_STOPPED.register(
                 dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeStorageLifecycle::stopped);

@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtSizeTracker;
@@ -255,6 +257,9 @@ public final class MapRulesGameTest implements FabricGameTest {
             NbtCompound patch = root();
             MapRules.set(patch, MapRules.Field.VOTE_CANDIDATES, 3);
             MapRules.set(patch, MapRules.Field.TIME_OF_DAY, MapRules.SUNDOWN);
+            var effects = List.of(new MapRules.LobbyEffect(Identifier.ofVanilla("speed"), 2, 30),
+                    new MapRules.LobbyEffect(Identifier.ofVanilla("night_vision"), 1, -1));
+            MapRules.setLobbyEffects(patch, effects);
             // A leaf that is no rule, and a rule of the wrong type, never reach the file. / 不是规则的叶子与类型不符的规则都不会进文件。
             NbtCompound patchRules = patch.getCompound(MapEditConfig.KEY_MAP_CONFIGURATION).getCompound(MapRules.KEY);
             patchRules.putString("no_such_rule", "x".repeat(1024));
@@ -268,6 +273,29 @@ public final class MapRulesGameTest implements FabricGameTest {
                             && MapRules.get(saved, MapRules.Field.TIME_OF_DAY).orElse(-2) == MapRules.SUNDOWN,
                     "the lobby file lacks the rules: " + saved);
             context.assertTrue(LobbyRules.voteCandidates() == 3, "the saved rules were not adopted");
+            context.assertTrue(MapRules.lobbyEffects(saved).equals(effects)
+                    && MapRules.lobbyEffects(LobbyRules.root()).equals(effects), "the lobby lost its effects");
+            var installed = new ArrayList<MapRules.LobbyEffect>();
+            for (Identifier id : net.minecraft.registry.Registries.STATUS_EFFECT.getIds()) {
+                installed.add(new MapRules.LobbyEffect(id, 1, -1));
+            }
+            var missing = new MapRules.LobbyEffect(Identifier.of("removed_mod", "old_effect"), 1, -1);
+            installed.add(missing);
+            MapRules.setLobbyEffects(saved, installed);
+            NbtIo.writeCompressed(saved, file);
+            SharedLobbyConfig.load(server);
+            context.assertTrue(LobbyRules.voteCandidates() == 3 && MapRules.lobbyEffects(LobbyRules.root()).contains(missing),
+                    "a smaller effect registry invalidated the saved lobby rules");
+            MapRules.setLobbyEffects(patch, List.of(missing, effects.getFirst()));
+            SharedLobbyConfig.save(server, null, null, patch);
+            context.assertTrue(MapRules.lobbyEffects(LobbyRules.root()).equals(List.of(missing, effects.getFirst())),
+                    "editing an available effect discarded an unavailable one");
+            var cleared = LobbyRules.root();
+            MapRules.setLobbyEffects(cleared, List.of());
+            var difference = root();
+            MapRules.addLobbyPatch(difference, LobbyRules.root(), cleared);
+            SharedLobbyConfig.save(server, null, null, difference);
+            context.assertTrue(MapRules.lobbyEffects(LobbyRules.root()).isEmpty(), "empty effects patch did not clear the list");
             NbtCompound wrapper = root();
             MapRules.set(wrapper, MapRules.Field.VOTE_CANDIDATES, 3);
             NbtCompound rules = wrapper.getCompound(MapEditConfig.KEY_MAP_CONFIGURATION).getCompound(MapRules.KEY);
@@ -284,15 +312,148 @@ public final class MapRulesGameTest implements FabricGameTest {
         context.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_effects")
+    public void lobbyEffectsExpireAndRestartOnEveryReturn(TestContext context) {
+        var server = context.getWorld().getServer();
+        var player = net.fabricmc.fabric.api.entity.FakePlayer.get(server.getOverworld(),
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "LobbyEffects"));
+        var before = LobbyRules.root();
+        try {
+            var rules = root();
+            MapRules.setLobbyEffects(rules, List.of(new MapRules.LobbyEffect(Identifier.ofVanilla("speed"), 2, 3),
+                    new MapRules.LobbyEffect(Identifier.ofVanilla("jump_boost"), 1, -1),
+                    new MapRules.LobbyEffect(Identifier.ofVanilla("night_vision"), 1, -1)));
+            LobbyRules.adopt(server, rules);
+            var existing = new StatusEffectInstance(StatusEffects.NIGHT_VISION, 700, 1);
+            player.addStatusEffect(existing);
+            for (int visit = 0; visit < 2; visit++) {
+                int now = visit * 100;
+                LobbyEffects.refresh(player, now);
+                var speed = player.getStatusEffect(StatusEffects.SPEED);
+                context.assertTrue(speed != null && speed.getDuration() == 60 && speed.getAmplifier() == 1,
+                        "timed effect missing on visit " + visit);
+                context.assertTrue(player.getStatusEffect(StatusEffects.JUMP_BOOST).isInfinite(), "jump boost was timed");
+                MapRules.set(rules, MapRules.Field.VOTE_SECONDS, 15 + visit);
+                LobbyRules.adopt(server, rules);
+                LobbyEffects.refresh(player, now + 61);
+                LobbyEffects.refresh(player, now + 62);
+                context.assertTrue(!player.hasStatusEffect(StatusEffects.SPEED), "timed effect kept renewing");
+                context.assertTrue(player.hasStatusEffect(StatusEffects.JUMP_BOOST), "unlimited effect expired");
+                // A shorter potion changes the particle flags of the same live instance, even when its timer loses.
+                player.addStatusEffect(new StatusEffectInstance(StatusEffects.JUMP_BOOST, 20, 0));
+                player.teleport(server.getWorld(net.minecraft.world.World.NETHER), 0.5, 80, 0.5, 0, 0);
+                context.assertTrue(!player.hasStatusEffect(StatusEffects.JUMP_BOOST), "lobby effect survived world transfer");
+                LobbyEffects.refresh(player, now + 63);
+                context.assertTrue(!player.hasStatusEffect(StatusEffects.SPEED) && !player.hasStatusEffect(StatusEffects.JUMP_BOOST),
+                        "effects granted outside lobby");
+                context.assertTrue(player.getStatusEffect(StatusEffects.NIGHT_VISION) == existing, "removed a foreign effect");
+                SlimeMaps.moveToLobby(player, server.getOverworld());
+            }
+            LobbyEffects.refresh(player, 200);
+            player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 20, 1));
+            LobbyEffects.leave(player);
+            context.assertTrue(!player.hasStatusEffect(StatusEffects.SPEED), "a shorter potion kept the timed lobby effect");
+            LobbyEffects.refresh(player, 205);
+            player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 200, 1));
+            LobbyEffects.leave(player);
+            var extended = player.getStatusEffect(StatusEffects.SPEED);
+            context.assertTrue(extended != null && extended.getDuration() == 200, "removed a longer potion of the same level");
+            player.removeStatusEffect(StatusEffects.SPEED);
+            LobbyEffects.refresh(player, 210);
+            player.addStatusEffect(new StatusEffectInstance(StatusEffects.JUMP_BOOST, 100, 3));
+            MapRules.setLobbyEffects(rules, List.of());
+            LobbyRules.adopt(server, rules);
+            var upgraded = player.getStatusEffect(StatusEffects.JUMP_BOOST);
+            context.assertTrue(upgraded != null && upgraded.getAmplifier() == 3
+                    && !((NbtCompound) upgraded.writeNbt()).contains("hidden_effect"), "wrong hidden effect after cleanup");
+            context.assertTrue(!player.hasStatusEffect(StatusEffects.SPEED), "removed rule left a timed effect");
+        } finally {
+            LobbyEffects.leave(player);
+            player.clearStatusEffects();
+            player.discard();
+            LobbyRules.adopt(server, before);
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_instant")
+    public void instantEffectsApplyOncePerLobbyVisit(TestContext context) {
+        var server = context.getWorld().getServer();
+        var player = net.fabricmc.fabric.api.entity.FakePlayer.get(server.getOverworld(),
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "LobbyInstant"));
+        var before = LobbyRules.root();
+        try {
+            var rules = root();
+            MapRules.setLobbyEffects(rules, List.of(new MapRules.LobbyEffect(Identifier.ofVanilla("instant_health"), 1, -1)));
+            LobbyRules.adopt(server, rules);
+            player.setHealth(5);
+            LobbyEffects.refresh(player, 10);
+            float healed = player.getHealth();
+            LobbyEffects.refresh(player, 11);
+            context.assertTrue(healed > 5 && player.getHealth() == healed, "instant effect missing or repeated");
+            LobbyEffects.leave(player);
+            LobbyEffects.refresh(player, 12);
+            context.assertTrue(player.getHealth() > healed, "instant effect did not rearm");
+        } finally {
+            LobbyEffects.leave(player);
+            player.discard();
+            LobbyRules.adopt(server, before);
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_peaceful")
+    public void lobbyIsPeacefulAndRejectsMonsters(TestContext context) {
+        var lobby = context.getWorld().getServer().getOverworld();
+        var save = lobby.getServer().getSaveProperties();
+        var original = save.getDifficulty();
+        try {
+            save.setDifficulty(net.minecraft.world.Difficulty.HARD);
+            context.assertTrue(lobby.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL,
+                    "the lobby inherited the save's difficulty");
+            context.assertTrue(save.getDifficulty() == net.minecraft.world.Difficulty.HARD,
+                    "the lobby changed the difficulty of the whole save");
+        } finally {
+            save.setDifficulty(original);
+        }
+        var zombie = new net.minecraft.entity.mob.ZombieEntity(lobby);
+        var cow = net.minecraft.entity.EntityType.COW.create(lobby);
+        try {
+            var pos = context.getAbsolutePos(new net.minecraft.util.math.BlockPos(2, 2, 2));
+            zombie.setPosition(Vec3d.ofBottomCenter(pos));
+            cow.setPosition(Vec3d.ofBottomCenter(pos));
+            context.assertTrue(!lobby.spawnEntity(zombie), "a hostile mob entered the lobby");
+            context.assertTrue(lobby.spawnEntity(cow), "a peaceful animal was blocked");
+        } finally {
+            zombie.discard();
+            cow.discard();
+        }
+        context.complete();
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_bots")
     public void testBotsUseCarpetsCommandAndOnlyTouchTheirOwn(TestContext context) {
         context.assertTrue(LobbyBots.isBot("carpet.patches.EntityPlayerMPFake", "BOT12"), "a Carpet bot was not recognised");
+        for (String name : List.of("Bot1", "bot2", "Bot3", "bOT4", "Bot5", "BOT6")) {
+            context.assertTrue(LobbyBots.isBot("carpet.patches.EntityPlayerMPFake", name), "missed a Carpet bot: " + name);
+            context.assertTrue(!LobbyBots.isBot("net.minecraft.server.network.ServerPlayerEntity", name), "matched a real account");
+        }
+        context.assertTrue(!LobbyBots.isBot("carpet.patches.EntityPlayerMPFake", "Bot6extra"), "partial name match");
         context.assertTrue(!LobbyBots.isBot("net.minecraft.server.network.ServerPlayerEntity", "BOT1"), "a real BOT1 was treated as a bot");
         context.assertTrue(!LobbyBots.isBot("carpet.patches.EntityPlayerMPFake", "Steve"), "another fake player was treated as a test bot");
         context.assertTrue(LobbyBots.spawnCommand("BOT3", new Vec3d(1.5, 64, -2.5), 90, 10)
                         .equals("player BOT3 spawn at 1.500 64.000 -2.500 facing 90.00 10.00 in minecraft:overworld in survival"),
                 "spawn command: " + LobbyBots.spawnCommand("BOT3", new Vec3d(1.5, 64, -2.5), 90, 10));
-        context.assertTrue(LobbyBots.killCommand("BOT3").equals("player BOT3 kill"), "kill command");
+        context.assertTrue(LobbyBots.killCommand("Bot3").equals("player Bot3 kill"), "kill changed the profile name");
+        var targets = java.util.Set.of("BOT1", "BOT2", "BOT6");
+        var actor = java.util.UUID.randomUUID();
+        var summon = new LobbyBots.Request(actor, false, targets, 300);
+        var remove = new LobbyBots.Request(actor, true, targets, 300);
+        var partial = java.util.Set.of("BOT1", "BOT2", "BOT3");
+        context.assertTrue(summon.completed(partial) == 2 && remove.completed(partial) == 1,
+                "a queued command or unrelated player was counted as success");
+        context.assertTrue(summon.completed(targets) == 3 && remove.completed(java.util.Set.of()) == 3,
+                "the last async result was not reflected");
         context.complete();
     }
 }

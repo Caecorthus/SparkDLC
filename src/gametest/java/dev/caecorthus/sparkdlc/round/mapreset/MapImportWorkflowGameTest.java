@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.*;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import dev.doctor4t.wathe.config.datapack.MapRegistry;
+import dev.doctor4t.wathe.config.datapack.MapRegistryEntry;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -55,6 +56,114 @@ public final class MapImportWorkflowGameTest implements FabricGameTest {
         });
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "removed_bundle_reimport", tickLimit = 6000)
+    public void aDeletedTemplateCanBeImportedAgainFromZipUnderItsOriginalId(TestContext context) throws Exception {
+        var server = context.getWorld().getServer();
+        String alias = "berry" + Long.toUnsignedString(System.nanoTime(), 36);
+        Identifier id = Identifier.of("wathe", alias);
+        Path zip = MapBundleImportGameTest.writeWorldZip(server, "reimport", "", "ship.zip", "幽灵船(" + alias + ")", true);
+        String updatedName = "新版幽灵船(" + alias + ")";
+        Path replacement = MapBundleImportGameTest.writeWorldZip(server, "replacement", "", "update.zip", updatedName, false);
+        Path inbox = Files.createDirectories(SlimeMapImports.inboxRoot(server));
+        Path update = inbox.resolve("再次导入(" + alias + ").zip");
+        Path original = Files.copy(zip, inbox.resolve(alias + ".zip"));
+        Path installed = SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)).resolve(alias + ".sparkmap");
+        Path drafts = Files.createDirectories(installed.resolveSibling("_drafts"));
+        Path recovery = drafts.resolve("wathe=3a" + alias + ".srecovery");
+        Path draft = drafts.resolve("wathe=3a" + alias + ".sdraft");
+        SlimeMapImports.requestScan(server);
+        await(context, server, 0, () -> inbox(id, "imported") != null || inbox(id, "blocked") != null, () -> {
+            try {
+                Files.copy(replacement, update);
+                SlimeMapImports.requestScan(server);
+            } catch (Exception failure) { throw new IllegalStateException(failure); }
+            await(context, server, 0, () -> inbox(id, "conflict") != null, () -> {
+                String token = inbox(id, "conflict").getString("token");
+                context.assertTrue(SlimeMapImports.requestInboxImport(server, token, id).isCompletedExceptionally(),
+                        "an installed template could be overwritten");
+                try {
+                    Files.writeString(draft, "old draft");
+                    Files.writeString(recovery, "old recovery");
+                    Files.delete(installed);
+                    Files.copy(zip, inbox.resolve("移除后(" + alias + ").zip"));
+                    SlimeMapImports.requestScan(server);
+                } catch (Exception failure) { throw new IllegalStateException(failure); }
+                await(context, server, 0, () -> SlimeMapImports.templateAbsent(id) && SlimeMapImports.inboxEntries().stream()
+                        .filter(v -> id.toString().equals(((NbtCompound) v).getString("map"))).count() == 3, () -> {
+                    context.assertTrue(!Files.exists(installed), "a retained ZIP silently undid the deletion");
+                    var states = SlimeMapImports.inboxEntries().stream().map(v -> (NbtCompound) v)
+                            .filter(row -> id.toString().equals(row.getString("map")))
+                            .map(row -> row.getString("state")).toList();
+                    context.assertTrue(states.equals(java.util.List.of("ready", "ready", "ready")),
+                            "deleted template still prevents same-ID ZIP import: " + states);
+                    context.assertTrue(inbox(id, "ready").getBoolean("reimport"), "missing original-ID action");
+                    var result = SlimeMapImports.requestInboxImport(server, token, id);
+                    context.assertTrue(SlimeMapImports.requestInboxImport(server, token, id).isCompletedExceptionally(),
+                            "duplicate request accepted while the ID was reserved");
+                    await(context, server, 0, result::isDone, () -> {
+                        context.assertTrue(id.toString().equals(result.join().getString("importMap")), "the restored ID changed");
+                        context.assertTrue(!SlimeMapImports.templateAbsent(id) && "ACTIVE".equals(result.join().getString("importState"))
+                                && updatedName.equals(MapRegistry.getInstance().getMap(id).displayName()),
+                                "the replacement did not register its own name and compatibility state: " + result.join());
+                        context.assertTrue(MapControl.isClosed(server, id) && inbox(id, "ready") == null,
+                                "a restored map was enabled or still offered for reimport");
+                        try (var archive = SlimeTemplateStore.openExternal(installed); var backups = Files.list(drafts)) {
+                            context.assertTrue(id.toString().equals(archive.mapId()) && Files.mismatch(original, zip) == -1
+                                    && Files.mismatch(update, replacement) == -1,
+                                    "restoring a ZIP changed the source or its identity");
+                            Path saved = backups.filter(dir -> Files.isRegularFile(dir.resolve(draft.getFileName())))
+                                    .findFirst().orElseThrow();
+                            context.assertTrue(!Files.exists(draft) && !Files.exists(recovery)
+                                    && Files.readString(saved.resolve(draft.getFileName())).equals("old draft")
+                                    && Files.readString(saved.resolve(recovery.getFileName())).equals("old recovery"),
+                                    "the old draft or recovery was reused or lost");
+                        } catch (Exception failure) { throw new IllegalStateException(failure); }
+                        context.complete();
+                    });
+                });
+            });
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "reimport_registration_race", tickLimit = 3000)
+    public void aNewRegistrationPreventsQueuedReimport(TestContext context) throws Exception {
+        var server = context.getWorld().getServer();
+        var id = Identifier.of("portable", "claimed_" + Long.toUnsignedString(System.nanoTime(), 36));
+        Path world = server.getSavePath(WorldSavePath.ROOT);
+        var fixtures = new SlimeTemplateStore(world.resolve("sparkdlc/test-import-fixtures"));
+        write(context, fixtures, id);
+        Path installed = SlimeImportLayout.templatesRoot(world).resolve(id.getPath() + ".sparkmap");
+        Path source = Files.createDirectories(SlimeMapImports.inboxRoot(server)).resolve(installed.getFileName());
+        Files.copy(fixtures.templatePath(id.toString()), source);
+        SlimeMapImports.requestScan(server);
+        await(context, server, 0, () -> inbox(id, "imported") != null, () -> {
+            var registry = MapRegistry.getInstance();
+            var original = registry.getMap(id);
+            // Switching to old rounds and back restarts the importer, not Wathe's registry.
+            // 切换旧版开局再切回只重启导入器，Wathe 的注册表仍在。
+            SlimeMapImports.stop(server);
+            SlimeMapImports.clear(server);
+            SlimeMapImports.start(server, SlimeTemplateStore.shared(SlimeImportLayout.templatesRoot(world)));
+            try { Files.delete(installed); } catch (Exception error) { throw new IllegalStateException(error); }
+            SlimeMapImports.requestScan(server);
+            await(context, server, 0, () -> inbox(id, "ready") != null, () -> {
+                var token = inbox(id, "ready").getString("token");
+                var pending = SlimeMapImports.requestInboxImport(server, token, id);
+                context.assertTrue(!pending.isDone(), "the reimport was never queued");
+                var foreign = new MapRegistryEntry(id, "External map", original.description(), original.enhancements(), 2, 8);
+                registry.register(id, foreign);
+                await(context, server, 0, pending::isDone, () -> {
+                    context.assertTrue(pending.isCompletedExceptionally() && !Files.exists(installed)
+                            && registry.getMap(id) == foreign, "queued reimport published over another owner");
+                    context.assertTrue(inbox(id, "conflict") != null
+                            && SlimeMapImports.requestInboxImport(server, token, id).isCompletedExceptionally(),
+                            "another registration did not retain the conflicting ID");
+                    context.complete();
+                });
+            });
+        });
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "template_weather")
     public void nativeParticleSwitchSurvivesEnvironmentSync(TestContext context) {
         NbtCompound root = new NbtCompound();
@@ -75,6 +184,79 @@ public final class MapImportWorkflowGameTest implements FabricGameTest {
                 dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.snapshot(root)) == dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.Snow.ON,
                 "the explicit editor override was lost");
         context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "published_art_recheck", tickLimit = 3000)
+    public void onlyAnExactLocalPublicationDraftCanConfirmStaleMapArt(TestContext context) throws Exception {
+        var world = context.getWorld();
+        var server = world.getServer();
+        var root = SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT));
+        var store = SlimeTemplateStore.shared(root);
+        var suffix = UUID.randomUUID().toString().replace("-", "");
+        var old = SlimeMapEditGameTest.mapArt(world, 7);
+        var edited = SlimeMapEditGameTest.mapArt(world, 53);
+        var checks = new java.util.LinkedHashMap<String, java.util.concurrent.CompletableFuture<NbtCompound>>();
+        var originals = new java.util.LinkedHashMap<Path, byte[]>();
+        var direct = Identifier.of("wathe", "direct" + suffix);
+        for (String scenario : java.util.List.of("exact", "wrongpin", "otheredit", "missing", "badpixels", "direct")) {
+            var id = Identifier.of("wathe", scenario + suffix);
+            byte[] replacement = scenario.equals("badpixels") ? new byte[]{1, 2, 3} : edited;
+            var metadata = new NbtCompound();
+            metadata.putString("MapId", id.toString());
+            metadata.putInt("DataVersion", SharedConstants.getGameVersion().getSaveVersion().getId());
+            metadata.put("DimensionOptions", SlimeSourceWorldIO.encodeDimensionOptions(world.getRegistryManager(),
+                    new DimensionOptions(world.getDimensionEntry(), world.getChunkManager().getChunkGenerator())));
+            var variables = new NbtCompound();
+            dev.doctor4t.wathe.cca.MapVariablesWorldComponent.KEY.get(world).writeToNbt(variables, world.getRegistryManager());
+            metadata.put("MapVariables", variables);
+            metadata.put("MapConfiguration", new NbtCompound());
+            SlimeMapEditGameTest.describeMapArt(metadata, old);
+            String revision;
+            try (var writer = store.beginNewCapture(id.toString())) {
+                writer.put("metadata.nbt", SlimeNbt.encode(metadata));
+                writer.put(SlimeMapEditGameTest.MAP_ART, replacement);
+                revision = writer.publish().revision();
+            }
+            var path = store.templatePath(id.toString());
+            originals.put(path, Files.readAllBytes(path));
+            if (!scenario.equals("missing")) {
+                var draft = new NbtCompound();
+                draft.putString("Format", "sparkdlc-slime-draft");
+                draft.putInt("Version", 1);
+                draft.putString("MapId", id.toString());
+                draft.putString("BaseRevision", scenario.equals("wrongpin") ? "older" : revision);
+                var changes = new NbtCompound();
+                changes.putByteArray(SlimeMapEditGameTest.MAP_ART, scenario.equals("otheredit") ? old : replacement);
+                draft.put("Mutations", changes);
+                var file = Files.createDirectories(root.resolve("_drafts")).resolve("wathe=3a" + id.getPath() + ".sdraft");
+                net.minecraft.nbt.NbtIo.writeCompressed(draft, file);
+                originals.put(file, Files.readAllBytes(file));
+            }
+            if (!id.equals(direct)) checks.put(scenario, SlimeMapImports.requestMapRecheck(server, id));
+        }
+        SlimeMapImports.requestScan(server);
+        await(context, server, 0, () -> checks.values().stream().allMatch(java.util.concurrent.CompletableFuture::isDone)
+                && SlimeMapImports.status().stream().anyMatch(info -> direct.equals(info.map())
+                && info.state() == SlimeMapImports.CatalogState.ACTIVE), () -> {
+            for (var pair : checks.entrySet()) {
+                if (pair.getKey().equals("exact")) {
+                    context.assertTrue("ACTIVE".equals(pair.getValue().join().getString("importState")), "matching draft did not recover map art");
+                } else {
+                    context.assertTrue(pair.getValue().isCompletedExceptionally(), "unexpected recovery for " + pair.getKey());
+                }
+            }
+            try {
+                for (var entry : originals.entrySet()) context.assertTrue(Arrays.equals(entry.getValue(), Files.readAllBytes(entry.getKey())),
+                        "recheck modified the original file: " + entry.getKey());
+                try (var archive = SlimeTemplateStore.openExternal(originals.keySet().iterator().next())) {
+                    MapBundleAssets.validate(archive, SlimeNbt.decode(archive.read("metadata.nbt")));
+                    context.assertTrue(false, "ordinary import accepted a stale asset digest");
+                }
+            } catch (java.io.IOException expected) {
+                context.assertTrue(expected.getMessage().contains("Map asset hash/length mismatch: data/map_9014.dat"), expected.toString());
+            }
+            context.complete();
+        });
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "portable_templates")
@@ -437,6 +619,10 @@ public final class MapImportWorkflowGameTest implements FabricGameTest {
                 context.assertTrue(id.toString().equals(archive.mapId()), "Berry lost its identity");
                 context.assertTrue(config.getList("rooms", 10).size() == 8, "Berry lost its eight rooms: " + config);
                 context.assertTrue(config.contains("fog"), "Berry lost its fog settings");
+                context.assertTrue(MapEditEnvironment.validate(metadata).isEmpty(),
+                        "Berry cannot be saved: " + MapEditEnvironment.validate(metadata));
+                context.assertTrue(MapEditEnvironment.getNumber(metadata, MapEditEnvironment.NumberField.FOG_NIGHT_COLOR)
+                        == 0xE406060BL, "Berry lost the original night color");
                 MapBundleAssets.validate(archive, metadata);
                 long furniture = archive.entries().stream().filter(name -> name.startsWith("shared/immersive_furniture/hash/")).count();
                 context.assertTrue(furniture > 0, "Berry lost its shared furniture");

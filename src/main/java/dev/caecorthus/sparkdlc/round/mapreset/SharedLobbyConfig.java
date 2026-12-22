@@ -216,6 +216,13 @@ public final class SharedLobbyConfig {
         dev.caecorthus.sparkdlc.mapedit.MapRules.apply(rules, patch);
         var ruleProblems = dev.caecorthus.sparkdlc.mapedit.MapRules.validate(rules);
         if (!ruleProblems.isEmpty()) throw new IOException("Invalid lobby round rules: " + ruleProblems);
+        var effects = dev.caecorthus.sparkdlc.mapedit.MapRules.lobbyEffects(rules);
+        var previous = dev.caecorthus.sparkdlc.mapedit.MapRules.lobbyEffects(LobbyRules.root());
+        for (var effect : effects) {
+            if (!effect.available() && !previous.contains(effect)) {
+                throw new IOException("Unknown lobby effect: " + effect.id());
+            }
+        }
         withRules(root, rules);
         root.putInt("Version", 1);
         NbtCompound variables = new NbtCompound();

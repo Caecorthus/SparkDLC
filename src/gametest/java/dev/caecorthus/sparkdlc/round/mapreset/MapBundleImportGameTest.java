@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.round.mapreset;
 
+import dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeRegionStorageInvoker;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.MapBundleImports;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
@@ -1030,11 +1031,16 @@ public final class MapBundleImportGameTest implements FabricGameTest {
 
     private static Path writeWorldZip(MinecraftServer server, String scenario, String root,
             String zipName, String levelName) throws Exception {
+        return writeWorldZip(server, scenario, root, zipName, levelName, true);
+    }
+
+    static Path writeWorldZip(MinecraftServer server, String scenario, String root,
+            String zipName, String levelName, boolean furniture) throws Exception {
         Path scratch = server.getSavePath(WorldSavePath.ROOT)
                 .resolve("sparkdlc/world-gametest-" + RUN + "-" + scenario);
         Files.createDirectories(scratch);
         Path world = scratch.resolve("world-src");
-        writeChannelRecord(server, world, "region", new ChunkPos(0, 0), terrainRecord());
+        writeChannelRecord(server, world, "region", new ChunkPos(0, 0), furniture ? terrainRecord() : terrainRecord(new NbtList()));
         writeChannelRecord(server, world, "entities", new ChunkPos(0, 0), worldEntitiesRecord());
         Path data = Files.createDirectories(world.resolve("data"));
         Files.write(data.resolve("cardinal_world_components.dat"), cardinalDat());
@@ -1056,7 +1062,7 @@ public final class MapBundleImportGameTest implements FabricGameTest {
                         .getBytes(StandardCharsets.UTF_8));
         entries.put(root + "datapacks/default/data/wathe/areas/default.json",
                 worldAreasJson().getBytes(StandardCharsets.UTF_8));
-        entries.put(root + "immersive_furniture/hash/" + FURNITURE_HASH + ".nbt", furnitureDesignNbt());
+        if (furniture) entries.put(root + "immersive_furniture/hash/" + FURNITURE_HASH + ".nbt", furnitureDesignNbt());
         addTree(entries, root, world);
         Path zip = scratch.resolve(zipName);
         try (OutputStream output = Files.newOutputStream(zip);
@@ -1124,8 +1130,40 @@ public final class MapBundleImportGameTest implements FabricGameTest {
                     "the areas document lost its rooms: " + configuration);
             context.assertTrue(configuration.getCompound("fog").getInt("end_moving") == 130,
                     "the areas document lost its fog section: " + configuration);
+            var color = MapEditEnvironment.NumberField.FOG_NIGHT_COLOR;
+            context.assertTrue(MapEditEnvironment.getNumber(MapEditEnvironment.snapshot(metadata), color) == 0xE406060BL,
+                    "the editor snapshot lost Berry's night fog color");
+            var problems = MapEditEnvironment.validate(metadata);
+            context.assertTrue(problems.isEmpty(), "the imported environment blocks draft saving: " + problems);
             dev.caecorthus.sparkdlc.round.mapreset.slime.MapBundleAssets.validate(archive, metadata);
         }
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_world_fog_color")
+    public void storedNightFogColorsRemainEditable(TestContext context) throws Exception {
+        NbtCompound document = new NbtCompound();
+        NbtCompound configuration = new NbtCompound();
+        NbtCompound fog = new NbtCompound();
+        document.put("MapConfiguration", configuration);
+        configuration.put("fog", fog);
+        var color = MapEditEnvironment.NumberField.FOG_NIGHT_COLOR;
+        for (String text : List.of("E406060B", "#e406060b", "0xE406060B", " 0XE406060B ")) {
+            fog.putString("night_color", text);
+            context.assertTrue(MapEditEnvironment.getNumber(document, color) == 0xE406060BL
+                            && MapEditEnvironment.validate(document).isEmpty(),
+                    "stored night fog color failed to load: " + text);
+        }
+        MapEditEnvironment.setNumber(document, color, 0xFF336699L);
+        NbtCompound saved = SlimeNbt.decode(SlimeNbt.encode(document));
+        context.assertTrue(MapEditEnvironment.getNumber(saved, color) == 0xFF336699L
+                        && MapEditEnvironment.validate(saved).isEmpty(),
+                "the edited night fog color did not survive saving");
+        for (String text : List.of("", "#", "0x", "E406060G", "1E406060B", "+1234", "-1")) {
+            fog.putString("night_color", text);
+            context.assertTrue(MapEditEnvironment.validate(document).contains("fog.night_color:wrong_type"),
+                    "invalid night fog color was accepted: " + text);
+        }
+        context.complete();
     }
 
     /**

@@ -820,6 +820,8 @@
   "message.sparkdlc.slime_map.needs_configuration_operator": "[SparkDLC] 地图 %s 需要配置：%s。在地图编辑器中修好、发布并开启之前，它不进入投票。",
   "message.sparkdlc.slime_map.start_failed": "这一局没能开始，大家已回到大厅。",
   "message.sparkdlc.slime_map.start_failed_operator": "[SparkDLC] 地图 %s 上的对局没能开始：%s。会再试一次，详情见服务器日志。",
+  "gui.sparkdlc.map_voting.unavailable.closed": "已被管理员关闭",
+  "gui.sparkdlc.map_voting.unavailable.incomplete": "配置不完整",
   "gui.sparkdlc.map_voting.unavailable.failed": "加载失败",
   "screen.sparkdlc.mapedit.rules.lobby_title": "大厅规则",
   "screen.sparkdlc.mapedit.rules.round": "对局规则",

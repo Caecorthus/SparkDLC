@@ -1537,7 +1537,9 @@ public final class MapEditScreen extends Screen {
                 var effects = new ArrayList<>(MapRules.lobbyEffects(root));
                 var id = Identifier.of(key.split(":", 3)[2]);
                 if (!effects.removeIf(item -> item.id().equals(id))) {
-                    if (!key.startsWith("effect:toggle:")) return;
+                    if (!key.startsWith("effect:toggle:") || effects.size() >= MapRules.MAX_LOBBY_EFFECTS) {
+                        return;
+                    }
                     effects.add(new MapRules.LobbyEffect(id, 1, -1));
                 }
                 MapRules.setLobbyEffects(root, effects);

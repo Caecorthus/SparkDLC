@@ -139,6 +139,11 @@ public final class MapImportWorkflowGameTest implements FabricGameTest {
         await(context, server, 0, () -> inbox(id, "imported") != null, () -> {
             var registry = MapRegistry.getInstance();
             var original = registry.getMap(id);
+            // Switching to old rounds and back restarts the importer, not Wathe's registry.
+            // 切换旧版开局再切回只重启导入器，Wathe 的注册表仍在。
+            SlimeMapImports.stop(server);
+            SlimeMapImports.clear(server);
+            SlimeMapImports.start(server, SlimeTemplateStore.shared(SlimeImportLayout.templatesRoot(world)));
             try { Files.delete(installed); } catch (Exception error) { throw new IllegalStateException(error); }
             SlimeMapImports.requestScan(server);
             await(context, server, 0, () -> inbox(id, "ready") != null, () -> {

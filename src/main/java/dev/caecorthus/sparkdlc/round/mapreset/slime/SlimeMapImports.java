@@ -198,7 +198,6 @@ public final class SlimeMapImports {
         owner = server;
         store = templateStore;
         ABSENT.clear();
-        IMPORT_REGISTRATIONS.clear();
         scanning = false;
         running = null;
         scanCountdown = 0;
@@ -261,6 +260,12 @@ public final class SlimeMapImports {
         io = null;
     }
 
+    /** Wathe keeps the same registry across an old-rounds switch, but not across saves.
+     * 切换旧版开局时 Wathe 沿用原注册表，真正停服后才丢弃登记身份。 */
+    public static void clearRegistrations() {
+        IMPORT_REGISTRATIONS.clear();
+    }
+
     /** SERVER_STOPPED: forget the session. World keys are shared by every singleplayer save. */
     public static synchronized void clear(MinecraftServer server) {
         if (owner != server) {
@@ -270,7 +275,6 @@ public final class SlimeMapImports {
         store = null;
         CATALOG.clear();
         ABSENT.clear();
-        IMPORT_REGISTRATIONS.clear();
         TEMPLATE_OBSERVATIONS.clear();
         INBOX_FILES.clear();
         for (var request : INBOX_REQUESTS.values()) request.completeExceptionally(new IOException("Map imports stopped"));

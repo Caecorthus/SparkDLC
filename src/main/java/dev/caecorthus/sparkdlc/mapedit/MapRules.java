@@ -156,7 +156,9 @@ public final class MapRules {
     }
 
     private static final String LOBBY_EFFECTS = "lobby_effects";
-    private static int maxLobbyEffects() { return Registries.STATUS_EFFECT.size(); }
+    // A removed mod must not invalidate the entire lobby. Use the same file limit as role and trait overrides.
+    // 移除模组不能使整组大厅规则失效。存档上限沿用职业与词条的设置上限。
+    public static final int MAX_LOBBY_EFFECTS = 1024;
 
     /** Effect levels start at one. A duration of -1 lasts until the player leaves this lobby visit. */
     public record LobbyEffect(Identifier id, int level, int seconds) {
@@ -174,7 +176,7 @@ public final class MapRules {
     public static List<LobbyEffect> lobbyEffects(@Nullable NbtCompound root) {
         var raw = rules(root).get(LOBBY_EFFECTS);
         if (raw == null) return List.of();
-        if (!(raw instanceof NbtList list) || list.size() > maxLobbyEffects())
+        if (!(raw instanceof NbtList list) || list.size() > MAX_LOBBY_EFFECTS)
             throw new IllegalArgumentException("rules.lobby_effects:list");
         var effects = new ArrayList<LobbyEffect>();
         var seen = new java.util.HashSet<Identifier>();
@@ -194,7 +196,7 @@ public final class MapRules {
             removeLeaf(root, LOBBY_EFFECTS);
             return;
         }
-        if (effects.size() > maxLobbyEffects() || effects.stream().map(LobbyEffect::id).distinct().count() != effects.size())
+        if (effects.size() > MAX_LOBBY_EFFECTS || effects.stream().map(LobbyEffect::id).distinct().count() != effects.size())
             throw new IllegalArgumentException("rules.lobby_effects:list");
         NbtList list = new NbtList();
         for (var effect : effects) {

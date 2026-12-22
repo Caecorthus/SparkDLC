@@ -275,6 +275,21 @@ public final class MapRulesGameTest implements FabricGameTest {
             context.assertTrue(LobbyRules.voteCandidates() == 3, "the saved rules were not adopted");
             context.assertTrue(MapRules.lobbyEffects(saved).equals(effects)
                     && MapRules.lobbyEffects(LobbyRules.root()).equals(effects), "the lobby lost its effects");
+            var installed = new ArrayList<MapRules.LobbyEffect>();
+            for (Identifier id : net.minecraft.registry.Registries.STATUS_EFFECT.getIds()) {
+                installed.add(new MapRules.LobbyEffect(id, 1, -1));
+            }
+            var missing = new MapRules.LobbyEffect(Identifier.of("removed_mod", "old_effect"), 1, -1);
+            installed.add(missing);
+            MapRules.setLobbyEffects(saved, installed);
+            NbtIo.writeCompressed(saved, file);
+            SharedLobbyConfig.load(server);
+            context.assertTrue(LobbyRules.voteCandidates() == 3 && MapRules.lobbyEffects(LobbyRules.root()).contains(missing),
+                    "a smaller effect registry invalidated the saved lobby rules");
+            MapRules.setLobbyEffects(patch, List.of(missing, effects.getFirst()));
+            SharedLobbyConfig.save(server, null, null, patch);
+            context.assertTrue(MapRules.lobbyEffects(LobbyRules.root()).equals(List.of(missing, effects.getFirst())),
+                    "editing an available effect discarded an unavailable one");
             var cleared = LobbyRules.root();
             MapRules.setLobbyEffects(cleared, List.of());
             var difference = root();
@@ -390,7 +405,17 @@ public final class MapRulesGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_peaceful")
     public void lobbyIsPeacefulAndRejectsMonsters(TestContext context) {
         var lobby = context.getWorld().getServer().getOverworld();
-        context.assertTrue(lobby.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL, "the lobby is not peaceful");
+        var save = lobby.getServer().getSaveProperties();
+        var original = save.getDifficulty();
+        try {
+            save.setDifficulty(net.minecraft.world.Difficulty.HARD);
+            context.assertTrue(lobby.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL,
+                    "the lobby inherited the save's difficulty");
+            context.assertTrue(save.getDifficulty() == net.minecraft.world.Difficulty.HARD,
+                    "the lobby changed the difficulty of the whole save");
+        } finally {
+            save.setDifficulty(original);
+        }
         var zombie = new net.minecraft.entity.mob.ZombieEntity(lobby);
         var cow = net.minecraft.entity.EntityType.COW.create(lobby);
         try {

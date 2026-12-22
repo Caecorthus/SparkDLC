@@ -17,10 +17,18 @@ import dev.doctor4t.wathe.config.datapack.MapRegistryEntry;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.common.CommonPongC2SPacket;
+import net.minecraft.network.packet.s2c.common.CommonPingS2CPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandOutput;
 import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.server.network.ConnectedClientData;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
@@ -179,9 +187,39 @@ public final class MapControlGameTest implements FabricGameTest {
                             && vote.getAvailableMaps().stream().noneMatch(map -> map.dimensionId().equals(CLOSED)),
                     "the vote retained a hidden candidate or stale indices");
 
+            // A public candidate can also stop being playable, e.g. a dimension missing after reload.
+            // 公开候选也可能失效，例如重载后维度不再可用。
+            stale.getList("AvailableMaps", net.minecraft.nbt.NbtElement.COMPOUND_TYPE).getCompound(0)
+                    .putString("DimensionId", STALE.toString());
+            vote.readFromNbt(stale, server.getRegistryManager());
+            var player = net.fabricmc.fabric.api.entity.FakePlayer.get(server.getOverworld(),
+                    new com.mojang.authlib.GameProfile(voter, "DelayedVote"));
+            var pings = new ArrayList<Integer>();
+            player.networkHandler = new ServerPlayNetworkHandler(server, new ClientConnection(NetworkSide.CLIENTBOUND),
+                    player, ConnectedClientData.createDefault(player.getGameProfile(), false)) {
+                @Override
+                public void send(Packet<?> packet, PacketCallbacks callbacks) {
+                    if (packet instanceof CommonPingS2CPacket ping) {
+                        pings.add(ping.getParameter());
+                    }
+                }
+            };
+            server.getOverworld().onPlayerConnected(player);
+            try {
+                vote.serverTick();
+                expect(vote.isVotingActive() && !vote.isRoulettePhase() && vote.getPlayerVoteCount() == 0,
+                        "an unloaded dimension stayed in the roulette");
+                vote.castVote(voter, 1);
+                expect(vote.getPlayerVoteCount() == 0, "an old index counted against the replacement ballot");
+                player.networkHandler.onPong(new CommonPongC2SPacket(pings.getLast()));
+                vote.castVote(voter, 1);
+                expect(vote.getVotedMapIndex(voter) == 1, "the replacement ballot never accepted a fresh vote");
+            } finally {
+                server.getOverworld().removePlayer(player, net.minecraft.entity.Entity.RemovalReason.DISCARDED);
+            }
             MapControl.close(server, LOGICAL);
             vote.castVote(voter, 0);
-            expect(vote.getPlayerVoteCount() == 0, "a stale ballot landed before the next tick");
+            expect(vote.getVotedMapIndex(voter) == 1, "a stale ballot landed before the next tick");
             vote.serverTick();
             expect(!vote.isVotingActive() && vote.getAvailableMaps().isEmpty() && vote.getUnavailableMaps().isEmpty(),
                     "an all-private vote stayed open");

@@ -820,6 +820,8 @@
   "message.sparkdlc.slime_map.needs_configuration_operator": "[SparkDLC] Map %s needs configuration: %s. It is closed for voting until it is fixed, published and enabled in the map editor.",
   "message.sparkdlc.slime_map.start_failed": "The round could not start. Everyone is back in the lobby.",
   "message.sparkdlc.slime_map.start_failed_operator": "[SparkDLC] The round could not start on %s: %s. It will be tried once more; details are in the server log.",
+  "gui.sparkdlc.map_voting.unavailable.closed": "Closed by an admin",
+  "gui.sparkdlc.map_voting.unavailable.incomplete": "Setup incomplete",
   "gui.sparkdlc.map_voting.unavailable.failed": "Could not be loaded",
   "screen.sparkdlc.mapedit.rules.lobby_title": "Lobby rules",
   "screen.sparkdlc.mapedit.rules.round": "Round rules",

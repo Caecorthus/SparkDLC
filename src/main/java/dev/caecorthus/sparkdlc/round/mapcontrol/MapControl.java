@@ -1,10 +1,17 @@
 package dev.caecorthus.sparkdlc.round.mapcontrol;
 
 import dev.caecorthus.sparkdlc.component.MapControlComponent;
+import dev.caecorthus.sparkdlc.round.mapreset.VoteParticipation;
 import dev.doctor4t.wathe.cca.MapVotingComponent;
 import dev.doctor4t.wathe.config.datapack.MapRegistry;
 import dev.doctor4t.wathe.config.datapack.MapRegistryEntry;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.packet.s2c.common.CommonPingS2CPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -13,6 +20,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiFunction;
 
 /**
@@ -87,12 +97,82 @@ public final class MapControl {
         return gate == null ? null : gate.apply(server, dimension);
     }
 
-    public static boolean hiddenFromVote(MinecraftServer server, Identifier dimension) {
-        return privateReason(voteBlock(server, dimension));
+    private static boolean hiddenFromVote(MinecraftServer server, MapVotingComponent.UnavailableMapEntry entry) {
+        return privateReason(entry.reason()) || privateReason(voteBlock(server, entry.dimensionId()));
     }
 
-    public static boolean hiddenFromVote(MinecraftServer server, MapVotingComponent.UnavailableMapEntry entry) {
-        return privateReason(entry.reason()) || hiddenFromVote(server, entry.dimensionId());
+    private static boolean hasBlockedCandidate(MinecraftServer server, MapVotingComponent vote) {
+        for (var map : vote.getAvailableMaps()) {
+            if (voteBlock(server, map.dimensionId()) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final Map<ServerPlayNetworkHandler, Integer> PENDING_BALLOTS = new WeakHashMap<>();
+
+    /** Wathe sends only an index. The client answers vanilla ping on its main thread after reading the new list.
+     * Wathe 只发送下标。客户端主线程读完新列表后才回复原版 ping，之前发出的票仍属于旧列表。 */
+    public static boolean refreshVote(@Nullable MinecraftServer server, MapVotingComponent vote) {
+        if (server == null || !vote.isVotingActive()) {
+            return false;
+        }
+        if (!hasBlockedCandidate(server, vote)) {
+            if (vote.getUnavailableMaps().removeIf(entry -> hiddenFromVote(server, entry))) {
+                vote.sync();
+            }
+            return false;
+        }
+        vote.reset();
+        vote.startVoting();
+        if (vote.isVotingActive()) {
+            for (var world : server.getWorlds()) {
+                for (ServerPlayerEntity player : world.getPlayers()) {
+                    int token = ThreadLocalRandom.current().nextInt();
+                    PENDING_BALLOTS.put(player.networkHandler, token);
+                    player.networkHandler.sendPacket(new CommonPingS2CPacket(token));
+                }
+            }
+        }
+        return true;
+    }
+
+    public static void confirmBallot(ServerPlayNetworkHandler handler, int token) {
+        PENDING_BALLOTS.remove(handler, token);
+    }
+
+    public static boolean staleBallot(@Nullable MinecraftServer server, MapVotingComponent vote, UUID voter) {
+        if (server == null || !vote.isVotingActive()) {
+            return false;
+        }
+        if (!PENDING_BALLOTS.isEmpty()) {
+            ServerPlayerEntity player = VoteParticipation.resolveOnline(server, voter);
+            if (player != null && PENDING_BALLOTS.containsKey(player.networkHandler)) {
+                return true;
+            }
+        }
+        return hasBlockedCandidate(server, vote);
+    }
+
+    /** A join can sync a saved vote before its first tick. Never modify Wathe's on-disk selection.
+     * 玩家可能在首刻前收到存档中的投票。只过滤发出的数据，不改 Wathe 保存的选图。 */
+    public static void writeBallot(@Nullable MinecraftServer server, MapVotingComponent vote, RegistryByteBuf buf) {
+        NbtCompound data = new NbtCompound();
+        if (server != null && vote.isVotingActive() && !hasBlockedCandidate(server, vote)) {
+            vote.writeToNbt(data, buf.getRegistryManager());
+            data.remove("LastSelectedDimension");
+            var unavailable = data.getList("UnavailableMaps", NbtElement.COMPOUND_TYPE);
+            var entries = vote.getUnavailableMaps();
+            for (int i = entries.size() - 1; i >= 0; i--) {
+                if (hiddenFromVote(server, entries.get(i))) {
+                    unavailable.remove(i);
+                }
+            }
+        } else {
+            data.putInt("SelectedMapIndex", -1);
+        }
+        buf.writeNbt(data);
     }
 
     private MapControl() {

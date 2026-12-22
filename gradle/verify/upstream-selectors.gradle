@@ -1219,11 +1219,22 @@ def watheClientMixinContracts = [
                 providerDescriptor: "(Lnet/minecraft/class_1799;Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;I)V"
         ],
         [
-                // Map control: a map an administrator closed shows "closed by an admin" in the vote screen.
-                // 地图控制：管理员关闭的地图在投票界面显示“已被管理员关闭”。
+                // Hide private entries from old ballots before rendering the remaining reasons.
+                // 显示不可用原因前，先过滤旧投票数据中已关闭或配置不完整的地图。
                 configName: "round.mapcontrol.MapVotingScreenMapControlMixin",
                 mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/round/mapcontrol/MapVotingScreenMapControlMixin.class",
-                handler: "sparkdlc\$closedMapReason",
+                handler: "sparkdlc\$publicMaps",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;",
+                selector: "renderVotingCards(Lnet/minecraft/class_332;Ldev/doctor4t/wathe/cca/MapVotingComponent;Ljava/util/List;III)V",
+                atTarget: "Ldev/doctor4t/wathe/cca/MapVotingComponent;getUnavailableMaps()Ljava/util/List;",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/MapVotingScreen.class",
+                providerMethod: "renderVotingCards",
+                providerDescriptor: "(Lnet/minecraft/class_332;Ldev/doctor4t/wathe/cca/MapVotingComponent;Ljava/util/List;III)V"
+        ],
+        [
+                configName: "round.mapcontrol.MapVotingScreenMapControlMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/round/mapcontrol/MapVotingScreenMapControlMixin.class",
+                handler: "sparkdlc\$unavailableReason",
                 annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
                 selector: "parseUnavailableReason(Ljava/lang/String;)Lnet/minecraft/class_2561;",
                 providerEntry: "dev/doctor4t/wathe/client/gui/screen/MapVotingScreen.class",
@@ -2580,6 +2591,26 @@ def watheCommonMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/cca/MapVotingComponent.class",
                 providerMethod: "startVoting",
                 providerDescriptor: "()V"
+        ],
+        [
+                configName: "round.mapcontrol.MapVotingComponentMapControlMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/round/mapcontrol/MapVotingComponentMapControlMixin.class",
+                handler: "sparkdlc\$refreshVote",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "serverTick()V",
+                providerEntry: "dev/doctor4t/wathe/cca/MapVotingComponent.class",
+                providerMethod: "serverTick",
+                providerDescriptor: "()V"
+        ],
+        [
+                configName: "round.mapcontrol.MapVotingComponentMapControlMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/round/mapcontrol/MapVotingComponentMapControlMixin.class",
+                handler: "sparkdlc\$rejectStaleBallot",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "castVote(Ljava/util/UUID;I)V",
+                providerEntry: "dev/doctor4t/wathe/cca/MapVotingComponent.class",
+                providerMethod: "castVote",
+                providerDescriptor: "(Ljava/util/UUID;I)V"
         ],
         [
                 // Replay map vote: startVoting's only Map.clear (Wathe drops the old ballots) marks a call that passed

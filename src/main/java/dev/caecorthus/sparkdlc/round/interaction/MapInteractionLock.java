@@ -25,8 +25,12 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.vehicle.VehicleInventory;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.registry.Registries;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.registry.tag.TagKey;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.ActionResult;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
@@ -75,6 +79,8 @@ public final class MapInteractionLock {
     /** Namespaces whose blocks are part of the game. / 方块属于游戏玩法的命名空间。 */
     private static final Set<String> GAMEPLAY_NAMESPACES = Set.of(SparkDLC.MOD_ID, "wathe", "trainmurdermystery",
             "noellesroles", "starrailexpress", "wathextras", "watheextraitems", "watheextended");
+    private static final TagKey<Block> HANDCRAFTED_CROCKERY_COMBOS = TagKey.of(RegistryKeys.BLOCK,
+            Identifier.of("handcrafted", "crockery_combos"));
     /** Longest ornament-on-ornament chain followed to the block behind it. / 追到背后方块时跟随的装饰物叠挂层数上限。 */
     private static final int MAX_ORNAMENT_HOPS = 8;
 
@@ -125,6 +131,11 @@ public final class MapInteractionLock {
         Block block = state.getBlock();
         if (block instanceof LecternBlock || GAMEPLAY_NAMESPACES.contains(Registries.BLOCK.getId(block).getNamespace())) {
             return false;
+        }
+        // Amendments hanging signs and Handcrafted place settings store displayed items outside Inventory.
+        // Amendments 悬挂式告示牌与 Handcrafted 组合餐盘单独存放展示物品，未实现 Inventory。
+        if (state.isIn(BlockTags.ALL_HANGING_SIGNS) || state.isIn(HANDCRAFTED_CROCKERY_COMBOS)) {
+            return true;
         }
         if (block instanceof FlowerPotBlock || block instanceof EnderChestBlock || block instanceof InventoryProvider
                 || block instanceof SweetBerryBushBlock || block instanceof CaveVines) {

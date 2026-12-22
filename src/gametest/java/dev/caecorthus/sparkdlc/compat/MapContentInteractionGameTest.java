@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.round.interaction.MapInteractionLock;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.index.WatheBlocks;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,8 +36,10 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Properties;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.ItemActionResult;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
@@ -186,6 +189,58 @@ public final class MapContentInteractionGameTest implements FabricGameTest {
         } finally {
             player.cleanup();
         }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_round_display_lock")
+    public void aRoundLocksHangingSignsAndCrockeryButKeepsTaskTraysUsable(TestContext context) {
+        ServerWorld world = context.getWorld();
+        BlockPos pos = context.getAbsolutePos(new BlockPos(3, 2, 3));
+        for (BlockPos support : List.of(pos.up(), pos.down(), pos.east(), pos.west())) {
+            world.setBlockState(support, Blocks.STONE.getDefaultState());
+        }
+        var hit = new BlockHitResult(Vec3d.ofCenter(pos), Direction.NORTH, pos, false);
+        var displays = new ArrayList<Block>(List.of(Blocks.OAK_HANGING_SIGN, Blocks.BAMBOO_WALL_HANGING_SIGN));
+        if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("handcrafted")) {
+            for (String material : List.of("terracotta", "wood", "yellow")) {
+                displays.add(block("handcrafted:" + material + "_crockery_combo"));
+            }
+        }
+        TestPlayer player = new TestPlayer(world, "display-lock");
+        try {
+            player.changeGameMode(GameMode.ADVENTURE);
+            inRound(player, () -> {
+                for (Block display : displays) {
+                    var state = display.getDefaultState();
+                    world.setBlockState(pos, state);
+                    ItemStack item = new ItemStack(Items.DIAMOND);
+                    player.setStackInHand(Hand.OFF_HAND, item);
+                    var result = state.onUseWithItem(item, world, player, Hand.OFF_HAND, hit);
+                    context.assertTrue(result == ItemActionResult.SKIP_DEFAULT_BLOCK_INTERACTION && item.getCount() == 1,
+                            display + " accepted an item or blocked its use");
+
+                    // Seed the display through its own interaction when the decoration mod is installed.
+                    // 安装装饰模组时，通过正常交互给展示位放入物品。
+                    player.changeGameMode(GameMode.CREATIVE);
+                    context.assertTrue(!locked(player, world, pos), display + " was locked for an editor");
+                    state.onUseWithItem(item, world, player, Hand.OFF_HAND, hit);
+                    var stored = world.getBlockEntity(pos).createNbt(world.getRegistryManager());
+                    if (Registries.BLOCK.getId(display).getNamespace().equals("handcrafted")) {
+                        context.assertTrue(stored.contains("item"), display + " did not store the editor's item");
+                    }
+                    player.setStackInHand(Hand.OFF_HAND, ItemStack.EMPTY);
+                    player.changeGameMode(GameMode.ADVENTURE);
+                    player.use(pos);
+                    context.assertTrue(state.onUse(world, player, hit) == ActionResult.PASS && player.getMainHandStack().isEmpty()
+                                    && stored.equals(world.getBlockEntity(pos).createNbt(world.getRegistryManager())),
+                            display + " released its item during the round");
+                }
+                for (Block usable : List.of(Blocks.OAK_SIGN, WatheBlocks.FOOD_PLATTER, WatheBlocks.DRINK_TRAY)) {
+                    world.setBlockState(pos, usable.getDefaultState());
+                    context.assertTrue(!locked(player, world, pos), usable + " became locked");
+                }
+            });
+        } finally { player.cleanup(); }
         context.complete();
     }
 

@@ -18,6 +18,10 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.GameMode;
+import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.taotie.TaotiePlayerComponent;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -165,6 +169,65 @@ public final class FerrymanWinGameTest implements FabricGameTest {
             test.assertEquals(GameFunctions.WinStatus.NONE, result.status(),
                     "no neutral win is handed to a Charon whose souls are all down");
             test.assertTrue(result.winner() == null, "the Charon is not named as a winner");
+        } finally {
+            FerrymanMomentWorldComponent.get(world).clear();
+            for (FakePlayer player : players) {
+                online(world).remove(player.getUuid());
+                world.removePlayer(player, Entity.RemovalReason.DISCARDED);
+            }
+            game.readFromNbt(oldGame, world.getRegistryManager());
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void taotieCanWinDuringTheSoulMoment(TestContext test) {
+        ServerWorld world = test.getWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        NbtCompound oldGame = new NbtCompound();
+        game.writeToNbt(oldGame, world.getRegistryManager());
+        List<FakePlayer> players = new ArrayList<>();
+        try {
+            game.clearRoleMap();
+            game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            FakePlayer taotie = add(world, players, "Taotie", Noellesroles.TAOTIE);
+            FakePlayer charon = add(world, players, "Charon", SparkDlcRoles.ferryman());
+            FakePlayer soul = add(world, players, "Soul", SparkDlcRoles.lostSoul());
+            FakePlayer passenger = add(world, players, "Passenger", WatheRoles.CIVILIAN);
+            for (FakePlayer player : players) {
+                player.setPosition(test.getAbsolutePos(new BlockPos(1, 1, 1)).toCenterPos());
+                player.changeGameMode(GameMode.ADVENTURE);
+            }
+            FerrymanMomentWorldComponent.get(world).start(charon.getUuid(), Set.of(soul.getUuid()));
+            TaotiePlayerComponent stomach = TaotiePlayerComponent.KEY.get(taotie);
+            stomach.initializeForGame(players.size());
+            for (FakePlayer target : List.of(soul, charon)) {
+                stomach.setSwallowCooldown(0);
+                test.assertTrue(stomach.swallowPlayer(target), "the soul and Charon can be swallowed");
+            }
+            stomach.checkAndTriggerMoment(2);
+            CheckWinCondition wins = CheckWinCondition.EVENT.invoker();
+            test.assertEquals(GameFunctions.WinStatus.NONE,
+                    wins.checkWin(world, game, GameFunctions.WinStatus.PASSENGERS).status(),
+                    "the Soul Moment still blocks a faction win before the Taotie wins");
+
+            for (int i = 0; i < TaotiePlayerComponent.TAOTIE_MOMENT_DURATION; i++) {
+                stomach.serverTick();
+            }
+            test.assertTrue(stomach.hasTaotieMomentCompleted() && !stomach.hasSwallowedEveryone(),
+                    "the Taotie clock expired with a passenger still outside");
+            CheckWinCondition.WinResult timed = wins.checkWin(world, game, GameFunctions.WinStatus.NONE);
+
+            // Each condition must win on its own. / 两个条件都应能单独获胜。
+            stomach.endTaotieMoment();
+            stomach.setSwallowCooldown(0);
+            test.assertTrue(stomach.swallowPlayer(passenger) && stomach.hasSwallowedEveryone(),
+                    "the last passenger is in the stomach");
+            CheckWinCondition.WinResult full = wins.checkWin(world, game, GameFunctions.WinStatus.NONE);
+            test.assertTrue(full.status() == GameFunctions.WinStatus.NEUTRAL && full.winner() == taotie,
+                    "swallowing everyone wins immediately during the Soul Moment");
+            test.assertTrue(timed.status() == GameFunctions.WinStatus.NEUTRAL && timed.winner() == taotie,
+                    "surviving the Taotie Moment wins even without swallowing everyone");
         } finally {
             FerrymanMomentWorldComponent.get(world).clear();
             for (FakePlayer player : players) {

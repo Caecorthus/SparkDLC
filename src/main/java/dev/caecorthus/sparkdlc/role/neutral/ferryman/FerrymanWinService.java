@@ -9,6 +9,8 @@ import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
+import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.taotie.TaotiePlayerComponent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -127,9 +129,28 @@ public final class FerrymanWinService {
                 yield null;
             }
             case ABSTAIN -> null;
-            case BLOCK -> CheckWinCondition.WinResult.block();
+            case BLOCK -> taotieWinOrBlock(world, game);
             case WIN -> CheckWinCondition.WinResult.neutralWin(owner, coWinners(world, game, moment));
         };
+    }
+
+    /**
+     * Swallowed souls stay alive. A block would hide both Taotie wins in NoellesRoles' later listener, while abstaining
+     * would let unrelated wins through too.
+     * 被吞的灵魂仍算存活。直接阻断会挡住后面 NoellesRoles 的两种饕餮胜利，直接弃权又会放行其他胜利。
+     */
+    private static CheckWinCondition.WinResult taotieWinOrBlock(ServerWorld world, GameWorldComponent game) {
+        for (UUID id : game.getAllWithRole(Noellesroles.TAOTIE)) {
+            if (!(world.getPlayerByUuid(id) instanceof ServerPlayerEntity taotie)
+                    || !GameFunctions.isPlayerPlayingAndAlive(taotie)) {
+                continue;
+            }
+            TaotiePlayerComponent stomach = TaotiePlayerComponent.KEY.get(taotie);
+            if (stomach.hasSwallowedEveryone() || stomach.hasTaotieMomentCompleted()) {
+                return CheckWinCondition.WinResult.neutralWin(taotie);
+            }
+        }
+        return CheckWinCondition.WinResult.block();
     }
 
     /**

@@ -2182,8 +2182,10 @@ Current build baseline:
     each living, visible soul; nobody gets GLOWING. The win listener runs in phase `sparkdlc:ferryman_moment_win`,
     ordered after the Fiend's `sparkdlc:fiend_moment_win` and before `Event.DEFAULT_PHASE`: it steps aside on `TIME`
     (owner 2026-11-09: when the train clock runs out the round settles normally; the moment only blocks faction wins),
-    blocks every other win while an outsider is alive (counted through `FiendWinExclusion.countsAsAlive`, owner D1),
-    and otherwise wins neutral with the souls as co-winners. Two lists answer two different questions: the win gate
+    blocks other wins while an outsider is alive (counted through `FiendWinExclusion.countsAsAlive`, owner D1),
+    and otherwise wins neutral with the souls as co-winners. The block still awards a living Taotie its own win for
+    swallowing everyone or surviving its moment: swallowed souls stay alive, and the block would otherwise prevent
+    NoellesRoles from checking either condition. Two lists answer two different questions: the win gate
     counts the souls still STANDING (`FerrymanWinService.standingSouls`), so a moment whose souls are all down blocks
     its own tick instead of handing the Charon a win of his own, and the moment's tick then ends it the way the design
     asks for (the Charon follows the souls); the winners are every soul the moment raised that is still online and

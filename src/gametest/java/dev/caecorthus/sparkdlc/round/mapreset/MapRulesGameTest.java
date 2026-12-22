@@ -287,12 +287,26 @@ public final class MapRulesGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_bots")
     public void testBotsUseCarpetsCommandAndOnlyTouchTheirOwn(TestContext context) {
         context.assertTrue(LobbyBots.isBot("carpet.patches.EntityPlayerMPFake", "BOT12"), "a Carpet bot was not recognised");
+        for (String name : List.of("Bot1", "bot2", "Bot3", "bOT4", "Bot5", "BOT6")) {
+            context.assertTrue(LobbyBots.isBot("carpet.patches.EntityPlayerMPFake", name), "missed a Carpet bot: " + name);
+            context.assertTrue(!LobbyBots.isBot("net.minecraft.server.network.ServerPlayerEntity", name), "matched a real account");
+        }
+        context.assertTrue(!LobbyBots.isBot("carpet.patches.EntityPlayerMPFake", "Bot6extra"), "partial name match");
         context.assertTrue(!LobbyBots.isBot("net.minecraft.server.network.ServerPlayerEntity", "BOT1"), "a real BOT1 was treated as a bot");
         context.assertTrue(!LobbyBots.isBot("carpet.patches.EntityPlayerMPFake", "Steve"), "another fake player was treated as a test bot");
         context.assertTrue(LobbyBots.spawnCommand("BOT3", new Vec3d(1.5, 64, -2.5), 90, 10)
                         .equals("player BOT3 spawn at 1.500 64.000 -2.500 facing 90.00 10.00 in minecraft:overworld in survival"),
                 "spawn command: " + LobbyBots.spawnCommand("BOT3", new Vec3d(1.5, 64, -2.5), 90, 10));
-        context.assertTrue(LobbyBots.killCommand("BOT3").equals("player BOT3 kill"), "kill command");
+        context.assertTrue(LobbyBots.killCommand("Bot3").equals("player Bot3 kill"), "kill changed the profile name");
+        var targets = java.util.Set.of("BOT1", "BOT2", "BOT6");
+        var actor = java.util.UUID.randomUUID();
+        var summon = new LobbyBots.Request(actor, false, targets, 300);
+        var remove = new LobbyBots.Request(actor, true, targets, 300);
+        var partial = java.util.Set.of("BOT1", "BOT2", "BOT3");
+        context.assertTrue(summon.completed(partial) == 2 && remove.completed(partial) == 1,
+                "a queued command or unrelated player was counted as success");
+        context.assertTrue(summon.completed(targets) == 3 && remove.completed(java.util.Set.of()) == 3,
+                "the last async result was not reflected");
         context.complete();
     }
 }

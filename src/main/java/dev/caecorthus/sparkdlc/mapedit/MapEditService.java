@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
+import dev.caecorthus.sparkdlc.round.mapreset.LobbyBots;
 import dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
@@ -127,6 +128,7 @@ public final class MapEditService {
         PENDING_SWITCH.clear();
         ENTERED.clear();
         ORIGINS.clear();
+        LobbyBots.reset();
         MapEditChangeLedger.clear();
     }
 
@@ -153,6 +155,7 @@ public final class MapEditService {
      * 保持创造模式，其方块改动仍进入共享草稿（{@link #endRevokedSessions}）。
      */
     public static void tick(MinecraftServer server) {
+        if (server.getTicks() % 5 == 0 && LobbyBots.poll(server)) broadcastLobbyState(server);
         if (server.getTicks() % PERMISSION_SWEEP_TICKS == 0) endRevokedSessions(server);
         driveSwitches(server);
         for (Map.Entry<UUID, Identifier> entry : new ArrayList<>(PENDING_FIRST_STATE.entrySet())) {
@@ -344,9 +347,9 @@ public final class MapEditService {
         snapshot.putInt(LOBBY_AUTO_START_TICKS, auto.startTime);
         var mode = dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(lobby).getGameMode();
         snapshot.putInt(LOBBY_MODE_PLAYERS, mode == null ? MapRules.DEFAULT_MIN_PLAYERS : mode.minPlayerCount);
-        snapshot.putBoolean(LOBBY_CARPET, dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.available());
+        snapshot.putBoolean(LOBBY_CARPET, LobbyBots.available());
         snapshot.putBoolean(LOBBY_IGNORES_PLAYER_LIMITS, dev.doctor4t.wathe.WatheConfig.ignoreMapPlayerLimit);
-        snapshot.putInt(LOBBY_BOTS, dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.online(lobby.getServer()).size());
+        snapshot.putInt(LOBBY_BOTS, LobbyBots.online(lobby.getServer()).size());
         snapshot.put(LOBBY_DIVIDENDS, serverDividends(lobby));
         return snapshot;
     }
@@ -866,11 +869,9 @@ public final class MapEditService {
             // A test-bot request is an action, never configuration: it runs and the lobby state is re-sent. / 测试假人
             // 请求是动作而非配置：执行后重新下发大厅状态。
             String action = lobbyVariables.getString(LOBBY_BOT_ACTION);
-            int done = action.equals("clear") ? dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.clear(server)
-                    : dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.spawn(server, lobbyVariables.getInt(LOBBY_BOT_COUNT));
-            player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + (action.equals("clear") ? "bots.cleared" : "bots.spawned"),
-                    action.equals("clear") ? "Removed %s test bots" : "Spawned %s test bots", done).formatted(Formatting.YELLOW), true);
-            server.execute(() -> broadcastLobbyState(server));
+            if (action.equals("spawn") || action.equals("clear")) {
+                LobbyBots.request(server, player.getUuid(), action.equals("clear"), lobbyVariables.getInt(LOBBY_BOT_COUNT));
+            }
             return;
         }
         if (!MapSelectionSettings.valid(lobbyVariables)) {

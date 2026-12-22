@@ -664,6 +664,10 @@ public final class MapEditClientState {
         if (!lobbyDirty) {
             if (!variables.equals(lobbyDraft)) geometryVersion++;
             lobbyDraft = variables.copy();
+        } else if (lobbyDraft != null) {
+            // Online players are live state, independent of edits waiting to be saved.
+            String bots = dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_BOTS;
+            lobbyDraft.putInt(bots, variables.getInt(bots));
         }
         lobbyBase = variables.copy();
     }

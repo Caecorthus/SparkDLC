@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.round.mapreset.slime;
 
 import com.mojang.serialization.Dynamic;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerAccessor;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
@@ -206,6 +207,7 @@ public final class NativeSlimeWorld implements AutoCloseable {
         }
         this.configuration = decoded;
         this.configDocument = document.copy();
+        if (editor && simulating) applyRandomTickSpeed();
         MapEnhancementsWorldComponent.KEY.get(world).sync();
     }
 
@@ -218,18 +220,21 @@ public final class NativeSlimeWorld implements AutoCloseable {
     /** Editor copies are shared mutable workspaces, never match runtimes; routing must not treat them as arenas. */
     public boolean editor() { return editor; }
     public boolean frozen() { return frozen; }
-    public void activate() { frozen = false; }
+    public void activate() {
+        if (!editor) applyRandomTickSpeed();
+        frozen = false;
+    }
     public void freeze() { frozen = true; }
 
     /**
      * The full-simulation switch of an editing copy. {@code false} is the default edit mode: the
      * world ticks (doors, containers, block entities, scheduled ticks, plain world time), but the
      * ambient profile is suppressed — natural mob spawning, random ticks, daylight/weather
-     * progression and creature AI. {@code true} lifts the suppression and restores exactly the
-     * rules the map author published. Match runtimes ignore this flag entirely.
+     * progression and creature AI. {@code true} restores the authored rules with the draft's random
+     * tick speed. Match runtimes ignore this flag entirely.
      * 编辑副本的完整模拟开关。{@code false} 是默认编辑模式：世界走刻（门、容器、方块实体、计划刻、
      * 普通世界时间），但环境形态被抑制——自然刷怪、随机刻、昼夜/天气推进与生物 AI。{@code true} 解除
-     * 抑制并精确恢复地图作者发布的规则。比赛运行副本完全无视此开关。
+     * 抑制并按草稿设置随机刻速度，其他规则恢复地图原值。比赛运行副本完全无视此开关。
      */
     public boolean simulating() { return simulating; }
 
@@ -252,17 +257,17 @@ public final class NativeSlimeWorld implements AutoCloseable {
         rules.get(net.minecraft.world.GameRules.DO_WEATHER_CYCLE).set(false, server);
     }
 
-    /**
-     * Restores the four suppressed keys to what the author published. Keys the template never
-     * carried fall back to the vanilla default — exactly what an author who never customized the
-     * rule expects.
-     * 把四个被抑制的键恢复为作者发布的值。模板从未携带的键回落到原版默认——正是从未自定义该规则的作者
-     * 所期望的。
-     */
+    /** The copy ticks against its own rules, not the overworld's /gamerule values. Never overwrite the template.
+     * 副本使用自己的规则走刻，不读主世界的 /gamerule。覆盖值不写回模板原值。 */
+    private void applyRandomTickSpeed() {
+        int speed = MapRules.get(configDocument, MapRules.Field.RANDOM_TICK_SPEED).orElseGet(() ->
+                authoredRuleInt("randomTickSpeed", net.minecraft.world.GameRules.DEFAULT_RANDOM_TICK_SPEED));
+        world.getGameRules().get(net.minecraft.world.GameRules.RANDOM_TICK_SPEED).set(speed, world.getServer());
+    }
+
     private void restoreAuthoredRules(net.minecraft.world.GameRules rules, MinecraftServer server) {
         rules.get(net.minecraft.world.GameRules.DO_MOB_SPAWNING).set(authoredRule("doMobSpawning", true), server);
-        rules.get(net.minecraft.world.GameRules.RANDOM_TICK_SPEED).set(
-                authoredRuleInt("randomTickSpeed", net.minecraft.world.GameRules.DEFAULT_RANDOM_TICK_SPEED), server);
+        applyRandomTickSpeed();
         rules.get(net.minecraft.world.GameRules.DO_DAYLIGHT_CYCLE).set(authoredRule("doDaylightCycle", true), server);
         rules.get(net.minecraft.world.GameRules.DO_WEATHER_CYCLE).set(authoredRule("doWeatherCycle", true), server);
     }

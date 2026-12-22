@@ -111,6 +111,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   check. Shared lobby writes, voting switches, imports, repairs and source maintenance still require admin access.
   Templates use only `.sparkmap` v2 (2 MiB Zstd frames, dense index, container SHA-256 and entry CRC32).
   Anvil input is captured directly; old container readers and automatic migrations have been removed. Map positions are absolute.
+  - **Random tick speed**: vanilla `/gamerule` reads the overworld, but each copy ticks with its own rules.
+    `NativeSlimeWorld` applies `MapConfiguration.sparkdlc_rules.random_tick_speed` on match activation and during
+    editor simulation. Zero disables random ticks; clearing the field restores the template's original speed.
+    Paused editing always uses zero in memory only. Publishing never replaces the original speed with a preview.
   - **Restoring the last vote**: `SlimeMaps.resume` takes up Wathe's saved selection at server start. Imported maps
     register later, so the first `SlimeMapImports` scan calls `SlimeMaps.restoreSelection` again after catalog
     recovery, only if no map was selected in the meantime. Normal playability and voting gates still apply.

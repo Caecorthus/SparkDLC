@@ -1,8 +1,10 @@
 package dev.caecorthus.sparkdlc.round.mapreset;
 
+import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeRegionStorageInvoker;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeNbt;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeImportLayout;
@@ -285,6 +287,13 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
     // Managed SlimeMaps lifecycle regression
     // ---------------------------------------------------------------------------------------------
 
+    private static void setRandomTickSpeed(TestContext ctx, Identifier map, @Nullable Integer speed) {
+        NbtCompound draft = SlimeMapEdits.draftConfig(map);
+        MapRules.set(draft, MapRules.Field.RANDOM_TICK_SPEED, speed);
+        ctx.assertTrue(SlimeMapEdits.writeConfig(map, draft, SlimeMapEdits.configRevision(map)),
+                "the editor rejected the random tick speed");
+    }
+
     private static ServerPlayerEntity onlineActor(ServerWorld world, String name, net.minecraft.util.math.Vec3d position) {
         ServerPlayerEntity player = new ServerPlayerEntity(world.getServer(), world,
                 new com.mojang.authlib.GameProfile(UUID.randomUUID(), name),
@@ -512,6 +521,7 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             source.setTimeOfDay(6000);
             source.setWeather(0, 6000, true, false);
             source.getGameRules().get(GameRules.DO_DAYLIGHT_CYCLE).set(false, source.getServer());
+            source.getGameRules().get(GameRules.RANDOM_TICK_SPEED).set(5, source.getServer());
             // Native poi and data payloads of the live source world: the automatic first-boot
             // conversion must carry them byte-for-byte, exactly like the terrain. Written through
             // the native region writer / plain file IO, never re-serialized by the test.
@@ -672,7 +682,18 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
 
         steps.add(new Step("publish-first-update", ctx -> {
             if (!editSession.get().ready()) return false;
-            editPublish.set(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.publish(dimension, editingActor.get()));
+            var rules = editSession.get().world().getGameRules();
+            int original = source.getGameRules().getInt(GameRules.RANDOM_TICK_SPEED);
+            setRandomTickSpeed(ctx, dimension, 7);
+            ctx.assertTrue(rules.getInt(GameRules.RANDOM_TICK_SPEED) == 0, "editing resumed random ticks while paused");
+            SlimeMapEdits.setSimulating(dimension, true);
+            ctx.assertTrue(rules.getInt(GameRules.RANDOM_TICK_SPEED) == 7, "simulation ignored the draft speed");
+            setRandomTickSpeed(ctx, dimension, null);
+            ctx.assertTrue(rules.getInt(GameRules.RANDOM_TICK_SPEED) == original, "clearing did not restore the map speed");
+            setRandomTickSpeed(ctx, dimension, 0);
+            ctx.assertTrue(rules.getInt(GameRules.RANDOM_TICK_SPEED) == 0, "zero did not stop live random ticks");
+            SlimeMapEdits.setSimulating(dimension, false);
+            editPublish.set(SlimeMapEdits.publish(dimension, editingActor.get()));
             return true;
         }, 300));
 
@@ -854,6 +875,9 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
         steps.add(new Step("round-on-runtime", ctx -> {
             ServerWorld runtime = firstRuntime.get();
             if (mode.initializedWorld.get() == null || effect.initializedWorld.get() == null) return false;
+            ctx.assertTrue(runtime.getGameRules().getInt(GameRules.RANDOM_TICK_SPEED) == 0
+                            && source.getGameRules().getInt(GameRules.RANDOM_TICK_SPEED) != 0,
+                    "the published random tick override must stop only the match copy");
             ctx.assertTrue(mode.initializedWorld.get() == runtime,
                     "the round was initialized on the original map instead of the runtime");
             ctx.assertTrue(effect.initializedWorld.get() == runtime,

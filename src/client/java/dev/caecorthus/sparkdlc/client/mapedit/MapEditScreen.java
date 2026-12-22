@@ -1113,14 +1113,15 @@ public final class MapEditScreen extends Screen {
 
     private static final int[] TIME_PRESETS = {MapRules.DAY, MapRules.SUNDOWN, MapRules.NIGHT};
 
-    /** The map's round rules on its properties page: time, flow, length and mode, players and the vote text, then the
-     * role dividends. / 地图属性页上的本图对局规则：时间、流逝、时长与模式，人数与投票展示文字，然后是阵营除数。 */
+    /** The map's round rules: time, flow, length, mode and random ticks, players and vote text, then role dividends.
+     * 地图属性页上的本图对局规则：时间、流逝、时长、模式与随机刻，人数与投票展示文字，然后是阵营除数。 */
     private int buildMapRules(NbtCompound config, int y) {
         NbtCompound lobby = MapEditClientState.lobby();
         int start = y;
         y = sectionStart(y, tr("rules.round"));
         y = ruleClockRows(config, lobby, false, y);
         y = ruleNumberRow(config, lobby, false, MapRules.Field.ROUND_MINUTES, y);
+        y = ruleNumberRow(config, lobby, false, MapRules.Field.RANDOM_TICK_SPEED, y);
         y = panelCaptionBlock(y + 2, tr("rules.inherit_hint").getString(), MUTED);
         y = sectionEnd(start, y, MODULE_POSE);
         start = y;
@@ -1339,6 +1340,7 @@ public final class MapEditScreen extends Screen {
     /** The placeholder an empty rule input shows: the value it inherits. / 空规则输入的占位提示：继承到的值。 */
     private String rulePlaceholder(NbtCompound root, @Nullable NbtCompound lobby, boolean lobbyLevel, MapRules.Field field) {
         return switch (field) {
+            case RANDOM_TICK_SPEED -> tr("rules.flow.0").getString();
             case ROUND_MINUTES -> {
                 int minutes = lobbyLevel ? 0 : MapRules.roundMinutes(null, lobby);
                 yield minutes > 0 ? tr("rules.inherit", minutes).getString() : tr("rules.minutes.mode").getString();

@@ -13,12 +13,12 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Round rules a map or the shared lobby sets: the time of day and whether it moves, the round length, the game mode,
- * the player bounds of the vote, (map only) the role dividends, and (lobby only) the automatic start and the vote
+ * the player bounds of the vote, (map only) random tick speed and role dividends, and (lobby only) automatic start and the vote
  * itself. Both levels use the same subtree {@code MapConfiguration.sparkdlc_rules}: a map's in its configuration
  * document, the lobby's in {@code sparkdlc/lobby.nbt}. An absent leaf inherits: a map leaf falls back to the lobby's, a
  * lobby leaf to what the server did before these rules existed. Reads are lenient (a corrupt leaf reads as absent),
  * writes are strict.
- * 地图或共享大厅设定的对局规则：游戏时间及其是否流逝、对局时长、游戏模式、投票人数范围、（仅地图）阵营除数，以及（仅大厅）自动开始
+ * 地图或共享大厅设定的对局规则：游戏时间及其是否流逝、对局时长、游戏模式、投票人数范围、（仅地图）随机刻速度与阵营除数，以及（仅大厅）自动开始
  * 与投票本身。
  * 两级使用同一子树 {@code MapConfiguration.sparkdlc_rules}：地图的在其配置文档中，大厅的在 {@code sparkdlc/lobby.nbt} 中。
  * 缺失的叶子即继承：地图叶子回落到大厅的，大厅叶子回落到这些规则出现之前服务器的行为。读侧宽松（损坏叶子读作缺失），写侧严格。
@@ -47,6 +47,8 @@ public final class MapRules {
     public enum Field {
         TIME_OF_DAY("time_of_day", MAP_TIME, 23999, Scope.BOTH),
         TIME_FLOW("time_flow", FLOW_MAP, FLOW_CYCLE, Scope.BOTH),
+        // Bound the work per ticking section to ten times vanilla. / 每个区段的随机刻次数限为原版默认值的十倍。
+        RANDOM_TICK_SPEED("random_tick_speed", 0, 10 * net.minecraft.world.GameRules.DEFAULT_RANDOM_TICK_SPEED, Scope.MAP),
         ROUND_MINUTES("round_minutes", MODE_LENGTH, 60, Scope.BOTH),
         MIN_PLAYERS("min_players", 1, 100, Scope.BOTH),
         MAX_PLAYERS("max_players", 1, 100, Scope.MAP),

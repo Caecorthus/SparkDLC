@@ -2972,6 +2972,11 @@ Current build baseline:
     Moment Loose End's passenger win is pending (owner 2026-12-12: "孤行者期间应该不会有人变冤魂"). The death listener
     cancels at the death itself because conversion can run before the next watcher update. These deaths consume no
     Wraith slots, and a later death after rewind remains eligible.
+    `GameWorldComponentLoneWalkerDeathMixin` records each new `markPlayerDead` during the Moment, before Wathe joins
+    the spectator voice group. Unlike watchers this includes deaths without a snapshot. `RefugeeComponent` keeps
+    those UUIDs server-side for both `ServerPlayerEntityLoneWalkerWatcherMixin` (player chat, including whispers)
+    and `SparkDlcVoiceChatPlugin` (group and spectator voice). Neither direction between dead players passes if
+    either died during the Moment. Revival, the end of the Moment or round reset releases the restriction.
     `RefugeeComponent.hidesSkinAndBody` compares the owner with the local watcher, even when the camera follows the
     Lone Walker. Other players appear as wide Steve (`WraithSteveProjection`, with `LoneWalkerWatcherSkinMixin` covering
     early texture returns from disguises and psycho skins). The player list, spectator HUD and teleport menu mask

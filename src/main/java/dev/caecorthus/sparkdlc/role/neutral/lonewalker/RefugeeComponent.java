@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The round state of the Refugee trait and the Lone Walker Moment, ported from StarRailExpress' {@code RefugeeComponent}:
@@ -108,6 +109,9 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
      * 上运行）。
      */
     private volatile Set<UUID> watchers = Set.of();
+    // Voice runs off-thread. Include deaths without a rewind snapshot, before the first watcher tick.
+    // 语音运行在另一线程。死亡当刻就隔离，包括没有回溯快照的人，不等观看者名单更新。
+    private final Set<UUID> momentDeaths = ConcurrentHashMap.newKeySet();
 
     public RefugeeComponent(World world) {
         this.world = world;
@@ -194,6 +198,39 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
      */
     public static boolean hidesSkinAndBody(@Nullable PlayerEntity viewer, @Nullable UUID owner) {
         return isWatcher(viewer) && !viewer.getUuid().equals(owner);
+    }
+
+    public void recordMomentDeath(UUID uuid) {
+        if (isMomentActive()) {
+            momentDeaths.add(uuid);
+        }
+    }
+
+    /** Dead players cannot exchange messages if either died in the Moment. / 死者双方有一人在时刻中死亡就不能互通消息。 */
+    public static boolean blocksDeadChat(ServerPlayerEntity recipient, UUID sender) {
+        RefugeeComponent component = get(recipient.getWorld());
+        UUID listener = recipient.getUuid();
+        if (sender.equals(listener) || !component.isolates(listener, sender)) {
+            return false;
+        }
+        GameWorldComponent game = GameWorldComponent.KEY.get(recipient.getWorld());
+        return game.isPlayerDead(listener) && game.isPlayerDead(sender);
+    }
+
+    /**
+     * Wathe puts the dead in a group. Also cover spectator relays without reading Wathe's mutable dead list here.
+     * Wathe 将死者拉进语音组。也拦截旁观者之间的转发，不在语音线程读取 Wathe 的可变死亡名单。
+     */
+    public static boolean blocksDeadVoice(ServerPlayerEntity recipient, @Nullable ServerPlayerEntity speaker,
+                                          boolean group) {
+        if (!group && (speaker == null || !speaker.isSpectator() || !recipient.isSpectator())) {
+            return false;
+        }
+        return get(recipient.getWorld()).isolates(recipient.getUuid(), speaker == null ? null : speaker.getUuid());
+    }
+
+    private boolean isolates(UUID listener, @Nullable UUID sender) {
+        return momentDeaths.contains(listener) || (sender != null && momentDeaths.contains(sender));
     }
 
     // ==================== death listener / 死亡监听 ====================
@@ -309,6 +346,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
             LoneWalkerMomentManager.tickMoment(serverWorld, this, now);
         }
         if (isMomentActive()) {
+            momentDeaths.removeIf(uuid -> !game.isPlayerDead(uuid));
             LoneWalkerMomentManager.tickWatchers(serverWorld, this);
         }
     }
@@ -467,6 +505,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         loneWalkers.clear();
         snapshots.clear();
         watchers = Set.of();
+        momentDeaths.clear();
         rewindPending = false;
         finalMomentAtStart = false;
         teamPurseAtStart = 0;
@@ -486,6 +525,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         loneWalkers.clear();
         snapshots.clear();
         watchers = Set.of();
+        momentDeaths.clear();
         rewindPending = false;
         passengerVictoryPending = false;
         finalMomentAtStart = false;

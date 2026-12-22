@@ -60,8 +60,18 @@ import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.message.MessageType;
+import net.minecraft.network.message.SentMessage;
+import net.minecraft.network.message.SignedMessage;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.s2c.play.ChatMessageS2CPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
+import net.minecraft.server.network.ConnectedClientData;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Properties;
@@ -81,6 +91,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.world.level.ServerWorldProperties;
 import org.agmas.noellesroles.professor.IronManPlayerComponent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The Refugee trait and the Lone Walker Moment (PR #53, StarRailExpress' Refugee / Loose End): the trait gate, the
@@ -632,6 +643,69 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             }
         }
         test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theMomentsDeadCannotTalkToOtherDeadPlayers(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity walker = round.add("Walker", WatheRoles.CIVILIAN);
+            ServerPlayerEntity earlier = round.add("Earlier", WatheRoles.CIVILIAN);
+            ServerPlayerEntity other = round.add("Other", WatheRoles.CIVILIAN);
+            ServerPlayerEntity victim = round.add("Victim", WatheRoles.CIVILIAN);
+            ServerPlayerEntity killer = round.add("Killer", WatheRoles.KILLER);
+            long now = round.world.getTime();
+            GameFunctions.killPlayer(earlier, true, null, GameConstants.DeathReasons.KNIFE, true);
+            GameFunctions.killPlayer(other, true, null, GameConstants.DeathReasons.KNIFE, true);
+            GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+            LoneWalkerMomentDriver.open(round.world, walker, now);
+            GameFunctions.killPlayer(victim, true, killer, GameConstants.DeathReasons.KNIFE, true);
+            test.assertFalse(deliversChat(earlier, victim), "no dead chat even before the first watcher tick");
+            test.assertTrue(RefugeeComponent.blocksDeadVoice(victim, earlier, true)
+                            && RefugeeComponent.blocksDeadVoice(earlier, victim, true),
+                    "the dead group cannot carry voice in either direction");
+            round.component.tickAt(round.world, now + 1);
+            test.assertFalse(deliversChat(victim, earlier), "the watcher cannot talk back");
+            test.assertTrue(deliversChat(earlier, other) && !RefugeeComponent.blocksDeadVoice(other, earlier, true),
+                    "earlier deaths can still talk to each other");
+            test.assertTrue(deliversChat(killer, victim) && !RefugeeComponent.blocksDeadVoice(victim, killer, false),
+                    "living speakers are unaffected");
+            ServerPlayerEntity late = round.add("Late", WatheRoles.CIVILIAN);
+            GameFunctions.killPlayer(late, true, killer, GameConstants.DeathReasons.KNIFE, true);
+            test.assertTrue(RefugeeComponent.blocksDeadVoice(late, earlier, false) && !deliversChat(late, victim),
+                    "even a death without a snapshot is isolated from other dead players");
+            GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+            round.component.tickAt(round.world, now + 2);
+            GameFunctions.killPlayer(victim, true, killer, GameConstants.DeathReasons.KNIFE, true);
+            test.assertTrue(deliversChat(earlier, victim) && !RefugeeComponent.blocksDeadVoice(victim, earlier, true),
+                    "a new death after rewind has normal dead chat");
+        }
+        test.complete();
+    }
+
+    private static boolean deliversChat(ServerPlayerEntity speaker, ServerPlayerEntity recipient) {
+        ServerPlayNetworkHandler original = recipient.networkHandler;
+        try {
+            ChatListener listener = new ChatListener(recipient);
+            recipient.sendChatMessage(SentMessage.of(SignedMessage.ofUnsigned(speaker.getUuid(), "hello")), false,
+                    MessageType.params(MessageType.CHAT, speaker));
+            return listener.received;
+        } finally {
+            recipient.networkHandler = original;
+        }
+    }
+
+    private static final class ChatListener extends ServerPlayNetworkHandler {
+        boolean received;
+
+        ChatListener(ServerPlayerEntity player) {
+            super(player.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), player,
+                    ConnectedClientData.createDefault(player.getGameProfile(), false));
+        }
+
+        @Override
+        public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+            received |= packet instanceof ChatMessageS2CPacket;
+        }
     }
 
     /**

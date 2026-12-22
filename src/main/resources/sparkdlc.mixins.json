@@ -756,7 +756,8 @@
     "role.civilian.bartender.BartenderLiqueurMixin",
     "role.civilian.bartender.BartenderSpiceMixin",
     "gamemode.GameWorldComponentOpeningResetMixin",
-    "faction.nativefaction.GameWorldComponentNeutralDividendMixin"
+    "faction.nativefaction.GameWorldComponentNeutralDividendMixin",
+    "role.neutral.lonewalker.GameWorldComponentLoneWalkerDeathMixin"
   ],
   "injectors": {
     "defaultRequire": 1

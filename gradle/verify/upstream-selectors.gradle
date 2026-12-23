@@ -1243,10 +1243,10 @@ def watheClientMixinContracts = [
         ],
         [
                 // Remilia's Servant (2026-12-09): the colour Wathe resolved for another player is replaced while a living
-                // servant holds the instinct key (everyone the passenger green, Remilia her role colour). Priority 350
+                // servant holds the instinct key (with Conscience, only for Remilia in range). Priority 350
                 // keeps it the innermost wrapper, inside the cloaks and key-releasing wrappers.
-                // 大小姐的仆从（2026-12-09）：存活的仆从按住本能键时，替换 Wathe 为其他玩家解析出的颜色（所有人为乘客绿，蕾米莉亚为
-                // 她的身份色）。优先级 350 使它成为最内层的包装，位于各隐蔽与松键包装之内。
+                // 大小姐的仆从（2026-12-09）：存活的仆从按住本能键时，替换 Wathe 为其他玩家解析出的颜色（有善良时只改范围内的
+                // 蕾米莉亚）。优先级 350 使它成为最内层的包装，位于各隐蔽与松键包装之内。
                 configName: "role.killer.remiliaservant.RemiliaServantInstinctMixin",
                 mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/remiliaservant/RemiliaServantInstinctMixin.class",
                 priority: 350,

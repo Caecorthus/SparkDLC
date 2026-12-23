@@ -142,6 +142,10 @@ public final class EffectiveInstinctService {
         return activeWraith;
     }
 
+    public static boolean withinConscienceInstinctRange(double distanceSquared) {
+        return distanceSquared <= CONSCIENCE_INSTINCT_RANGE_SQUARED;
+    }
+
     /** Invisible targets (Phantom, Phantom backpack, Last Escape) never show, matching NoellesRoles' invisible skip.
      *  隐身目标（幽灵、幽灵背包隐身、最后逃亡）从不显示，与 NoellesRoles 跳过隐身目标的规则一致。 */
     public static boolean shouldConscienceInstinctHighlightTarget(
@@ -157,7 +161,7 @@ public final class EffectiveInstinctService {
         return instinctEnabled
                 && !targetSpectatingOrCreative
                 && !targetInvisible
-                && (ignoreRangeLimit || targetDistanceSquared <= CONSCIENCE_INSTINCT_RANGE_SQUARED)
+                && (ignoreRangeLimit || withinConscienceInstinctRange(targetDistanceSquared))
                 && (targetPlayingAndAlive || lastStandPending || killerInstinctHidden);
     }
 

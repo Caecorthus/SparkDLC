@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.Mixin;
 
 /**
  * Colour arbiter of Remilia's Servant (owner 2026-12-09: "杀手透视只能区分吸血鬼大小姐和其他玩家"; rules in
- * {@link RemiliaServantInstinct}): while a living servant holds the instinct key, every other player Wathe outlines is
- * the passenger green and Remilia her role colour. A {@code GetInstinctHighlight} listener cannot do it: the trait
+ * {@link RemiliaServantInstinct}): ordinary servants see passenger green except for Remilia. With Conscience only
+ * Remilia within its range is recoloured. A {@code GetInstinctHighlight} listener cannot do it: the trait
  * HEAD (1000) answers a fellow killer's special colours (Commander, Morphling disguise, Impostor, Coroner disguise)
  * before the event is asked, and Wathe's killer default paints the rest red. MixinExtras applies {@code @WrapMethod}
  * after every {@code @Inject} and {@code @ModifyReturnValue} on {@code WatheClient}, so this wrapper reads the one
@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.Mixin;
  * evaluation they run with the key released reaches this one with {@code isInstinctEnabled()} false and passes through
  * unchanged. {@code remap = false}: Wathe is not a Minecraft class. Client presentation only.
  * 大小姐的仆从的颜色裁决（所有者 2026-12-09：“杀手透视只能区分吸血鬼大小姐和其他玩家”；规则见 {@link RemiliaServantInstinct}）：
- * 存活的仆从按住本能键时，Wathe 会描边的其他玩家一律是乘客绿，蕾米莉亚是她的身份色。{@code GetInstinctHighlight} 监听器做不到：
+ * 普通仆从眼里除蕾米莉亚外都是乘客绿；有善良时只给范围内的蕾米莉亚改色。{@code GetInstinctHighlight} 监听器做不到：
  * 词条 HEAD（1000）会在询问事件之前就答出同伙杀手的特殊颜色（指挥官、变形者伪装、内鬼、验尸官伪装），其余的由 Wathe 的杀手默认逻辑
  * 涂成红色。MixinExtras 在 {@code WatheClient} 上的全部 {@code @Inject} 与 {@code @ModifyReturnValue} 之后应用
  * {@code @WrapMethod}，因此本包装读到的是合并后的那一个颜色，并且只改它；它总是运行原逻辑，从不把 -1 变成描边，所以无论嵌套顺序

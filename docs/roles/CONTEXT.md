@@ -3334,14 +3334,16 @@ Current build baseline:
       arbiter 400, the Perfumer 500, the cloaks and key-releasing wrappers at 1000 and the vetoes above). It always
       runs the original; `RemiliaServantInstinct.recolor(target, colour)` changes the answer only when the local
       viewer is a living servant (real role, confirmed server), the target is another `PlayerEntity`, the resolved
-      colour is not -1 and `WatheClient.isInstinctEnabled()` is true: then Remilia (real role) is
-      `RemiliaRules.ROLE_COLOR` and everyone else Wathe's passenger green `0x4EDD35`. A listener could not do it: the
-      trait HEAD (`client/mixin/trait/WatheClientMixin`) answers a fellow killer's special colours (Commander,
+      colour is not -1 and `WatheClient.isInstinctEnabled()` is true. With Conscience the servant keeps the resolved
+      colours except for Remilia (real role) within the normal Conscience range (10 blocks inclusive), who keeps her
+      role colour (owner 2026-12-23). A separate mark beyond that range keeps its own colour. For an ordinary
+      servant Remilia is `RemiliaRules.ROLE_COLOR` and everyone else Wathe's passenger green `0x4EDD35`. A listener
+      could not do it: the trait HEAD (`client/mixin/trait/WatheClientMixin`) answers a fellow killer's special colours (Commander,
       Morphling disguise, Impostor, Coroner disguise) before the event is asked, and Wathe's default paints the other
       killers red. A hidden target stays hidden, an evaluation another wrapper runs with the key released (USEC cloak,
       blackout sight, the sister's cloak) passes through unchanged, and without the key the servant sees what any
       player sees. While the key is held a keyless outline of a player (a mark, a Moment) also reads as one of the two
-      colours for a servant. `RemiliaServantInstinct.cohort`: for a living servant viewer every target but Remilia
+      colours for an ordinary servant. `RemiliaServantInstinct.cohort`: for a living servant viewer every target but Remilia
       gets `CohortResult.hide(120)` (above the Undercover's and the Grand Witch's 110 and every show), so Wathe's
       "cohort" name-tag line, `TraitRoleNameRendererMixin.showsCohort` and the speaker HUD's cohort colour show it for
       Remilia only. The other killers see a servant as a fellow killer, drawn in its role colour (owner 2026-12-14:

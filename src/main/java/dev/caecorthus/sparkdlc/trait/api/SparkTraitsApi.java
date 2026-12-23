@@ -513,6 +513,11 @@ public final class SparkTraitsApi {
         return EffectiveInstinctService.isConscienceVisibleToInstinct(player);
     }
 
+    /** Normal Conscience range, independent of marks. / 善良本能的普通范围，不计额外标记。 */
+    public static boolean withinConscienceInstinctRange(double distanceSquared) {
+        return EffectiveInstinctService.withinConscienceInstinctRange(distanceSquared);
+    }
+
     /**
      * Whether a kill of NoellesRoles' Jester by {@code killer}, whose role is {@code killerRole}, starts her moment
      * (her fake death), by this mod's rule rather than NoellesRoles' raw {@code Role.isInnocent()}: an original

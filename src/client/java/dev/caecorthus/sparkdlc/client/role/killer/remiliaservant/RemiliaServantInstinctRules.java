@@ -13,13 +13,11 @@ import net.minecraft.entity.player.PlayerEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Pure rules of what Remilia's Servant sees (owner text: "杀手透视只能区分吸血鬼大小姐和其他玩家"): through its killer
- * instinct every player is a plain passenger, in Wathe's own passenger green, except Remilia in her role colour; and no
- * player but Remilia is its "cohort". Client presentation only: the servant is a killer on the server and the other
- * killers see it as one, drawn in its own role colour in their instinct ({@link #killerInstinctColor}).
- * 大小姐的仆从所见的纯规则（所有者原文：“杀手透视只能区分吸血鬼大小姐和其他玩家”）：在它的杀手本能里，除了以身份色显示的蕾米莉亚，
- * 每名玩家都是普通乘客，用 Wathe 自己的乘客绿；除蕾米莉亚外，没有任何玩家是它的“同伙”。仅为客户端展示：仆从在服务端是杀手，
- * 其他杀手也把它当作杀手，只是在他们的本能里显示为仆从自己的职业色（{@link #killerInstinctColor}）。
+ * Pure rules of what Remilia's Servant sees (owner text: "杀手透视只能区分吸血鬼大小姐和其他玩家"). Ordinary servants
+ * see Remilia in her role colour and everyone else in passenger green. Conscience servants keep Conscience instinct
+ * except for Remilia in range. Only an ordinary servant reads as a teammate to other killers ({@link #killerInstinctColor}).
+ * 大小姐的仆从所见的纯规则（所有者原文：“杀手透视只能区分吸血鬼大小姐和其他玩家”）。普通仆从看蕾米莉亚是身份色，
+ * 其余玩家是乘客绿。善良仆从除范围内的蕾米莉亚外沿用善良本能。其他杀手只把普通仆从当同伙（{@link #killerInstinctColor}）。
  */
 public final class RemiliaServantInstinctRules {
     /**
@@ -59,8 +57,13 @@ public final class RemiliaServantInstinctRules {
         return viewerLivingServant && instinctKeyHeld && resolvedColor != -1;
     }
 
-    /** The one colour question the servant's instinct answers. / 仆从本能唯一回答的颜色问题。 */
-    public static int color(boolean targetIsRemilia) {
+    /** A distant mark must not identify Remilia to a Conscience servant. / 远处的标记不能让善良仆从认出蕾米莉亚。 */
+    public static int color(boolean viewerEffectiveKiller, boolean targetIsRemilia, double distanceSquared,
+                            int resolvedColor) {
+        if (!viewerEffectiveKiller) {
+            return targetIsRemilia && SparkTraitsApi.withinConscienceInstinctRange(distanceSquared)
+                    ? REMILIA_COLOR : resolvedColor;
+        }
         return targetIsRemilia ? REMILIA_COLOR : PASSENGER_COLOR;
     }
 

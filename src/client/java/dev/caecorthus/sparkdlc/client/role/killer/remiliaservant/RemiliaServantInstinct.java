@@ -18,8 +18,8 @@ import org.jetbrains.annotations.Nullable;
  * Client only: what Remilia's Servant learns about the other players ({@link RemiliaServantInstinctRules}).
  * <ul>
  *   <li>{@link #recolor}, called by {@code RemiliaServantInstinctMixin} around Wathe's whole
- *   {@code getInstinctHighlight}: while a living servant holds the instinct key, every other player Wathe outlines at
- *   all is drawn in the passenger green, Remilia in her role colour. Wathe folds the HEAD answers of the trait and role
+ *   {@code getInstinctHighlight}: ordinary servants holding the key see passenger green except for Remilia. With
+ *   Conscience only Remilia in range gets her role colour. Wathe folds the HEAD answers of the trait and role
  *   hooks (the red of a fellow killer, the Commander's grey, a Morphling's disguise colour, the Impostor's and the
  *   Coroner's colours), every event result and its own killer default into one colour, so only a wrapper around the
  *   whole method can make them all read the same. A target nothing outlines (-1: invisible, vetoed, cloaked,
@@ -33,11 +33,11 @@ import org.jetbrains.annotations.Nullable;
  *   Commander: the other killers' held instinct draws a living servant in its role colour instead of the killer red
  *   (owner 2026-12-14), so they know it is a servant.</li>
  * </ul>
- * Reads the local player's real synced role only; nothing is sent.
+ * Reads the local player's synced role and effective alignment; nothing is sent.
  * 仅客户端：大小姐的仆从能得知的其他玩家信息（{@link RemiliaServantInstinctRules}）。
  * <ul>
  *   <li>{@link #recolor} 由 {@code RemiliaServantInstinctMixin} 在 Wathe 的整个 {@code getInstinctHighlight} 外层调用：存活的仆从
- *   按住本能键时，凡是 Wathe 本来就会描边的其他玩家都画成乘客绿，蕾米莉亚画成她的身份色。Wathe 把词条与职业钩子的 HEAD 结果
+ *   按住本能键时，普通仆从眼里除蕾米莉亚外都是乘客绿；有善良时只给范围内的蕾米莉亚改成身份色。Wathe 把词条与职业钩子的 HEAD 结果
  *   （同伙杀手的红色、指挥官的灰色、变形者的伪装色、内鬼与验尸官的颜色）、所有事件结果以及自身的杀手默认逻辑合并成一个颜色，因此只有
  *   包住整个方法的包装才能让它们读起来都一样。没有任何描边的目标（-1：隐身、被否决、被隐蔽、旁观）保持隐藏；不按键时，仆从看到的与
  *   其他玩家完全相同。</li>
@@ -48,7 +48,7 @@ import org.jetbrains.annotations.Nullable;
  *   <li>{@link RemiliaServantInstinctRules#killerInstinctColor} 由词条 HEAD（{@code client/mixin/trait/WatheClientMixin}）在指挥官之后询问：其他杀手按住本能时，
  *   存活的仆从显示为它的职业色而不是杀手红（所有者 2026-12-14），让他们知道这是仆从。</li>
  * </ul>
- * 只读取本地玩家同步的真实职业；不发送任何数据。
+ * 读取本地玩家同步的真实职业和有效阵营；不发送任何数据。
  */
 public final class RemiliaServantInstinct {
     private static boolean registered;
@@ -94,7 +94,9 @@ public final class RemiliaServantInstinct {
                 || !RemiliaServantInstinctRules.replaces(true, WatheClient.isInstinctEnabled(), resolvedColor)) {
             return resolvedColor;
         }
-        return RemiliaServantInstinctRules.color(RemiliaRules.isRemilia(viewer.game().getRole(player)));
+        return RemiliaServantInstinctRules.color(viewer.effectiveKiller(),
+                RemiliaRules.isRemilia(viewer.game().getRole(player)), viewer.player().squaredDistanceTo(player),
+                resolvedColor);
     }
 
     private static boolean isLivingServant(InstinctViewer viewer) {

@@ -668,12 +668,26 @@ public final class RemiliaGameTest implements FabricGameTest {
                     && count(civilian, SparkDlcItems.tablet()) == 1, "a knife and a tablet, no walkie-talkie: " + items(civilian));
             check(RemiliaServantInstinctRules.killerInstinctColor(killer, civilian, stage.game) == null,
                     "the killers do not see it as their servant");
+            boolean killerView = SparkTraitsApi.isEffectiveKiller(stage.game.getRole(civilian), civilian);
+            int pink = conscience.color();
+            check(RemiliaServantInstinctRules.color(killerView, false, 100.0, pink) == pink,
+                    "a Conscience servant keeps the Conscience outline on other players");
+            check(RemiliaServantInstinctRules.color(killerView, true, 100.0, pink) == RemiliaRules.ROLE_COLOR,
+                    "a Conscience servant recognises Remilia at ten blocks");
+            int mark = 0xFF8800;
+            check(RemiliaServantInstinctRules.color(killerView, true, 101.0, mark) == mark,
+                    "a mark beyond ten blocks does not reveal Remilia");
 
             ServerPlayerEntity plain = stage.join("rg_plain", SparkDlcRoles.remilia(), -1.0, 2.0, null);
             GameFunctions.killPlayer(killer, true, plain, GameConstants.DeathReasons.KNIFE, true);
             check(answered(killer, true) && stage.game.getRole(killer) == SparkDlcRoles.remiliaServant()
                             && !SparkTraitsApi.hasActiveTrait(killer, TraitIds.CONSCIENCE),
                     "without Conscience a killer is converted and gets none");
+            boolean plainView = SparkTraitsApi.isEffectiveKiller(stage.game.getRole(killer), killer);
+            check(RemiliaServantInstinctRules.color(plainView, false, 101.0, mark)
+                            == RemiliaServantInstinctRules.PASSENGER_COLOR
+                            && RemiliaServantInstinctRules.color(plainView, true, 101.0, mark) == RemiliaRules.ROLE_COLOR,
+                    "an ordinary servant still recognises only Remilia beyond ten blocks");
         } finally {
             stage.restore();
         }

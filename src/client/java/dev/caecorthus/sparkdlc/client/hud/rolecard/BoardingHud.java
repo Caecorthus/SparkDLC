@@ -82,7 +82,7 @@ public final class BoardingHud {
                 return;
             }
             if (dual.showingFaction() && !dual.localOptions().isEmpty()) {
-                // Dual choices share a group; traits do not exist yet. / 双选两项同组，尚未规划词条。
+                // Older servers sent the role options during boarding. / 旧版服务端在登车时就发送双选身份。
                 advance(baseFaction(dual.localOptions().getFirst()), DualRoleSelectionComponent.TOTAL_TICKS - dual.ticksLeft());
                 return;
             }

@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.skill;
 
 import dev.caecorthus.sparkdlc.command.ForceAbilityCommand;
 import dev.caecorthus.sparkdlc.command.WatheForcedRoles;
+import dev.caecorthus.sparkdlc.gamemode.OpeningLocks;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillDefinition;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillSelectionContext;
@@ -31,6 +32,10 @@ public final class WitchSkillLockValidationService {
     }
 
     public static RoleConflict findForcedSkillRoleConflict(ServerPlayerEntity player, Role role) {
+        OpeningLocks locks = OpeningLocks.forPlayer(player);
+        if (locks != null && locks.reservedSkill(player)) {
+            return null;
+        }
         Identifier forcedSkillId = WitchPlayerComponent.KEY.get(player).getForcedSkillId();
         return findForcedSkillRoleConflict(forcedSkillId, role);
     }

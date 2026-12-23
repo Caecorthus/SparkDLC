@@ -56,10 +56,10 @@ The first shot restores the player's master gain before playing. While `Boarding
 skips Wathe's per-tick fade write (which would stop every source), and `BoardingSoundMixin` admits only the scene's
 own sound instances, not world sounds with the same event IDs.
 
-Classic murder and dual select with no alternative for anyone receive only the player's own effective faction
-(`DualRoleSelectionComponent.localBoardingFaction`), then start at 15 s without a selection screen. If anyone
-has a dual choice, the route uses the dealt base faction (traits wait for the final roles), then the sheet gets
-7 s to choose and 3 s locked (25 s total). Self select uses the seat or the viewer's role with their shown
+Classic murder and dual select receive only the player's own effective faction during boarding
+(`DualRoleSelectionComponent.localBoardingFaction`). Conscience takes the civilian entrance, Impostor and the
+compensation killer the killer entrance. At 15 s the round starts unless someone has a dual choice: only then
+are the options sent, with 7 s to choose and 3 s locked (25 s total). Self select uses the seat or the viewer's role with their shown
 planned traits. Murderous Witch takes the neutral route.
 
 **Round-start role card**:

@@ -49,10 +49,6 @@ import java.util.function.BiPredicate;
  * 以得知谁在哪个分组、各分组可以从哪些身份中选择；与双选预览一样不留痕迹（{@link DrawPreview#isPreviewing()} 为真期间跳过
  * RoleAssigned、身份历史与词条提交；身份表、对局档案与 Wathe 的强制身份名单在同一次调用内恢复，因此没有客户端会收到预览；待生效
  * 词条锁定只被读取，仍留在玩家身上）。{@link #settle} 是选择截止时的抽签。
- * <p>
- * {@link #reconcile} is the last step, at the real start: it weighs what the two draws settled against the roles an
- * admin forced during the opening.
- * {@link #reconcile} 是最后一步，在真正开局时执行：把两次抽取确定的结果与管理员在开局阶段强制的身份对照。
  */
 final class SelfSelectDraw {
     private SelfSelectDraw() {
@@ -66,7 +62,7 @@ final class SelfSelectDraw {
         Map<UUID, GameProfile> profilesBefore = new HashMap<>(game.getGameProfiles());
         Set<UUID> locked = DualSelectDraw.lockedPlayers(players, forcedBefore);
         try {
-            return DrawPreview.run(true, () -> {
+            return DrawPreview.run(() -> {
                 MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(world, players, game);
                 // The trait step of the draw made the round's plan and handed it over (TraitAssignmentAndWinMixin).
                 // 抽取中的词条步骤已制定本局方案并交出（TraitAssignmentAndWinMixin）。
@@ -109,7 +105,7 @@ final class SelfSelectDraw {
             opening.anchors.put(uuid, player.getPos());
         }
         seat(opening, locked);
-        offer(opening, game, context, random);
+        offer(opening, world, game, players, random);
         // After the offer, so the offers a given seed makes are the ones it made before the killers were numbered.
         // 放在生成选项之后：同一个随机种子生成的选项与杀手编号出现之前完全相同。
         opening.numberKillers(random);
@@ -203,27 +199,39 @@ final class SelfSelectDraw {
      * 不受本局已出现杀手的限制”：真正的杀手可以持有同一个身份，因此该身份不占用任何东西）。
      */
     static boolean stays(SelfSelectOpening opening, UUID player) {
-        return !opening.picks(player) && !heldOnlyByConscience(opening, player);
+        return !opening.picks(player) && !(factionSeat(opening.dealt.get(player)) == Seat.KILLER
+                && opening.traits.carriesConscience(player));
     }
 
     /**
-     * A killer who keeps the dealt role and carries Conscience: that role is reserved for nobody, in the offer, in
-     * the lottery and at the release alike.
-     * 保留发到的身份并带【善良】的杀手：无论在生成选项、抽签还是发牌时，这个身份都不为任何人占用。
+     * A picker can lose every special role. If even the blank would cost a pinned trait, keep the deal instead,
+     * before deciding which roles are free. A lone faction member must also be able to take the leader.
+     * 自选者可能抽不到任何特殊身份。若连白板都会丢失已定词条，就在划定可选身份池前保留原身份；单人阵营还须能拿核心身份。
      */
-    static boolean heldOnlyByConscience(SelfSelectOpening opening, UUID player) {
-        return !opening.picks(player) && factionSeat(opening.dealt.get(player)) == Seat.KILLER
-                && opening.traits.carriesConscience(player);
+    private static Map<Seat, List<ServerPlayerEntity>> pickers(SelfSelectOpening opening, ServerWorld world,
+                                                               GameWorldComponent game, List<ServerPlayerEntity> players) {
+        Map<Seat, List<ServerPlayerEntity>> picking = new EnumMap<>(Seat.class);
+        for (ServerPlayerEntity player : players) {
+            UUID uuid = player.getUuid();
+            if (!opening.picks(uuid)) {
+                continue;
+            }
+            Seat seat = opening.seats.get(uuid);
+            Role only = loneRole(opening, seat);
+            if (!opening.traits.canChoose(world, game, player, opening.startRole(uuid, blank(seat)))
+                    || only != null && game.isRoleEnabled(only) && !opening.traits.canChoose(world, game, player, only)) {
+                opening.pickers.remove(uuid);
+            } else {
+                picking.computeIfAbsent(seat, ignored -> new ArrayList<>()).add(player);
+            }
+        }
+        return picking;
     }
 
-    private static void offer(SelfSelectOpening opening, GameWorldComponent game, RoleSelectionContext context,
-                              Random random) {
-        Set<Role> staying = new LinkedHashSet<>();
-        opening.seats.keySet().forEach(player -> {
-            if (stays(opening, player)) {
-                staying.add(opening.dealt.get(player));
-            }
-        });
+    private static void offer(SelfSelectOpening opening, ServerWorld world, GameWorldComponent game,
+                              List<ServerPlayerEntity> players, Random random) {
+        Map<Seat, List<ServerPlayerEntity>> picking = pickers(opening, world, game, players);
+        Set<Role> staying = new LinkedHashSet<>(staying(opening).values());
         // The pools are read with only the staying roles in the role map: a picker's provisional role is given up,
         // so it must not switch off a role whose appearance rule reads the roles in play (the Sack Ghost, the Specter
         // and the Bell Ringer suppress each other). The draw enforces those rules between the winners instead.
@@ -237,61 +245,56 @@ final class SelfSelectDraw {
                     game.getRoles().remove(player);
                 }
             });
-            for (Seat seat : List.of(Seat.KILLER, Seat.WITCH, Seat.JIAHAO)) {
-                pools.put(seat, candidates(seat, context));
+            for (Seat seat : picking.keySet()) {
+                pools.put(seat, candidates(seat, opening.context));
             }
         } finally {
             game.getRoles().clear();
             game.getRoles().putAll(rolesBefore);
         }
-        for (Seat seat : List.of(Seat.KILLER, Seat.WITCH, Seat.JIAHAO)) {
+        // The lottery can also award unoffered specials. Check the whole pool against every picker's starting
+        // role, with the full preview back in place. / 抽签也能给出未展示的特殊身份。恢复完整预览后，按每名自选者实际开局的
+        // 身份校验整个身份池。
+        picking.forEach((seat, members) -> {
+            List<UUID> pickers = members.stream().map(ServerPlayerEntity::getUuid).toList();
             List<Role> specials = new ArrayList<>();
             for (Role candidate : pools.get(seat)) {
                 if (game.isRoleEnabled(candidate) && !staying.contains(candidate) && compatible(candidate, staying)) {
                     specials.add(candidate);
                 }
             }
-            // Kept for a faction nobody picks in too: the release draws from it (reconcile).
-            // 没有人自选的阵营也保留：发牌时的重新抽取会用到（reconcile）。
-            opening.specials.put(seat, List.copyOf(specials));
-            List<UUID> pickers = new ArrayList<>();
-            opening.seats.forEach((player, playerSeat) -> {
-                if (playerSeat == seat && opening.picks(player)) {
-                    pickers.add(player);
-                }
-            });
-            if (pickers.isEmpty()) {
-                continue;
+            for (ServerPlayerEntity player : members) {
+                specials.removeIf(role -> !opening.traits.canChoose(world, game, player,
+                        opening.startRole(player.getUuid(), role)));
             }
             Role blank = blank(seat);
             // Always drawn, so a given seed makes the same offers for the other groups whoever is alone.
             // 始终抽取：这样无论谁是独自一人，同一个随机种子为其他分组生成的选项都不变。
             List<Role> offered = SelfSelectRules.offer(pickers.size(), specials, leader(seat), blank, random);
-            Role only = loneRole(opening, seat, specials);
-            opening.groups.put(seat, new Group(pickers, only == null ? offered : List.of(only), specials, blank));
-            if (only != null) {
+            Role only = loneRole(opening, seat);
+            if (only != null && specials.contains(only)) {
+                offered = List.of(only);
                 // Nothing is left to choose, so the screen opens with it taken. / 已经没有可选的余地，界面一打开就是已选。
                 opening.pick(pickers.getFirst(), 0);
             }
-        }
+            opening.groups.put(seat, new Group(pickers, offered, specials, blank));
+        });
     }
 
     /**
      * Owner, 2026-12-14: "自选模式下如果魔女、嘉豪阵营只有一个人则必选大魔女/黑警". A Witch faction or a Team Jiahao of
      * one member is offered its leading role and nothing else, not even the blank role: an Accomplice without a
-     * Grand Witch, or an Insider without a Corrupt Cop, has nobody to play for. Null for every other group, and when
-     * the leading role cannot be in this round (disabled, or shut out by a role that stays in play): then the usual
-     * offer stands. A member an admin decided for keeps that role and is not asked here (no pickers, no group).
+     * Grand Witch, or an Insider without a Corrupt Cop, has nobody to play for. Null for every other group. When
+     * the leading role cannot be in this round (disabled, or shut out by a role that stays in play) the usual offer
+     * stands. A member an admin decided for keeps that role and is not asked here (no pickers, no group).
      * The size is the faction's at the preview; a faction that shrinks to one later keeps the offer it has.
      * 所有者 2026-12-14：“自选模式下如果魔女、嘉豪阵营只有一个人则必选大魔女/黑警”。只有一名成员的魔女阵营或嘉豪阵营只会看到本阵营
-     * 的核心身份，连白板身份也没有：没有大魔女的共犯、没有黑警的内应都无人可辅佐。其他分组返回 null；核心身份本局无法出现时（被禁用，
-     * 或被会留下的身份排除）也返回 null，此时沿用通常的选项。管理员已替其决定的成员保留该身份，不经过这里（没有自选者，也就没有分组）。
+     * 的核心身份，连白板身份也没有：没有大魔女的共犯、没有黑警的内应都无人可辅佐。其他分组返回 null。核心身份本局无法出现时（被禁用，
+     * 或被会留下的身份排除）沿用通常的选项。管理员已替其决定的成员保留该身份，不经过这里（没有自选者，也就没有分组）。
      * 人数按预览时的阵营计算；之后才减到一人的阵营保留已有的选项。
      */
-    private static @Nullable Role loneRole(SelfSelectOpening opening, Seat seat, List<Role> specials) {
-        Role leader = leader(seat);
-        return leader != null && specials.contains(leader) && opening.factions.getOrDefault(seat, List.of()).size() == 1
-                ? leader : null;
+    private static @Nullable Role loneRole(SelfSelectOpening opening, Seat seat) {
+        return opening.factions.getOrDefault(seat, List.of()).size() == 1 ? leader(seat) : null;
     }
 
     /**
@@ -443,10 +446,9 @@ final class SelfSelectDraw {
 
     /**
      * Whether {@code role} may still appear when the roles of the round are exactly those of {@code holders} and
-     * {@code others}: the one appearance question of the lottery and of the release, asked with the preview's
-     * selection context. The role map is overwritten for the question; the caller restores it.
-     * 当本局的身份恰好是 {@code holders} 与 {@code others} 中的那些时，{@code role} 是否仍可出现：抽签与发牌共用的唯一一个
-     * 出现条件提问，使用预览时的选取上下文。提问期间身份表会被覆盖，由调用方恢复。
+     * {@code others}, asked with the preview's selection context. The caller restores the overwritten role map.
+     * 当本局的身份恰好是 {@code holders} 与 {@code others} 中的那些时，{@code role} 是否仍可出现：使用预览时的选取上下文。
+     * 提问期间身份表会被覆盖，由调用方恢复。
      */
     private static boolean appearsBeside(GameWorldComponent game, RoleSelectionContext context, Role role,
                                          Map<UUID, Role> holders, Collection<Role> others) {
@@ -459,148 +461,5 @@ final class SelfSelectDraw {
             game.getRoles().put(new UUID(0L, seat++), other);
         }
         return role.shouldAppear(context);
-    }
-
-    /**
-     * The release, right before the opening deals its roles at the real start: what the opening settled is weighed
-     * against the roles an admin forced meanwhile. Wathe's forced-role pass has just run, so the role map holds the
-     * admin's roles and nothing else. A forced role that is the very role the opening had for that player changes
-     * nothing (a player decided for before the preview, whose role the offer and the lottery already worked around;
-     * the role of such a killer who carries Conscience still reserves nothing). Any other forced role is an override,
-     * and only an override can unsettle somebody:
-     * <ol>
-     * <li>the overridden player's own role of the opening is void, so it is free again;</li>
-     * <li>every other killer, witch or member of Team Jiahao, whether they kept the dealt role or drew one, loses
-     * theirs when an override takes it (a role one player holds, {@link #isSingle}), excludes it, or, between
-     * killers, switches its appearance rule off (the questions of the lottery: {@link #excludes},
-     * {@link #appearsBeside});</li>
-     * <li>whoever lost their role draws again by the lottery's rule for a player left without one
-     * ({@link SelfSelectRules#drawForLeftOut}: a special role of the faction that is still free beside everything in
-     * play, the blank role last) and from then on counts as a picker (a witch starts as the Bewitched of the drawn
-     * role).</li>
-     * </ol>
-     * Without an override nothing is touched. The three factions are the ones whose roles the opening hands out by
-     * its own rule; everybody else keeps the role Wathe's draw dealt and they read, also beside a copy of it forced
-     * that late, and the Conscience compensation and the pairings are not planned again for an admin's edit (both
-     * accepted as is).
-     * 发牌：在真正开局时开局阶段发放身份之前，把开局阶段确定的结果与管理员在此期间强制的身份对照。Wathe 的强制身份步骤刚刚执行，
-     * 因此身份表中只有管理员给出的身份。强制身份恰好就是开局阶段为该玩家确定的身份时，什么都不变（在预览之前就已被决定的玩家，
-     * 选项与抽签本来就绕开了他的身份；其中带【善良】的杀手的身份依旧不占用任何东西）。其余强制身份都是“覆盖”，只有覆盖才会影响
-     * 别人：(1) 被覆盖的玩家在开局阶段的身份作废，重新变为可得；(2) 其他杀手、魔女或嘉豪阵营成员，无论是保留发到的身份还是
-     * 抽到身份，当覆盖拿走了它（只能由一人担任的身份，{@link #isSingle}）、与它互斥，或（在杀手之间）使它的出现条件不再成立时，
-     * 都会失去自己的身份（沿用抽签的提问：{@link #excludes}、{@link #appearsBeside}）；(3) 失去身份的人按抽签对“没拿到身份的
-     * 玩家”的规则重新抽取（{@link SelfSelectRules#drawForLeftOut}：本阵营在全部在场身份之外仍然可得的特殊身份，最后才是白板
-     * 身份），此后视为自选者（魔女以所抽身份的魔化使开局）。没有覆盖时不改动任何东西。这三个阵营的身份是由开局阶段按自己的规则
-     * 发放的；其余所有人保留 Wathe 的抽取发给他们、他们也已读过的身份，即使旁边出现了这么晚才被强制的同一身份；善良补偿与配对
-     * 也不会因管理员的改动而重新规划（两者均按现状接受）。
-     */
-    static void reconcile(SelfSelectOpening opening, GameWorldComponent game, List<ServerPlayerEntity> players,
-                          Random random) {
-        // planned: what the opening had in play; standing: what is in play now that the admin's roles stand.
-        // planned：开局阶段认定的在场身份；standing：管理员的身份生效之后的在场身份。
-        Map<UUID, Role> planned = new LinkedHashMap<>();
-        Map<UUID, Role> standing = new LinkedHashMap<>();
-        List<Role> overrides = new ArrayList<>();
-        List<UUID> undecided = new ArrayList<>();
-        for (ServerPlayerEntity player : players) {
-            UUID uuid = player.getUuid();
-            Role role = opening.finalRole(uuid);
-            boolean reserves = role != null && !heldOnlyByConscience(opening, uuid);
-            if (reserves) {
-                planned.put(uuid, role);
-            }
-            Role forced = game.getRole(player);
-            if (forced == null || forced == WatheRoles.NO_ROLE) {
-                if (reserves) {
-                    standing.put(uuid, role);
-                    undecided.add(uuid);
-                }
-            } else if (forced != role) {
-                overrides.add(forced);
-                standing.put(uuid, forced);
-            } else if (reserves) {
-                standing.put(uuid, forced);
-            }
-        }
-        if (overrides.isEmpty()) {
-            return;
-        }
-        Map<UUID, Role> rolesBefore = new HashMap<>(game.getRoles());
-        try {
-            List<UUID> displaced = new ArrayList<>();
-            for (UUID player : undecided) {
-                if (!standsBeside(opening, game, player, overrides, planned, standing)) {
-                    displaced.add(player);
-                }
-            }
-            displaced.forEach(standing::remove);
-            for (UUID player : displaced) {
-                Seat faction = factionSeat(opening.dealt.get(player));
-                Role blank = blank(faction);
-                Group group = opening.groups.get(faction);
-                List<Role> offered = new ArrayList<>(group == null ? List.<Role>of() : group.offered());
-                offered.remove(blank);
-                List<Role> others = new ArrayList<>(opening.specials.get(faction));
-                others.removeAll(offered);
-                BiPredicate<Role, Collection<Role>> appears = faction == Seat.KILLER
-                        ? (role, held) -> appearsBeside(game, opening.context, role, Map.of(), held)
-                        : (role, held) -> true;
-                Role role = SelfSelectRules.drawForLeftOut(offered, others, blank, standing.values(),
-                        SelfSelectDraw::excludes, appears, random);
-                opening.pickers.add(player);
-                opening.drawn.put(player, role);
-                standing.put(player, role);
-            }
-        } finally {
-            game.getRoles().clear();
-            game.getRoles().putAll(rolesBefore);
-        }
-    }
-
-    /**
-     * Whether an undecided participant's role still stands beside the overrides. A blank role always does, and so
-     * does the role of anybody outside the three factions. The appearance rule is asked twice, with what the opening
-     * had in play and with what is in play now: only a rule the overrides switched off counts, so a role is never
-     * taken for something the draw itself had accepted.
-     * 尚未被管理员决定的参与者的身份，在各项覆盖旁边是否仍然成立。白板身份永远成立，三个阵营之外任何人的身份也永远成立。出现条件
-     * 会问两次：一次按开局阶段认定的在场身份，一次按此刻的在场身份；只有被覆盖关掉的条件才算数，因此不会因为抽取本身已经接受的
-     * 情况而拿走身份。
-     */
-    private static boolean standsBeside(SelfSelectOpening opening, GameWorldComponent game, UUID player,
-                                        List<Role> overrides, Map<UUID, Role> planned, Map<UUID, Role> standing) {
-        Role role = planned.get(player);
-        Seat faction = factionSeat(opening.dealt.get(player));
-        if (faction == Seat.VIEWER || role == blank(faction)) {
-            return true;
-        }
-        for (Role override : overrides) {
-            if (override == role && isSingle(role) || excludes(role, override)) {
-                return false;
-            }
-        }
-        if (faction != Seat.KILLER) {
-            return true;
-        }
-        Map<UUID, Role> before = new LinkedHashMap<>(planned);
-        before.remove(player);
-        Map<UUID, Role> now = new LinkedHashMap<>(standing);
-        now.remove(player);
-        return !appearsBeside(game, opening.context, role, before, List.of())
-                || appearsBeside(game, opening.context, role, now, List.of());
-    }
-
-    /**
-     * A role one player holds at a time, as in Wathe's draw (each non-vanilla role is dealt once): not a vanilla
-     * role, not a role dealt to a group, and not one of the roles the Witch faction and Team Jiahao deal to several
-     * members (the Bewitched, the Accomplice, the Insider).
-     * 同一时间只由一名玩家担任的身份，与 Wathe 的抽取一致（每个非原版身份只发一次）：不是原版身份、不是成组发放的身份，也不是
-     * 魔女阵营与嘉豪阵营会发给多名成员的身份（魔化使、共犯、内应）。
-     */
-    private static boolean isSingle(Role role) {
-        return !WatheRoles.VANILLA_ROLES.contains(role)
-                && Math.max(1, role.getSpawnGroupSize()) == 1
-                && role != SparkDlcRoles.bewitched()
-                && role != SparkDlcRoles.accomplice()
-                && role != SparkDlcRoles.insider();
     }
 }

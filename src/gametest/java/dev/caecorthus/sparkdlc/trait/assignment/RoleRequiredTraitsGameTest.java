@@ -126,9 +126,9 @@ public final class RoleRequiredTraitsGameTest implements FabricGameTest {
             test.assertTrue(EffectiveTraitEligibility.isConscienceBlockedRole(commander), "Conscience gate refuses him");
             test.assertFalse(EffectiveTraitEligibility.isConscienceBlockedRole(WatheRoles.KILLER), "not a plain killer");
             test.assertFalse(EffectiveTraitEligibility.canSelectConscience(commander, 2, List.of()),
-                    "no balancing Conscience pick");
+                    "the Commander cannot roll Conscience");
             test.assertTrue(EffectiveTraitEligibility.canSelectConscience(WatheRoles.KILLER, 2, List.of()),
-                    "a plain killer can take the balancing pick");
+                    "a plain killer can roll Conscience");
             test.assertFalse(KillerTraitService.canSelectParanoid(commander, List.of(), true), "no Paranoid pool");
             test.assertTrue(KillerTraitService.canSelectParanoid(WatheRoles.KILLER, List.of(), true),
                     "a plain killer keeps the Paranoid pool");

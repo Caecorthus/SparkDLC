@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.trait.api;
 
 import dev.caecorthus.sparkdlc.trait.assignment.TraitAssignmentService;
+import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -9,24 +10,24 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * A round's trait plan made ahead of the round and kept until it starts (the self-select opening shows every player
- * their traits for 30 s before the roles are dealt). It is keyed by player UUID, not by player entity, so a player who
- * reconnects in between still gets their plan. The trait planner builds it
+ * A round's trait plan made ahead of the round and kept until it starts. It is keyed by player UUID, not by player
+ * entity, so a player who reconnects in between still gets their plan. The trait planner builds it
  * ({@code TraitAssignmentService.planAhead}) and reads it back at the real start
- * ({@code TraitAssignmentService.planFromPinned}); the holder only asks what a player was planned and, when a
- * player's role changes after the plan, has that player's traits fitted to the new role.
+ * ({@code TraitAssignmentService.planFromPinned}). Dual and self select check each starting role against it before
+ * offering a choice.
  * <p>
- * 在对局开始之前制定、并保留到开局的本局词条方案（自选开局会在发放身份之前把每名玩家的词条展示 30 秒）。它以玩家 UUID 而非玩家实体
- * 为键，因此中途重连的玩家仍能拿到自己的方案。方案由词条规划器制定（{@code TraitAssignmentService.planAhead}），并在真正开局时
- * 读回（{@code TraitAssignmentService.planFromPinned}）；持有方只询问某名玩家被规划了什么，并在玩家的身份于规划之后变化时，让该
- * 玩家的词条按新身份重新校验。
+ * 在对局开始之前制定、并保留到开局的本局词条方案。它以玩家 UUID 而非玩家实体为键，因此中途重连的玩家仍能拿到自己的方案。
+ * 方案由词条规划器制定（{@code TraitAssignmentService.planAhead}），并在真正开局时读回（{@code TraitAssignmentService.planFromPinned}）。
+ * 双选和自选在提供选项前按此方案校验各个开局身份。
  */
 public final class PlannedRoundTraits {
     /**
@@ -73,6 +74,7 @@ public final class PlannedRoundTraits {
     }
 
     private final Map<UUID, Entry> entries = new LinkedHashMap<>();
+    private final Map<UUID, Map<Identifier, Entry>> choices = new HashMap<>();
 
     /** Built by the trait planner only. / 仅由词条规划器构建。 */
     public PlannedRoundTraits(Map<UUID, Entry> planned) {
@@ -92,6 +94,7 @@ public final class PlannedRoundTraits {
     /** Trait planner: replaces one player's entry after fitting it to a new role. / 词条规划器：按新身份校验后替换某名玩家的条目。 */
     public void replace(UUID player, Entry entry) {
         entries.put(player, entry);
+        choices.remove(player);
     }
 
     /** Every trait planned for the player, hidden ones included; empty for an unknown player. / 为该玩家规划的全部词条（含隐藏词条）；未知玩家为空。 */
@@ -127,15 +130,41 @@ public final class PlannedRoundTraits {
     }
 
     /**
-     * Fits the player's planned traits to the role the game's role map now holds for them, after that role changed
-     * since the plan: keeps the traits that role may hold (the rule of pending locks and role changes), then adds the
-     * traits the role requires (the role-required rules and the Pig God's Pig). The caller makes sure the role map
-     * holds the roles the round will start with while this runs. Other players' plans are not touched.
-     * 在玩家的身份于规划之后发生变化时，按对局身份表中此刻的身份重新校验其规划词条：保留该身份可以持有的词条（待生效锁定与换身份所用
-     * 的规则），再补上该身份必须持有的词条（职业必备词条规则与猪神的猪）。调用方须保证运行期间身份表里是对局开局时将使用的身份。
-     * 不改动其他玩家的方案。
+     * With the preview roles in place, can this player keep every trait, hidden ones included, and take all the
+     * candidate's required traits? Keep the accepted fit for this opening, not on the player: a departure before the
+     * deal can change a trait's player-count gate, but cannot take back an offered choice.
+     * 在预抽身份表上，玩家能否保留全部词条（含隐藏词条）并拿到候选身份的必备词条？通过校验的方案只记在此次开局中，
+     * 不写入玩家。发牌前有人离开可能改变词条的人数门槛，但不能收回已给出的选择。
+     */
+    public boolean canChoose(ServerWorld world, GameWorldComponent game, ServerPlayerEntity player, Role candidate) {
+        UUID uuid = player.getUuid();
+        Entry entry = entries.get(uuid);
+        if (entry == null) {
+            return false;
+        }
+        Map<Identifier, Entry> accepted = choices.computeIfAbsent(uuid, ignored -> new HashMap<>());
+        return accepted.computeIfAbsent(candidate.identifier(), ignored ->
+                TraitAssignmentService.fitChoice(world, game, player, candidate, entry)) != null;
+    }
+
+    /**
+     * Commit the preview fit for a chosen role. A pairing change after a departure instead goes
+     * through the ordinary role-change filter against the actual role map.
+     * 选中的身份直接采用预抽时校验过的方案。因玩家离开而改变的配对身份则按实际身份表走换身份复核。
      */
     public void fitToCurrentRole(ServerWorld world, GameWorldComponent game, ServerPlayerEntity player) {
-        TraitAssignmentService.fitPinnedToCurrentRole(this, world, game, player);
+        UUID uuid = player.getUuid();
+        Entry entry = entries.get(uuid);
+        if (entry == null) {
+            return;
+        }
+        Role role = game.getRole(player);
+        Identifier id = role == null ? null : role.identifier();
+        Entry accepted = id == null ? null : choices.getOrDefault(uuid, Map.of()).get(id);
+        if (accepted != null) {
+            replace(uuid, accepted);
+        } else if (!Objects.equals(entry.role(), id)) {
+            TraitAssignmentService.fitPinnedToCurrentRole(this, world, game, player);
+        }
     }
 }

@@ -116,8 +116,9 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
     public void aWholeOpeningFromTheFirstHeldAttemptToTheStart(TestContext test) {
         try (Table table = new Table(test); Stage stage = new Stage(table)) {
             MinecraftServer server = table.world.getServer();
-            table.traits.setTraitSlotRollChance(1.0f);
+            table.traits.setTraitSlotRollChance(0.0f);
             List<ServerPlayerEntity> players = stage.seat(30);
+            TraitPlayerComponent.KEY.get(players.get(0)).addPendingTrait(TraitIds.CHILDISH);
             // Only two special killers stay in the pool, both ordinary seats, so that some killer picks.
             // 池中只留两个特殊杀手，且都是普通座位，从而必有杀手自选。
             List<Role> specials = table.specialKillers(players, List.of());
@@ -426,6 +427,8 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             require(attempt(table), "the first start attempt is held");
             SelfSelectOpening opening = SelfSelectService.current(server);
             require(opening != null && table.board.phase() == Phase.CHOOSING, "the opening runs");
+            require(!table.selector.forcedRoles.getOrDefault(Noellesroles.CORRUPT_COP, List.of()).contains(cop.getUuid()),
+                    "the opening reserves the original lock until the start or abandonment");
             List<ServerPlayerEntity> jiahao = seated(players, opening, Seat.JIAHAO);
             require(jiahao.size() == 2 && jiahao.contains(cop) && !opening.picks(cop.getUuid()),
                     "the forced Corrupt Cop sits with the partner the draw added, and does not pick: " + jiahao.size());
@@ -499,11 +502,8 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
     }
 
     /**
-     * Owner: "卧底开局知道杀手阵营能选的所有身份". Every Undercover of the round that starts is told the killers' offer,
-     * also one an admin forced during the opening (who saw no opening screen for it); a player who was the Undercover
-     * in the preview and is not one any more is told nothing.
-     * 所有者：“卧底开局知道杀手阵营能选的所有身份”。真正开始的这一局里的每一名卧底都会被告知杀手的可选身份，包括在开局阶段才被
-     * 管理员强制指定的卧底（他没有在开局界面上看到过）；预览时是卧底、现在已不是的玩家则不会被告知。
+     * Only this round's Undercover sees the killers' offer, on the board and in chat. Locks added during the
+     * opening belong to the next round. / 只有本局卧底能在告示板和聊天中看到杀手可选身份；开局期间新增的锁定留给下一局。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void everyUndercoverOfTheRoundIsToldTheKillersOffer(TestContext test) {
@@ -511,35 +511,34 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             table.traits.setTraitSlotRollChance(0.0f);
             List<ServerPlayerEntity> players = stage.seat(12);
             ServerPlayerEntity dealtUndercover = players.get(2);
-            ServerPlayerEntity formerUndercover = players.get(3);
-            ServerPlayerEntity lateUndercover = players.get(4);
+            ServerPlayerEntity lateUndercover = players.get(3);
             Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
             dealt.put(players.get(0), WatheRoles.KILLER);
             dealt.put(players.get(1), WatheRoles.KILLER);
             dealt.put(dealtUndercover, Noellesroles.UNDERCOVER);
-            dealt.put(formerUndercover, Noellesroles.UNDERCOVER);
-            players.subList(4, players.size()).forEach(p -> dealt.put(p, WatheRoles.CIVILIAN));
+            players.subList(3, players.size()).forEach(p -> dealt.put(p, WatheRoles.CIVILIAN));
             SelfSelectOpening opening = table.deal(dealt, Map.of(), Set.of(), 29L);
             List<Identifier> offer = opening.groups.get(Seat.KILLER).offeredIds();
             SelfSelectService.open(table.world, opening);
             require(seenBy(table, dealtUndercover).killerOptions().equals(offer)
                             && seenBy(table, lateUndercover).killerOptions().isEmpty(),
                     "during the opening the board shows the killers' offer to the previewed Undercover only");
+            table.selector.addForcedRole(Noellesroles.UNDERCOVER, lateUndercover.getUuid());
+            table.selector.addForcedRole(WatheRoles.CIVILIAN, dealtUndercover.getUuid());
             hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
             require(!attempt(table), "the start is let through");
-
-            // During the opening an admin changed who the Undercover is. / 管理员在开局阶段改动了卧底人选。
-            table.selector.addForcedRole(Noellesroles.UNDERCOVER, lateUndercover.getUuid());
-            table.selector.addForcedRole(WatheRoles.CIVILIAN, formerUndercover.getUuid());
             MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
 
-            require(table.game.getRole(lateUndercover) == Noellesroles.UNDERCOVER
-                            && table.game.getRole(dealtUndercover) == Noellesroles.UNDERCOVER
-                            && table.game.getRole(formerUndercover) != Noellesroles.UNDERCOVER,
-                    "the round starts with the dealt and the forced Undercover");
+            require(table.game.getRole(lateUndercover) == WatheRoles.CIVILIAN
+                            && table.game.getRole(dealtUndercover) == Noellesroles.UNDERCOVER,
+                    "the late swap cannot change who starts as the Undercover");
+            require(table.selector.forcedRoles.getOrDefault(Noellesroles.UNDERCOVER, List.of())
+                            .contains(lateUndercover.getUuid())
+                            && table.selector.forcedRoles.getOrDefault(WatheRoles.CIVILIAN, List.of())
+                            .contains(dealtUndercover.getUuid()), "both locks wait for the next round");
             for (ServerPlayerEntity player : players) {
                 long told = stage.heard(player).stream().filter(UNDERCOVER_LINE::equals).count();
-                boolean undercover = player == lateUndercover || player == dealtUndercover;
+                boolean undercover = player == dealtUndercover;
                 require(told == (undercover ? 1 : 0), id(table.game.getRole(player)) + " is told the killers' offer "
                         + told + " times");
             }

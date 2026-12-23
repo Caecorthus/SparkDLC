@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.command.trait;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.gamemode.OpeningLocks;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
@@ -13,6 +14,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 
 import java.util.Collection;
+import java.util.List;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitEligibility;
 import dev.caecorthus.sparkdlc.trait.selection.TraitRoleEligibility;
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
@@ -34,8 +36,22 @@ public final class TraitLockValidationService {
         return new RoleConflict(trait, role);
     }
 
+    /** A boarding lock stays saved until the deal, but no longer belongs to the command queue.
+     * 登车时已锁定的词条保留在存档中直到发牌，但不再属于指令操作的队列。 */
+    static List<Identifier> nextRoundTraits(ServerPlayerEntity player) {
+        TraitPlayerComponent component = TraitPlayerComponent.KEY.get(player);
+        List<Identifier> pending = component.getPendingTraitIds();
+        OpeningLocks locks = OpeningLocks.forPlayer(player);
+        if (locks == null) {
+            return pending;
+        }
+        return pending.stream()
+                .filter(id -> !locks.reservedTrait(player.getUuid(), id, component.pendingTraitStamp(id)))
+                .toList();
+    }
+
     public static RoleConflict findPendingTraitAudienceConflict(ServerPlayerEntity player, Role role) {
-        return findPendingTraitAudienceConflict(TraitPlayerComponent.KEY.get(player).getPendingTraitIds(), role);
+        return findPendingTraitAudienceConflict(nextRoundTraits(player), role);
     }
 
     public static RoleConflict findPendingTraitAudienceConflict(Collection<Identifier> traitIds, Role role) {
@@ -103,7 +119,7 @@ public final class TraitLockValidationService {
             return null;
         }
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            if (!player.getUuid().equals(target.getUuid()) && TraitPlayerComponent.KEY.get(player).hasPendingTrait(trait.id())) {
+            if (!player.getUuid().equals(target.getUuid()) && nextRoundTraits(player).contains(trait.id())) {
                 return player;
             }
         }

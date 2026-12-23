@@ -64,11 +64,10 @@ final class SelfSelectOpening {
      * Who picks. A fact of its own, not read off the seat: a member of the Witch faction or of Team Jiahao who keeps
      * the dealt role (an admin decided for them) still sits with the faction, sees it and talks to it, but picks
      * nothing, and so does a killer who keeps theirs (locked, or tied to a partner's role): numbered, on the roster,
-     * no pick. At the release a faction member whose kept role an admin gave to somebody else joins them, with the
-     * role drawn for them ({@code SelfSelectDraw.reconcile}).
+     * no pick. This also holds for a member whose traits rule out the fallback role.
      * 谁自选。这是独立的事实，不从分组推出：保留发到身份的魔女阵营或嘉豪阵营成员（管理员已替其决定）仍与本阵营坐在一起，能看到
-     * 本阵营并与之交流，但不自选；保留发到身份的杀手（被锁定，或与搭档的身份绑定）也一样：有编号、在名单上、不自选。发牌时，所保留的身份被管理员给了别人的阵营成员会带着为其抽到的身份加入其中
-     * （{@code SelfSelectDraw.reconcile}）。
+     * 本阵营并与之交流，但不自选；保留发到身份的杀手（被锁定，或与搭档的身份绑定）也一样：有编号、在名单上、不自选。
+     * 词条不允许拿兜底身份的成员也一样。
      */
     final Set<UUID> pickers = new LinkedHashSet<>();
     /** Game profile names, for the faction rosters. / 对局档案中的名字，用于阵营名单。 */
@@ -89,14 +88,6 @@ final class SelfSelectOpening {
      */
     final Map<UUID, Integer> killerNumbers = new LinkedHashMap<>();
     final Map<Seat, Group> groups = new EnumMap<>(Seat.class);
-    /**
-     * Every special role of each of the three factions' pools, whether or not anybody of the faction picks (a group
-     * exists only for a seat with pickers): what a member draws from at the release when an admin gave their role to
-     * somebody else during the opening.
-     * 三个阵营各自身份池里的全部特殊身份，无论该阵营是否有人自选（只有存在自选者的分组才会建立 Group）：发牌时，身份在开局阶段
-     * 被管理员给了别人的成员从中抽取。
-     */
-    final Map<Seat, List<Role>> specials = new EnumMap<>(Seat.class);
     /** Picks, as indices into the group's offered list. / 各人的选择，为分组所提供名单的下标。 */
     final Map<UUID, Integer> picks = new LinkedHashMap<>();
     /**
@@ -293,6 +284,10 @@ final class SelfSelectOpening {
      */
     @Nullable Role startRole(UUID player) {
         Role role = finalRole(player);
+        return role == null ? null : startRole(player, role);
+    }
+
+    Role startRole(UUID player, Role role) {
         return startsAsBewitched(player, role) ? SparkDlcRoles.bewitched() : role;
     }
 

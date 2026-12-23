@@ -79,21 +79,17 @@ public abstract class TraitAssignmentAndWinMixin {
         // RoleAssigned hands out kits and Wathe records role history.
         // 身份已全部选定但尚未公布：善良补偿必须在此转换好人，早于 RoleAssigned 发放道具与 Wathe 记录身份历史。
         if (DrawPreview.isPreviewing()) {
-            // Only a dual deal offering a pick rolls traits at the real start. The other previews keep their plan
-            // without committing it or consuming pending locks.
-            // 只有确实提供选择的双选局在真正开局时抽词条。其余预抽保留方案，不提交，也不消耗待生效锁定。
-            if (DrawPreview.plansTraits() && !DualSelectDraw.prepareOffers(world, gameComponent, players)) {
-                DrawPreview.keepPlannedTraits(TraitAssignmentService.planAhead(
-                        world, gameComponent, players, killerCount, lockedRolePlayers.get()));
-            }
+            DualSelectDraw.captureSeats(gameComponent, players);
+            DrawPreview.keepPlannedTraits(TraitAssignmentService.planAhead(
+                    world, gameComponent, players, killerCount, lockedRolePlayers.get()));
             return;
         }
         LastStandService.clearRoundState(world);
-        // A fixed boarding or self-select opening already settled compensation and traits.
-        // 无抉择的登车和自选开场已经确定了补偿与词条。
+        // All boarding modes settle compensation and traits before the reveal.
+        // 所有登车模式都在展示阵营前确定补偿与词条。
         PlannedRoundTraits pinned = SelfSelectService.takePinnedTraits(world);
         if (pinned == null) {
-            pinned = DualSelectService.takePinnedTraits(world, gameComponent, players, lockedRolePlayers.get());
+            pinned = DualSelectService.takePinnedTraits(world, gameComponent, players);
         }
         traitPlan.set(pinned != null
                 ? TraitAssignmentService.planFromPinned(world, gameComponent, players, killerCount, pinned)

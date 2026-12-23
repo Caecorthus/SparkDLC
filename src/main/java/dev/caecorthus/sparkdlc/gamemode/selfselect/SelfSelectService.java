@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gamemode.selfselect;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
+import dev.caecorthus.sparkdlc.gamemode.OpeningLocks;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
 import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
@@ -69,6 +70,7 @@ public final class SelfSelectService {
     /** The one opening that is running, and the server it runs on. Server only. / 正在进行的那一次开局阶段，以及它所在的服务器。仅服务端。 */
     private static @Nullable SelfSelectOpening opening;
     private static @Nullable MinecraftServer openingServer;
+    private static @Nullable OpeningLocks locks;
 
     /** The trait plan of the opening whose roles were just dealt, for the trait step of the same start. / 刚发完身份的那次开局阶段的词条方案，供同一次开局的词条步骤取用。 */
     private static @Nullable PlannedRoundTraits pinnedTraits;
@@ -182,6 +184,10 @@ public final class SelfSelectService {
         DrawPreview.holdInPlace(waiting, current.anchors);
         int ticksLeft = board.ticksLeft() - 1;
         if (ticksLeft <= 0) {
+            if (locks.lostAllKillers(waiting)) {
+                cancelOpening(server);
+                return true;
+            }
             // The opening is over: this very attempt runs the real start, which deals the final roles.
             // 开局阶段结束：就在这一次尝试中运行真正的开局，由它发放最终身份。
             publish(board, current, Phase.READY, 0);
@@ -250,6 +256,7 @@ public final class SelfSelectService {
     static void open(ServerWorld world, SelfSelectOpening dealt) {
         MinecraftServer server = world.getServer();
         dealt.lastHoldTick = server.getTicks();
+        locks = new OpeningLocks(world, dealt.context.players(), dealt.dealt, dealt.traits);
         opening = dealt;
         openingServer = server;
         Map<Seat, Set<UUID>> talkGroups = new LinkedHashMap<>();
@@ -347,21 +354,21 @@ public final class SelfSelectService {
         }
     }
 
+    public static @Nullable OpeningLocks openingLocks(MinecraftServer server) {
+        return current(server) == null ? null : locks;
+    }
+
+    public static @Nullable OpeningLocks readyLocks(ServerWorld world) {
+        MinecraftServer server = world.getServer();
+        SelfSelectOpening current = current(server);
+        return current != null && board(server).phase() == Phase.READY && world.getRegistryKey().equals(current.worldKey)
+                && isSelfSelectRound(GameWorldComponent.KEY.get(world)) ? locks : null;
+    }
+
     /**
-     * Deals every participant's final role, right after Wathe's forced roles: a viewer the role the preview dealt, a
-     * picker the role they picked or drew; a witch whose role is reached by promotion starts as the Bewitched with the
-     * promotion locked to that role (the lock is written here, before the finish-initialize step arms the pending
-     * locks; locks an admin set before the round are dropped). A role an admin forced meanwhile wins: that player
-     * keeps it, the role the opening had for them is free again, and whoever holds a role the forced one takes,
-     * excludes or switches off draws again ({@link SelfSelectDraw#reconcile}); the Conscience compensation and the
-     * pairings are not planned again for an admin's edit during the opening. A player who joined during the opening
-     * is dealt by the draw as usual. Ends the opening and hands its trait plan to the trait step of this same start,
-     * which fits the traits of anyone whose role is no longer the one they were checked for.
-     * 紧接 Wathe 的强制身份之后发放每名参与者的最终身份：观看者为预览发到的身份，自选者为选到或抽到的身份；身份需要晋升才能得到的
-     * 魔女以魔化使开局，晋升锁定为该身份（锁定在此写入，早于初始化完成步骤启用待生效锁定；开局前由管理员设置的锁定被丢弃）。管理员
-     * 在此期间强制的身份优先：该玩家保留它，开局阶段原本为他确定的身份重新变为可得；自己的身份被强制身份拿走、与之互斥或因之不能
-     * 出现的人重新抽取（{@link SelfSelectDraw#reconcile}）；善良补偿与配对不会因管理员在开局阶段的改动而重新规划。开局阶段中加入
-     * 的玩家照常由抽取发牌。随后结束开局阶段，并把词条方案交给同一次开局的词条步骤，由它为身份已不同于校验时身份的玩家重新校验词条。
+     * Deal only the frozen seats and the lottery results. A promotion pick starts as Bewitched; its promotion
+     * replaces any admin promotion before finish-initialize arms the pending locks.
+     * 只发固定座位与抽签结果。选中晋升身份的人以魔化使开局，初始化完成前用其选择覆盖管理员预设的晋升。
      */
     public static void dealFinalRoles(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
         if (DrawPreview.isPreviewing() || !isSelfSelectRound(game)) {
@@ -375,10 +382,6 @@ public final class SelfSelectService {
         }
         WitchWorldComponent witchWorld = WitchWorldComponent.KEY.get(server.getOverworld());
         witchWorld.clearPendingForcedAccompliceRoles();
-        // Whatever the role map holds before the opening deals anything was put there by an admin: the opening's
-        // roles are weighed against it first.
-        // 在开局阶段发放任何身份之前，身份表里已有的身份都是管理员放进去的：先把开局阶段的身份与之对照。
-        SelfSelectDraw.reconcile(current, game, players, new Random(world.getRandom().nextLong()));
         for (ServerPlayerEntity player : players) {
             UUID uuid = player.getUuid();
             if (current.startRole(uuid) == null || game.hasAnyRole(player)) {
@@ -396,18 +399,16 @@ public final class SelfSelectService {
         pinnedTraits = current.traits;
         pinnedWorld = current.worldKey;
         pinnedTick = server.getTicks();
-        opening = null;
-        openingServer = null;
+        clearOpening();
         board.clear();
     }
 
     /**
      * Owner: "卧底开局知道杀手阵营能选的所有身份". Called when the role draw of the real start has dealt everyone and
      * every role is final: each Undercover of the round is told what the killers were offered, one chat line, so the
-     * list outlives the opening screen. That includes an Undercover an admin forced during the opening, who was shown
-     * nothing.
+     * list outlives the opening screen.
      * 所有者：“卧底开局知道杀手阵营能选的所有身份”。在真正开局的身份抽取结束、所有身份都已确定时调用：把杀手可选的身份用一行聊天
-     * 消息告知本局的每一名卧底，让这份名单在开局界面关闭后仍可查看。其中包括在开局阶段才被管理员强制指定、因而什么都没看到的卧底。
+     * 消息告知本局的每一名卧底，让这份名单在开局界面关闭后仍可查看。
      */
     public static void tellUndercovers(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
         KillerOffer pinned = pinnedKillerOffer;
@@ -469,18 +470,20 @@ public final class SelfSelectService {
 
     /**
      * An opening whose start Wathe no longer attempts (the round was stopped or reset, the world unloaded) is dropped:
-     * the board closes on every client, the silence ends and nothing is dealt. Nothing has to be given back: the plan
-     * took no pending trait lock from anybody.
+     * the board closes on every client, the silence ends and nothing is dealt. Reserved roles return to the queue.
      * Wathe 不再尝试开局的开局阶段（对局被停止或重置、世界被卸载）会被丢弃：所有客户端的告示板关闭，沉默结束，不发放任何东西。
-     * 没有需要归还的东西：方案没有从任何人身上取走待生效词条锁定。
+     * 预留的身份锁定放回队列。
      */
     static void dropAbandonedOpening(MinecraftServer server) {
         SelfSelectOpening current = current(server);
         if (current == null || server.getTicks() - current.lastHoldTick <= 1) {
             return;
         }
-        opening = null;
-        openingServer = null;
+        cancelOpening(server);
+    }
+
+    private static void cancelOpening(MinecraftServer server) {
+        clearOpening();
         SelfSelectComms.close(server);
         board(server).clear();
     }
@@ -494,9 +497,17 @@ public final class SelfSelectService {
         return opening;
     }
 
-    private static void forget() {
+    private static void clearOpening() {
+        if (locks != null) {
+            locks.restore();
+            locks = null;
+        }
         opening = null;
         openingServer = null;
+    }
+
+    private static void forget() {
+        clearOpening();
         pinnedTraits = null;
         pinnedWorld = null;
         pinnedKillerOffer = null;

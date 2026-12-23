@@ -2,13 +2,13 @@ package dev.caecorthus.sparkdlc.gamemode.dualselect;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
+import dev.caecorthus.sparkdlc.gamemode.OpeningLocks;
 import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
 import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.cca.ScoreboardRoleSelectorComponent;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -16,14 +16,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 
 /**
  * The dual-select game mode ({@code sparkdlc:dual_role_murder}): a classic murder round in which, before the round
@@ -102,8 +97,9 @@ public final class DualSelectService {
                     yield true;
                 }
                 DrawPreview.holdInPlace(roster == null ? world.getPlayers() : roster, pick.anchors());
-                if (game.getGameMode() == WatheGameModes.MURDER) {
-                    refreshBoarding(world, game, pick, roster);
+                if (pick.ticksLeft() == 1 && pick.locks().lostAllKillers(DrawPreview.readyPlayers(world, roster))) {
+                    pick.reset();
+                    yield true;
                 }
                 yield !pick.countDown(world.getServer().getTicks());
             }
@@ -111,31 +107,13 @@ public final class DualSelectService {
         };
     }
 
-    // Refresh before the shared shot's syncs, never change entrances mid-shot or restart the clock.
-    // 在共用站台镜头每次同步前更新名单，不在第一幕中途切换入口，也不重置倒计时。
-    private static void refreshBoarding(ServerWorld world, GameWorldComponent game, DualRoleSelectionComponent pick,
-                                        @Nullable List<ServerPlayerEntity> roster) {
-        int left = pick.ticksLeft() - 1;
-        if (left <= 0 || left > DrawPreview.FACTION_TICKS - DrawPreview.ENTRANCE_TICKS || left % 20 != 0) {
-            return;
-        }
-        List<ServerPlayerEntity> players = DrawPreview.readyPlayers(world, roster);
-        if (players.isEmpty()) {
-            return;
-        }
-        if (pick.matchesRoster(players)) {
-            Map<UUID, Role> forced = new LinkedHashMap<>();
-            ScoreboardRoleSelectorComponent.KEY.get(world.getScoreboard()).forcedRoles.forEach((role, uuids) ->
-                    uuids.forEach(uuid -> forced.put(uuid, role)));
-            pick.reconcileLocks(players, forced);
-            return;
-        }
-        DualSelectDraw.Deal deal = DualSelectDraw.preview(world, game, players);
-        pick.replaceBoarding(deal.dealt(), deal.boarding());
-        pick.anchors().keySet().retainAll(deal.dealt().keySet());
-        for (ServerPlayerEntity player : players) {
-            pick.anchors().putIfAbsent(player.getUuid(), player.getPos());
-        }
+    public static @Nullable OpeningLocks openingLocks(MinecraftServer server) {
+        return pick(server).locks();
+    }
+
+    public static @Nullable OpeningLocks readyLocks(ServerWorld world) {
+        DualRoleSelectionComponent pick = readyPick(world, GameWorldComponent.KEY.get(world));
+        return pick == null ? null : pick.locks();
     }
 
     private static boolean deal(ServerWorld world, GameWorldComponent game, DualRoleSelectionComponent pick,
@@ -143,73 +121,43 @@ public final class DualSelectService {
         if (players.isEmpty()) {
             return false;
         }
-        DualSelectDraw.Deal deal = DualSelectDraw.preview(world, game, players);
-        Map<UUID, Vec3d> anchors = new LinkedHashMap<>();
-        for (ServerPlayerEntity player : players) {
-            anchors.put(player.getUuid(), player.getPos());
-        }
-        if (deal.boarding() != null) {
-            pick.board(world, deal.dealt(), deal.boarding(), anchors);
-        } else {
-            pick.begin(world, deal.offers(), anchors);
-        }
+        pick.begin(world, DualSelectDraw.preview(world, game, players), players);
         return true;
     }
 
-    /**
-     * Deals the picked roles to the players of the held start, right after Wathe's forced roles. A role an admin
-     * forced meanwhile wins; a player who joined during the pick is dealt by the draw as usual.
-     * 紧接 Wathe 的强制身份之后，把选定的身份发给被按住那次开局的玩家。管理员在此期间强制的身份优先；抉择期间加入的玩家照常由抽取发牌。
-     */
+    /** Replay the preview through pairing before applying compensation. / 先按预抽通过配对，再落实善良补偿。 */
     public static void dealPickedRoles(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
         DualRoleSelectionComponent pick = readyPick(world, game);
         if (pick == null) {
             return;
         }
-        // A late departure can leave every survivor pinned as a civilian. Let Wathe fill the new roster instead.
-        // 最后时刻退出可能只剩已锁定的好人，此时让 Wathe 按实际名单重新分配身份和词条。
-        if (game.getGameMode() == WatheGameModes.MURDER && !pick.matchesRoster(players)) {
-            pick.reset();
-            return;
-        }
-        // A lock can still change after the last sync. Only Wathe's forced seats are occupied at this point.
-        // 最后一次同步之后仍可能改锁。此刻身份表里只有 Wathe 的强制身份。
-        pick.reconcileLocks(players, game.getRoles());
         for (ServerPlayerEntity player : players) {
             if (game.hasAnyRole(player)) {
                 continue;
             }
-            Role role = pick.plannedRole(player.getUuid());
+            Role role = pick.boarding().beforeCompensation().getOrDefault(player.getUuid(), pick.plannedRole(player.getUuid()));
             if (role != null) {
                 game.addRole(player, role);
             }
         }
-        if (pick.boarding() == null) {
-            pick.reset();
-        }
     }
 
-    /**
-     * After pairing but before RoleAssigned, apply the preview's Conscience conversions and release the fixed plan.
-     * Only the real roster participates, and a role forced during boarding still wins.
-     * 配对之后、RoleAssigned 之前，落实预抽中的善良补偿并交出固定方案。只处理真正开局的名单，登车期间强制的身份仍优先。
-     */
+    /** A compensation Hunter would be demoted by pairing. The selected killer lands only after it, before kits.
+     * 补偿猎人会被配对步骤降级。补位者选定的杀手身份在配对后、发装备前落地。 */
     public static @Nullable PlannedRoundTraits takePinnedTraits(ServerWorld world, GameWorldComponent game,
-                                                                List<ServerPlayerEntity> players, Set<UUID> forced) {
+                                                                List<ServerPlayerEntity> players) {
         DualRoleSelectionComponent pick = readyPick(world, game);
-        if (pick == null || pick.boarding() == null) {
+        if (pick == null) {
             return null;
         }
-        DualSelectDraw.Boarding boarding = pick.boarding();
+        DualSelectDraw.Deal deal = pick.boarding();
         for (ServerPlayerEntity player : players) {
-            UUID uuid = player.getUuid();
-            Role role = pick.compensationRole(uuid);
-            if (role != null && !forced.contains(uuid)) {
-                game.addRole(player, role);
+            if (deal.beforeCompensation().containsKey(player.getUuid())) {
+                game.addRole(player, pick.plannedRole(player.getUuid()));
             }
         }
         pick.reset();
-        return boarding.traits();
+        return deal.traits();
     }
 
     /**

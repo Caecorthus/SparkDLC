@@ -20,9 +20,8 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * Wathe's synchronous preview never grants equipment or records history. Ordinary rounds and self select pin
- * traits here; a dual deal with a genuine choice waits for the final role. The world is restored before returning.
- * 同步预抽不发装备、不计历史。普通局和自选在这里预定词条，确实有选项的双选等待最终身份。返回前还原世界。
+ * All three openings plan traits and compensation here. Only the real deal grants equipment and records history.
+ * 三种开局都在同步预抽中定好词条和补偿。只有正式发牌才发装备、记历史。
  */
 public final class DrawPreview {
     /** Both shots finish before the actual deal or either pick clock. / 两幕在正式发牌或开始选角计时前播完。 */
@@ -30,7 +29,6 @@ public final class DrawPreview {
     public static final int ENTRANCE_TICKS = 8 * 20;
 
     private static boolean previewing;
-    private static boolean plansTraits;
     private static @Nullable PlannedRoundTraits plannedTraits;
 
     private DrawPreview() {
@@ -99,19 +97,9 @@ public final class DrawPreview {
         return previewing;
     }
 
-    /**
-     * Whether the running preview wants the round's traits planned (ahead of the round, nothing committed).
-     * 正在运行的预览是否需要规划本局词条（提前制定，不提交任何东西）。
-     */
-    public static boolean plansTraits() {
-        return previewing && plansTraits;
-    }
-
     /** The trait feature hands the plan it made for the running preview. / 词条功能交出它为正在运行的预览制定的方案。 */
     public static void keepPlannedTraits(PlannedRoundTraits plan) {
-        if (plansTraits()) {
-            plannedTraits = plan;
-        }
+        plannedTraits = plan;
     }
 
     /** Inside a preview that plans traits: the plan, once the draw has reached the trait step. / 在规划词条的预览内部：抽取到达词条步骤之后的方案。 */
@@ -125,18 +113,16 @@ public final class DrawPreview {
      * 在标记开启期间运行 {@code preview}。调用方负责在 {@code preview} 返回之前或本调用结束后立即恢复抽取写入的内容（身份表、
      * 对局档案、强制身份）。
      */
-    public static <T> T run(boolean withTraitPlan, Supplier<T> preview) {
+    public static <T> T run(Supplier<T> preview) {
         if (previewing) {
             throw new IllegalStateException("A preview draw is already running");
         }
         previewing = true;
-        plansTraits = withTraitPlan;
         plannedTraits = null;
         try {
             return preview.get();
         } finally {
             previewing = false;
-            plansTraits = false;
             plannedTraits = null;
         }
     }

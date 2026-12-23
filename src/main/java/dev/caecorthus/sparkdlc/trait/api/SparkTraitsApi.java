@@ -271,12 +271,10 @@ public final class SparkTraitsApi {
 
     /**
      * Registers traits a role never holds: while {@code role} matches a player's role, none of {@code traitIds} is
-     * rolled for them, forced onto them by trait planning (Conscience's balancing pick included), offered in a killer
-     * trait pool (Paranoid) or accepted as an admin lock. Rules add up; register once at start-up. Neither argument may
-     * be null.
-     * 登记某职业永不持有的天赋：只要 {@code role} 匹配玩家的职业，{@code traitIds} 中的天赋就不会被抽给他、不会被天赋规划强制
-     * 加给他（含善良的平衡抽取）、不会出现在杀手天赋池（偏执），也不会被接受为管理员锁定。各规则叠加生效；请在启动时登记一次。
-     * 两个参数均不可为空。
+     * rolled for them, offered in a killer trait pool (Paranoid) or accepted as an admin lock. Rules add up; register
+     * once at start-up. Neither argument may be null.
+     * 登记某职业永不持有的天赋：只要 {@code role} 匹配玩家的职业，{@code traitIds} 中的天赋就不会被抽给他、不会出现在杀手
+     * 天赋池（偏执），也不会被接受为管理员锁定。各规则叠加生效；请在启动时登记一次。两个参数均不可为空。
      */
     public static void registerRoleExcludedTraits(Predicate<Role> role, Set<Identifier> traitIds) {
         dev.caecorthus.sparkdlc.trait.selection.RoleExcludedTraits.register(role, traitIds);

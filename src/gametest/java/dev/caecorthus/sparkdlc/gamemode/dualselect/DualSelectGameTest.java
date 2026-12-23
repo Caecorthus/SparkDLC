@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
 import dev.caecorthus.sparkdlc.mixin.wathe.MurderGameModeAccessor;
 import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
+import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
@@ -125,7 +126,7 @@ public final class DualSelectGameTest implements FabricGameTest {
                 require(table.history.recentRoleIds(player.getUuid()).isEmpty(),
                         "the preview records no role history for " + player.getName().getString());
                 require(TraitPlayerComponent.KEY.get(player).getActiveTraitIds().isEmpty(),
-                        "the preview plans no traits for " + player.getName().getString());
+                        "the preview grants no traits to " + player.getName().getString());
             }
         }
         test.complete();
@@ -183,8 +184,9 @@ public final class DualSelectGameTest implements FabricGameTest {
                 require(FactionIds.KILLER.equals(viewFor(table, players.get(1)).localBoardingFaction())
                                 && viewFor(table, table.fake("ds-outside")).localBoardingFaction() == null,
                         "the other killer sees their own faction and outsiders see none");
-                Map<UUID, Role> compensation = table.pick.boarding().compensation();
-                require(compensation.size() == 1, "one civilian makes up for Conscience");
+                DualSelectDraw.Deal plan = table.pick.boarding();
+                require(plan.beforeCompensation().size() == 1, "one civilian makes up for Conscience");
+                UUID extra = plan.beforeCompensation().keySet().iterator().next();
                 traits.removePendingTrait(TraitIds.CONSCIENCE);
                 table.advance(DrawPreview.FACTION_TICKS - 1);
                 require(table.pick.ticksLeft() == 1 && table.pick.countDown(++table.tick),
@@ -192,8 +194,8 @@ public final class DualSelectGameTest implements FabricGameTest {
                 record(() -> MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game));
                 require(ASSIGNED.size() == players.size() && traits.hasActiveTrait(TraitIds.CONSCIENCE),
                         "every role is handed out once with the pinned traits, not a fresh roll");
-                compensation.forEach((player, role) -> require(ASSIGNED.contains(new Assigned(player, role)),
-                        "RoleAssigned sees the preview's exact compensation role"));
+                require(ASSIGNED.contains(new Assigned(extra, plan.dealt().get(extra))),
+                        "RoleAssigned sees the preview's exact compensation role");
                 require(table.pick.phase() == DualRoleSelectionComponent.Phase.IDLE
                                 && viewFor(table, kind).localBoardingFaction() == null,
                         "the real deal ends the boarding display");
@@ -231,7 +233,7 @@ public final class DualSelectGameTest implements FabricGameTest {
                 countDownToReady(table.pick, table);
                 require(table.pick.plannedRole(kind.getUuid()) == WatheRoles.KILLER
                                 && table.pick.plannedRole(savior.getUuid()) == SparkDlcRoles.savior()
-                                && table.pick.boarding().compensation().size() == 1 && traits.hasPendingTrait(TraitIds.CONSCIENCE),
+                                && table.pick.boarding().beforeCompensation().size() == 1 && traits.hasPendingTrait(TraitIds.CONSCIENCE),
                         "the preview honors both lobby locks and makes up for Conscience without consuming it");
                 for (ServerPlayerEntity player : players) {
                     player.teleport(table.world, player.getX(), table.anchor.getY(), player.getZ(), 0, 0);
@@ -266,15 +268,21 @@ public final class DualSelectGameTest implements FabricGameTest {
                 require(DualSelectService.holdStart(table.world), "ordinary murder boards before the deal");
                 ServerPlayerEntity changed = players.getFirst();
                 require(FactionIds.KILLER.equals(viewFor(table, changed).localBoardingFaction()), "boards as a killer");
-                table.selector.removeForcedRole(changed.getUuid());
+                table.selector.addForcedRole(WatheRoles.KILLER, players.get(1).getUuid());
                 table.selector.addForcedRole(SparkDlcRoles.savior(), changed.getUuid());
+                Identifier skill = WitchSkillRegistry.values().iterator().next().id();
+                WitchPlayerComponent.KEY.get(players.get(2)).setForcedSkill(skill);
                 countDownToReady(table.pick, table);
                 MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
                 List<RoleCategory> seats = players.stream().map(table.game::getRole).map(RoleHistoryComponent::categoryOf).toList();
-                require(table.game.getRole(changed) == SparkDlcRoles.savior()
+                require(skill.equals(WitchPlayerComponent.KEY.get(players.get(2)).getForcedSkillId()),
+                        "this round's killer kit does not consume a skill queued during boarding");
+                require(table.game.getRole(changed) == WatheRoles.KILLER
+                                && table.selector.getForcedRoleForPlayer(changed.getUuid()) == SparkDlcRoles.savior()
+                                && table.selector.getForcedRoleForPlayer(players.get(1).getUuid()) == WatheRoles.KILLER
                                 && seats.stream().filter(seat -> seat == RoleCategory.KILLER).count() == 3
                                 && seats.stream().filter(seat -> seat == RoleCategory.VIGILANTE).count() == 2,
-                        "the late Savior takes one of two police seats, leaving three killers: " + seats);
+                        "the Savior and repeat killer locks wait, leaving three killers and two police: " + seats);
             } finally {
                 table.game.setKillerDividend(killers);
                 table.game.setVigilanteDividend(police);
@@ -298,7 +306,8 @@ public final class DualSelectGameTest implements FabricGameTest {
                 traits.addPendingTrait(TraitIds.CONSCIENCE);
                 table.ready();
                 require(DualSelectService.holdStart(table.world), "ordinary murder boards before the deal");
-                UUID extra = table.pick.boarding().compensation().keySet().iterator().next();
+                UUID extra = table.pick.boarding().beforeCompensation().keySet().iterator().next();
+                Role planned = table.pick.boarding().dealt().get(extra);
                 table.selector.addForcedRole(SparkDlcRoles.savior(), extra);
                 table.advance(DrawPreview.ENTRANCE_TICKS - 1);
                 require(DualSelectService.holdStart(table.world), "the common platform keeps the opening held");
@@ -306,7 +315,8 @@ public final class DualSelectGameTest implements FabricGameTest {
                         FactionIds.KILLER.equals(viewFor(table, player).localBoardingFaction())).count();
                 countDownToReady(table.pick, table);
                 int dealt = MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
-                require(table.game.getRoles().get(extra) == SparkDlcRoles.savior() && traits.hasActiveTrait(TraitIds.CONSCIENCE)
+                require(table.game.getRoles().get(extra) == planned && traits.hasActiveTrait(TraitIds.CONSCIENCE)
+                                && table.selector.getForcedRoleForPlayer(extra) == SparkDlcRoles.savior()
                                 && shown == players.size() / table.game.getKillerDividend() && dealt == shown,
                         "the platform and the real deal still have all public killers: " + shown + " / " + dealt);
             } finally {
@@ -318,7 +328,7 @@ public final class DualSelectGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void murderReplacesTheOnlyKillerWhoLeftDuringBoarding(TestContext test) {
+    public void murderRestartsBoardingWhenTheOnlyKillerLeaves(TestContext test) {
         try (Table table = new Table(test)) {
             table.game.setGameMode(WatheGameModes.MURDER);
             table.game.getRoles().clear();
@@ -331,12 +341,11 @@ public final class DualSelectGameTest implements FabricGameTest {
             }
             table.ready();
             require(DualSelectService.holdStart(table.world), "the ordinary deal is held");
-            table.selector.forcedRoles.clear();
-            countDownToReady(table.pick, table);
-            record(() -> MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game));
-            require(ASSIGNED.size() == players.size() && ASSIGNED.stream().anyMatch(assigned ->
-                            SparkFactionApi.factionCategory(assigned.role()) == FactionCategory.KILLER),
-                    "the remaining players get a fresh deal with a killer, not the old all-civilian seats");
+            table.advance(DrawPreview.FACTION_TICKS - 1);
+            require(SlimeRuntimeAccess.holdsStart(table.world, players)
+                            && table.pick.phase() == DualRoleSelectionComponent.Phase.IDLE
+                            && table.selector.getForcedRoleForPlayer(killer.getUuid()) == WatheRoles.KILLER,
+                    "cancel the old boarding and restore its locks instead of silently changing a faction");
         }
         test.complete();
     }
@@ -363,8 +372,10 @@ public final class DualSelectGameTest implements FabricGameTest {
             record(() -> MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(
                     table.world, players.subList(0, 2), table.game));
             require(ASSIGNED.equals(List.of(new Assigned(players.getFirst().getUuid(), locked),
-                            new Assigned(players.get(1).getUuid(), WatheRoles.KILLER))),
-                    "a preview role stands, a late forced role wins, and a player who left gets no deal");
+                            new Assigned(players.get(1).getUuid(), locked)))
+                            && table.selector.getForcedRoleForPlayer(players.get(1).getUuid()) == WatheRoles.KILLER
+                            && table.selector.getForcedRoleForPlayer(players.get(2).getUuid()) == locked,
+                    "a late lock and a leaver's unused lock both wait for the next round");
         }
         test.complete();
     }
@@ -425,29 +436,66 @@ public final class DualSelectGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void impostorBoardsAsKillerWithoutForcingConscience(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(18);
+            ServerPlayerEntity impostor = players.getFirst();
+            table.selector.addForcedRole(WatheRoles.CIVILIAN, impostor.getUuid());
+            TraitPlayerComponent traits = TraitPlayerComponent.KEY.get(impostor);
+            traits.addPendingTrait(TraitIds.IMPOSTOR);
+            table.ready();
+            require(DualSelectService.holdStart(table.world), "dual boarding holds the start");
+            DualSelectDraw.Deal deal = table.pick.boarding();
+            require(FactionIds.KILLER.equals(viewFor(table, impostor).localBoardingFaction())
+                            && deal.beforeCompensation().isEmpty()
+                            && deal.traits().players().stream().noneMatch(deal.traits()::carriesConscience),
+                    "an Impostor alone boards as a killer without forcing a Conscience or a replacement");
+            countDownToReady(table.pick, table);
+            MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
+            require(table.game.getRole(impostor) == WatheRoles.CIVILIAN && traits.hasActiveTrait(TraitIds.IMPOSTOR)
+                            && FactionIds.KILLER.equals(SparkFactionApi.resolveEffectiveFaction(impostor, table.game)),
+                    "the Impostor keeps a civilian role on the killer team");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void realDrawDealsThePickedRolesOnce(TestContext test) {
         try (Table table = new Table(test)) {
-            // No random traits: Conscience compensation could otherwise turn a picked seat into a killer here.
-            // 不抽随机词条：否则善良补偿可能在此把选定的座位变成杀手。
             table.traits.setTraitSlotRollChance(0.0f);
-            List<ServerPlayerEntity> players = table.add(16);
+            List<ServerPlayerEntity> players = table.add(18);
+            ServerPlayerEntity kind = players.getFirst();
+            table.selector.addForcedRole(WatheRoles.KILLER, kind.getUuid());
+            TraitPlayerComponent.KEY.get(kind).addPendingTrait(TraitIds.CONSCIENCE);
             DualSelectDraw.Deal deal = null;
-            for (int attempt = 0; attempt < 20 && (deal == null || pickers(deal).size() < 2); attempt++) {
+            for (int attempt = 0; attempt < 20; attempt++) {
                 deal = DualSelectDraw.preview(table.world, table.game, players);
+                if (pickers(deal).size() >= 2 && pickers(deal).containsAll(deal.beforeCompensation().keySet())) {
+                    break;
+                }
             }
             List<UUID> pickers = pickers(Objects.requireNonNull(deal));
-            require(pickers.size() >= 2, "twenty previews offered fewer than two picks");
-
-            Map<UUID, Vec3d> anchors = new LinkedHashMap<>();
-            players.forEach(player -> anchors.put(player.getUuid(), player.getPos()));
-            table.pick.begin(table.world, deal.offers(), anchors);
+            require(deal.beforeCompensation().size() == 1, "one compensation killer before the choice");
+            UUID extra = deal.beforeCompensation().keySet().iterator().next();
+            require(pickers.size() >= 2 && pickers.contains(extra), "the compensation killer can pick");
+            table.pick.begin(table.world, deal, players);
+            Map<UUID, Identifier> shown = new LinkedHashMap<>();
+            for (ServerPlayerEntity player : players) {
+                DualRoleSelectionComponent view = viewFor(table, player);
+                require(view.localOptions().isEmpty() && view.ticksLeft() == DrawPreview.FACTION_TICKS,
+                        "boarding reveals no role choices");
+                shown.put(player.getUuid(), view.localBoardingFaction());
+            }
+            require(FactionIds.CIVILIAN.equals(shown.get(kind.getUuid())) && FactionIds.KILLER.equals(shown.get(extra)),
+                    "the Conscience holder and the compensation killer board on opposite sides");
             table.advance(DrawPreview.FACTION_TICKS);
             require(table.pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING && table.pick.isChoosing(),
                     "the pick is open");
             for (UUID picker : pickers) {
                 table.pick.choose(picker, 1);
             }
-            UUID keeper = pickers.getFirst();
+            UUID keeper = pickers.stream().filter(player -> !player.equals(extra)).findFirst().orElseThrow();
             table.pick.choose(keeper, 0);
 
             Map<UUID, Role> expected = new LinkedHashMap<>();
@@ -464,6 +512,8 @@ public final class DualSelectGameTest implements FabricGameTest {
 
             for (ServerPlayerEntity player : players) {
                 Role role = table.game.getRole(player);
+                require(shown.get(player.getUuid()).equals(SparkFactionApi.resolveEffectiveFaction(player, table.game)),
+                        "the boarding faction matches the final faction for " + player.getName().getString());
                 require(role == expected.get(player.getUuid()), player.getName().getString() + " was dealt "
                         + id(role) + " instead of the picked " + id(expected.get(player.getUuid())));
             }
@@ -488,11 +538,8 @@ public final class DualSelectGameTest implements FabricGameTest {
     }
 
     /**
-     * The Dio + Jotaro pair of a plan whose Dio is gone at the real deal (he left, or an admin forced him into another
-     * role): the planned Jotaro is dealt no Jotaro, he gets a seat of the civilian pass, since Jotaro exists only
-     * beside a Dio. With his Dio still there the pair is dealt whole; a Jotaro an admin forced stays without a Dio.
-     * 方案中的迪奥 + 承太郎搭档，在真正发牌时迪奥已不在（离开，或被管理员强制改为其他身份）：方案中的承太郎不会被发为承太郎，而是
-     * 得到平民分配的座位，因为承太郎只与迪奥一同存在。迪奥仍在时，这对搭档完整发出；管理员强制指定的承太郎即使没有迪奥也保留。
+     * A planned Jotaro needs a Dio at the real deal unless explicitly forced before boarding.
+     * 正式发牌时计划中的承太郎需要迪奥，除非登车前已强制指定。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aPlannedJotaroWithoutHisDioIsDealtAgain(TestContext test) {
@@ -508,14 +555,11 @@ public final class DualSelectGameTest implements FabricGameTest {
                 List<ServerPlayerEntity> players = table.add(8);
                 ServerPlayerEntity a = players.get(0);
                 ServerPlayerEntity b = players.get(1);
-                Map<UUID, Vec3d> anchors = new LinkedHashMap<>();
-                players.forEach(player -> anchors.put(player.getUuid(), player.getPos()));
-                Map<UUID, DualRoleSelectionComponent.Offer> offers = new LinkedHashMap<>();
-                offers.put(a.getUuid(), new DualRoleSelectionComponent.Offer(dio, null));
-                offers.put(b.getUuid(), new DualRoleSelectionComponent.Offer(jotaro, null));
+                DualSelectDraw.Deal pair = new DualSelectDraw.Deal(Map.of(a.getUuid(), dio, b.getUuid(), jotaro),
+                        Map.of(), new PlannedRoundTraits(Map.of()), Map.of());
 
                 // The pair is whole: both are dealt as planned. / 搭档完整：两人都按方案发牌。
-                table.pick.begin(table.world, offers, anchors);
+                table.pick.begin(table.world, pair, players);
                 countDownToReady(table.pick, table);
                 MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
                 require(table.game.getRole(a) == dio && table.game.getRole(b) == jotaro,
@@ -524,23 +568,15 @@ public final class DualSelectGameTest implements FabricGameTest {
                 // Dio left before the real deal. / 迪奥在真正发牌之前离开。
                 List<ServerPlayerEntity> withoutA = new ArrayList<>(players);
                 withoutA.remove(a);
-                table.pick.begin(table.world, offers, anchors);
+                table.pick.begin(table.world, pair, players);
                 countDownToReady(table.pick, table);
                 MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, withoutA, table.game);
                 requireNoLoneJotaro(table, withoutA, b, "Dio left");
 
-                // An admin forced Dio's player into another role meanwhile. / 管理员在此期间把迪奥的玩家强制改为其他身份。
-                table.pick.begin(table.world, offers, anchors);
-                countDownToReady(table.pick, table);
-                table.selector.addForcedRole(WatheRoles.CIVILIAN, a.getUuid());
-                MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
-                require(table.game.getRole(a) == WatheRoles.CIVILIAN, "the forced role wins over the plan");
-                requireNoLoneJotaro(table, players, b, "Dio was forced into another role");
-
                 // An admin's forced Jotaro stays, Dio or not. / 管理员强制指定的承太郎保留，无论有没有迪奥。
-                table.pick.begin(table.world, offers, anchors);
-                countDownToReady(table.pick, table);
                 table.selector.addForcedRole(jotaro, b.getUuid());
+                table.pick.begin(table.world, pair, players);
+                countDownToReady(table.pick, table);
                 MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, withoutA, table.game);
                 require(table.game.getRole(b) == jotaro, "an admin's forced Jotaro is left as forced: "
                         + id(table.game.getRole(b)));
@@ -580,22 +616,26 @@ public final class DualSelectGameTest implements FabricGameTest {
             offers.put(neverChose.getUuid(), new DualRoleSelectionComponent.Offer(dealt, alternative));
             table.game.setGameStatus(GameWorldComponent.GameStatus.STARTING);
             table.game.setFade(60);
-            table.pick.begin(table.world, offers, Map.of());
+            Map<UUID, Role> seats = new LinkedHashMap<>();
+            offers.forEach((uuid, offer) -> seats.put(uuid, offer.dealt()));
+            table.pick.begin(table.world, new DualSelectDraw.Deal(seats, offers, new PlannedRoundTraits(Map.of()), Map.of()),
+                    List.of(badIndex, noAlternative, late, neverChose));
             require(DualSelectService.holdStart(table.world)
                             && table.pick.ticksLeft() == DualRoleSelectionComponent.TOTAL_TICKS,
                     "another start attempt on the deal tick must not shorten the faction display");
             DualRoleSelectionComponent notice = viewFor(table, noAlternative);
-            require(notice.showingFaction() && notice.localOptions().equals(List.of(dealt.identifier())),
+            require(FactionIds.CIVILIAN.equals(notice.localBoardingFaction()) && notice.localOptions().isEmpty(),
                     "a notice player sees the faction of their own dealt role");
             table.advance(DrawPreview.FACTION_TICKS - 1);
             table.pick.choose(badIndex.getUuid(), 1);
             DualRoleSelectionComponent before = viewFor(table, badIndex);
-            require(before.showingFaction() && !before.isChoosing() && before.localChoice() == -1,
+            require(before.ticksLeft() == 1 && before.localOptions().isEmpty() && before.localChoice() == -1,
                     "a pick on the last faction tick is ignored");
             table.advance(1);
             table.pick.choose(badIndex.getUuid(), 1);
             DualRoleSelectionComponent open = viewFor(table, badIndex);
-            require(!open.showingFaction() && open.isChoosing() && open.localChoice() == 1,
+            require(open.isChoosing() && open.localChoice() == 1
+                            && open.localOptions().equals(List.of(dealt.identifier(), alternative.identifier())),
                     "the first tick of the pick window accepts a choice");
             table.pick.choose(badIndex.getUuid(), 2);
             table.pick.choose(badIndex.getUuid(), -1);

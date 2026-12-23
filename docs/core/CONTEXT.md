@@ -103,8 +103,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   overworld and locks its ready-area roster at full black. The lobby asks the game modes' `SlimeRuntimeAccess.registerStartHold`
   rules each tick with the frozen match copy's settings. During previews `DrawPreview.assignLobbyLocks` seats
   players still in the lobby before Wathe looks up forced players in the empty copy and clears its selector.
-  Classic boarding reconciles late locks on the shared platform; classic and dual select check again at the deal
-  (`DualSelectDraw.reconcile`). The displaced role goes to the matching seat, not an additional player.
+  `OpeningLocks` reserves those requests when boarding starts. Later locks are for the next round, even when the
+  same role is requested again. The draw sees only the reserved roles and skills; a cancelled opening or an absent
+  player keeps unused reservations unless replaced. All three modes plan traits and Conscience compensation before
+  showing any faction. If the last non-Conscience killer leaves, a fresh boarding replaces the abandoned one.
   `OpeningPositions` separates overlapping players before
   the lobby hold and reserves distinct entries in the play area, using room spawns or the absolute spawn first,
   then nearby standing space. If either area cannot fit the roster, the start is cancelled before transfer.

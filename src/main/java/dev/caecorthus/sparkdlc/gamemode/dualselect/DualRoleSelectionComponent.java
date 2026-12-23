@@ -3,7 +3,7 @@ package dev.caecorthus.sparkdlc.gamemode.dualselect;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
-import dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectDraw.Seat;
+import dev.caecorthus.sparkdlc.gamemode.OpeningLocks;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.nbt.NbtCompound;
@@ -66,12 +66,10 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     private final Scoreboard scoreboard;
 
     // Server state. / 服务端状态。
-    private final Map<UUID, Offer> offers = new LinkedHashMap<>();
     private final Map<UUID, Integer> choices = new LinkedHashMap<>();
     private final Map<UUID, Vec3d> anchors = new LinkedHashMap<>();
-    private final Map<UUID, Seat> plan = new LinkedHashMap<>();
-    private Map<UUID, Seat> seats = plan;
-    private @Nullable DualSelectDraw.Boarding boarding;
+    private @Nullable DualSelectDraw.Deal deal;
+    private @Nullable OpeningLocks locks;
     private @Nullable RegistryKey<World> worldKey;
     private int lastHoldTick = Integer.MIN_VALUE;
 
@@ -113,7 +111,7 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
         return ticksLeft;
     }
 
-    /** The offer supplies the faction before the sheet opens. / 抉择页打开前，先用已发的选项显示阵营。 */
+    /** The server withholds offers during boarding. / 登车期间服务端暂不发送选项。 */
     public boolean showingFaction() {
         return phase == Phase.CHOOSING && ticksLeft > CHOOSE_TICKS + REVEAL_TICKS;
     }
@@ -123,7 +121,7 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
         return phase == Phase.CHOOSING && !showingFaction() && ticksLeft > REVEAL_TICKS;
     }
 
-    /** Client: only the recipient's faction for a fixed deal. / 客户端：无需选择的开局仅传收件人自己的阵营。 */
+    /** Client: only the recipient's effective faction during boarding. / 客户端：登车时仅传收件人自己的实际阵营。 */
     public @Nullable Identifier localBoardingFaction() {
         return phase == Phase.BOARDING && !localOptions.isEmpty() ? localOptions.getFirst() : null;
     }
@@ -138,46 +136,27 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
         return localChoice;
     }
 
-    void begin(ServerWorld world, Map<UUID, Offer> dealtOffers, Map<UUID, Vec3d> playerAnchors) {
+    void begin(ServerWorld world, DualSelectDraw.Deal dealt, List<ServerPlayerEntity> players) {
         reset();
-        offers.putAll(dealtOffers);
-        phase = Phase.CHOOSING;
-        ticksLeft = TOTAL_TICKS;
-        hold(world, playerAnchors);
-    }
-
-    void board(ServerWorld world, Map<UUID, Role> seats, DualSelectDraw.Boarding fixed, Map<UUID, Vec3d> playerAnchors) {
-        reset();
-        replaceBoarding(seats, fixed);
-        phase = Phase.BOARDING;
-        ticksLeft = DrawPreview.FACTION_TICKS;
-        hold(world, playerAnchors);
-    }
-
-    boolean matchesRoster(List<ServerPlayerEntity> players) {
-        return plan.size() == players.size() && players.stream().allMatch(player -> plan.containsKey(player.getUuid()));
-    }
-
-    void replaceBoarding(Map<UUID, Role> dealt, DualSelectDraw.Boarding fixed) {
-        plan.clear();
-        dealt.forEach((uuid, role) -> plan.put(uuid, new Seat(role, fixed.compensation().get(uuid))));
-        seats = plan;
-        boarding = fixed;
-    }
-
-    void reconcileLocks(List<ServerPlayerEntity> players, Map<UUID, Role> forced) {
-        seats = DualSelectDraw.reconcile(plan, players, forced, boarding);
-    }
-
-    private void hold(ServerWorld world, Map<UUID, Vec3d> playerAnchors) {
-        anchors.putAll(playerAnchors);
+        deal = dealt;
+        locks = new OpeningLocks(world, players, dealt.dealt(), dealt.traits());
+        boolean choosing = dealt.offers().values().stream().anyMatch(offer -> offer.alternative() != null);
+        phase = choosing ? Phase.CHOOSING : Phase.BOARDING;
+        ticksLeft = choosing ? TOTAL_TICKS : DrawPreview.FACTION_TICKS;
+        for (ServerPlayerEntity player : players) {
+            anchors.put(player.getUuid(), player.getPos());
+        }
         worldKey = world.getRegistryKey();
         lastHoldTick = world.getServer().getTicks();
         sync();
     }
 
-    @Nullable DualSelectDraw.Boarding boarding() {
-        return boarding;
+    @Nullable DualSelectDraw.Deal boarding() {
+        return deal;
+    }
+
+    @Nullable OpeningLocks locks() {
+        return locks;
     }
 
     @Nullable RegistryKey<World> worldKey() {
@@ -213,7 +192,7 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     }
 
     void choose(UUID player, int index) {
-        Offer offer = offers.get(player);
+        Offer offer = deal == null ? null : deal.offers().get(player);
         if (!isChoosing() || offer == null || offer.alternative() == null || (index != 0 && index != 1)) {
             return;
         }
@@ -222,9 +201,6 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     }
 
     private void resolve() {
-        offers.forEach((player, offer) -> plan.put(player, new Seat(offer.finalRole(choices.getOrDefault(player, 0)), null)));
-        offers.clear();
-        choices.clear();
         anchors.clear();
         phase = Phase.READY;
         ticksLeft = 0;
@@ -233,23 +209,22 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
 
     /** The planned role of a player for the real deal, or null. / 真正发牌时某名玩家的计划身份，或 null。 */
     @Nullable Role plannedRole(UUID player) {
-        Seat seat = seats.get(player);
-        return phase == Phase.READY && seat != null ? seat.dealt() : null;
-    }
-
-    @Nullable Role compensationRole(UUID player) {
-        Seat seat = seats.get(player);
-        return seat == null ? null : seat.compensation();
+        if (phase != Phase.READY) {
+            return null;
+        }
+        Offer offer = deal.offers().get(player);
+        return offer == null ? deal.dealt().get(player) : offer.finalRole(choices.getOrDefault(player, 0));
     }
 
     void reset() {
         boolean wasActive = phase != Phase.IDLE;
-        offers.clear();
+        if (locks != null) {
+            locks.restore();
+            locks = null;
+        }
         choices.clear();
         anchors.clear();
-        plan.clear();
-        seats = plan;
-        boarding = null;
+        deal = null;
         worldKey = null;
         phase = Phase.IDLE;
         ticksLeft = 0;
@@ -263,12 +238,12 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     }
 
     private List<Identifier> idsFor(UUID player) {
-        if (phase == Phase.BOARDING && boarding != null) {
-            Seat seat = seats.get(player);
-            return seat == null ? List.of() : List.of(SparkTraitsApi.previewFaction(
-                    SparkFactionApi.resolveBaseFaction(seat.shown()), boarding.traits().shownTraitsOf(player)));
+        if (phase == Phase.BOARDING || showingFaction()) {
+            Role role = deal.dealt().get(player);
+            return role == null ? List.of() : List.of(SparkTraitsApi.previewFaction(
+                    SparkFactionApi.resolveBaseFaction(role), deal.traits().shownTraitsOf(player)));
         }
-        Offer offer = phase == Phase.CHOOSING ? offers.get(player) : null;
+        Offer offer = phase == Phase.CHOOSING ? deal.offers().get(player) : null;
         return offer == null ? List.of() : offer.ids();
     }
 
@@ -276,14 +251,14 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
         // READY normally has zero ticks. A positive countdown keeps older clients off the sheet without a new ordinal.
         // READY 通常为零刻；用正数倒计时表示登车，旧客户端无需新枚举值也不会弹出抉择页。
-        buf.writeEnumConstant(phase == Phase.BOARDING ? Phase.READY : phase);
-        buf.writeVarInt(ticksLeft);
+        buf.writeEnumConstant(phase == Phase.BOARDING || showingFaction() ? Phase.READY : phase);
+        buf.writeVarInt(showingFaction() ? ticksLeft - CHOOSE_TICKS - REVEAL_TICKS : ticksLeft);
         List<Identifier> ids = idsFor(recipient.getUuid());
         buf.writeVarInt(ids.size());
         for (Identifier id : ids) {
             buf.writeIdentifier(id);
         }
-        buf.writeVarInt(choices.getOrDefault(recipient.getUuid(), -1));
+        buf.writeVarInt(phase == Phase.CHOOSING ? choices.getOrDefault(recipient.getUuid(), -1) : -1);
     }
 
     @Override

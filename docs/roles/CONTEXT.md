@@ -71,8 +71,9 @@ Jotaro turns one not-yet-seated player, a would-be civilian, into Jotaro, so the
 are untouched; with no free seat or with Jotaro switched off every Dio falls back to `wathe:killer`. A Jotaro an
 admin forced without a Dio is left as forced (the mixin's second injector remembers the forced Jotaros right before
 Wathe's forced-role pass empties its list); any other Jotaro without a Dio, which only the dual-select or self-select
-plan of a pair whose Dio left or was forced into another role before the real deal can produce, goes back to "no role yet" at the
-seam and is seated by the civilian pass (`DioJotaroPairingRules.loneJotaroReturns`). Lists that know the pair: `DualSelectOffers.tiedRoles` (neither side
+plan of a pair whose Dio left before the real deal can produce, goes back to "no role yet" at the
+seam and is seated by the civilian pass (`DioJotaroPairingRules.loneJotaroReturns`). A new Dio lock during
+boarding waits for the next round. Lists that know the pair: `DualSelectOffers.tiedRoles` (neither side
 of a switch), `SelfSelectDraw.isOpenKillerSeat` (a Dio keeps his deal and is never offered), `SchrodingersCatKillerPool.completesMidRound` and the Conscience compensation killer pick in
 `TraitAssignmentService` (no Dio from a mid-round or post-pairing conversion, both through
 `DioJotaroPairingService.bringsPartnerAtDeal`); the Black Raven needs no row (Jotaro is refused as police and never
@@ -10666,12 +10667,10 @@ tasks it is promoted to an accomplice role through the pool above.
   (`WraithPromotionQueue.forcedPromotion`; the lock stays for a later round of another mode). A member of the Witch
   faction an admin decided for (`/wathe forceRole`, `/sparkdlc forceAbility`) does not pick but stays in the faction
   for the opening: she is on its roster, in its chat and voice, and reads her dealt role from the first tick
-  (`SelfSelectComponent.View.picks()`); if an admin forces the Grand Witch (or any special role a witch won or
-  kept) onto somebody else during the opening, that witch draws again at the start (`SelfSelectDraw.reconcile`: a
-  special role of the faction nobody holds, else the Accomplice) and starts as the Bewitched locked to it, also when
-  she had not picked. The Undercover of
+  (`SelfSelectComponent.View.picks()`). A role lock issued during boarding or selection waits for the next round.
+  The Undercover of
   a self-select round is shown the roles the killers may pick from in the opening, and every Undercover of the round
-  that starts (one forced during the opening included) gets them as one chat line once all roles are final
+  that starts gets them as one chat line once all roles are final
   (`SelfSelectService.tellUndercovers`, `message.sparkdlc.self_select.undercover_killer_options`). Outside this mode
   nothing changes.
 - **Client.** `client/role/witch/bewitched/BewitchedClientPresentation` draws `hud.sparkdlc.bewitched.progress` (`n/2`)

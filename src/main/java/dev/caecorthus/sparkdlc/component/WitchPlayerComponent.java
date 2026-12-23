@@ -41,6 +41,7 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
     final PlayerEntity player;
     Identifier activeSkillId;
     Identifier forcedSkillId;
+    private long forcedSkillStamp;
     int cooldownTicks;
     boolean manaEnabled;
     int mana;
@@ -306,7 +307,13 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
             return false;
         }
         this.forcedSkillId = forcedSkillId;
+        forcedSkillStamp++;
         return true;
+    }
+
+    /** A removed and reissued lock belongs to a later draw. / 撤销后重新锁定的技能留给之后的开局。 */
+    public long forcedSkillStamp() {
+        return forcedSkillStamp;
     }
 
     public boolean clearForcedSkill() {

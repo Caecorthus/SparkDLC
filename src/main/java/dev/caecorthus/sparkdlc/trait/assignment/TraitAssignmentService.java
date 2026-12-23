@@ -21,6 +21,7 @@ import dev.doctor4t.wathe.game.rotation.RotationStrength;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,7 +32,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -129,17 +129,16 @@ public final class TraitAssignmentService {
 
     /**
      * The round start of a round whose plan was made ahead ({@link #planAhead}): rebuilds the plan for the player
-     * entities of the real start instead of planning again. A player whose role is no longer the one their traits were
-     * checked against (an admin forced another role meanwhile) is fitted to it first; a player the plan does not know
-     * (they joined after it was made) is planned alone, by their pending locks or a fresh roll that leaves out
-     * Conscience and Impostor, whose killer compensation was settled with the plan. Clears the trait world's round
+     * entities of the real start instead of planning again. Offered roles keep their preview fit; a changed pairing is
+     * fitted to the new role. A player who joined after planning gets a fresh roll that leaves out the two alignment
+     * flips (Conscience and Impostor) once compensation is settled. Clears the trait world's round
      * state like any round start, and only now takes the pending trait locks the plan was made from: exactly the
      * locks the plan read, told by their stamp ({@code TraitPlayerComponent.pendingTraitStamp}). A lock an admin set
      * meanwhile (another trait, or the same trait removed and set again) stays for the next round, and a lock the
      * admin removed is simply gone.
-     * 方案已提前制定（{@link #planAhead}）的对局的真正开局：为真正开局时的玩家实体重建方案，而不是重新规划。身份已不是其词条校验时
-     * 所对应身份的玩家（期间被管理员强制了其他身份）会先按新身份校验；方案不认识的玩家（在方案制定之后加入）单独规划：按其待生效锁定，
-     * 或重新抽取（不含善良与内鬼，它们的杀手补偿已随方案确定）。与任何开局一样清空词条世界组件的本局状态，并且直到此刻才取走方案
+     * 方案已提前制定（{@link #planAhead}）的对局的真正开局：为真正开局时的玩家实体重建方案，而不是重新规划。已提供的选项沿用预抽
+     * 校验结果，配对变化时按新身份校验。规划后才加入的玩家只随机抽取（补偿已确定，不再抽取翻转阵营的善良与内鬼）。
+     * 与任何开局一样清空词条世界组件的本局状态，并且直到此刻才取走方案
      * 所依据的待生效词条锁定：只取走方案读取过的那些锁定，凭戳记辨认（{@code TraitPlayerComponent.pendingTraitStamp}）。管理员
      * 在此期间设置的锁定（其他词条，或同一词条被移除后重新设置）留给下一局，被管理员移除的锁定则不再存在。
      */
@@ -155,14 +154,11 @@ public final class TraitAssignmentService {
         List<PlayerPlan> plans = new ArrayList<>();
         List<ServerPlayerEntity> unplanned = new ArrayList<>();
         for (ServerPlayerEntity player : players) {
+            pinned.fitToCurrentRole(world, gameComponent, player);
             PlannedRoundTraits.Entry entry = pinned.entry(player.getUuid());
             if (entry == null) {
                 unplanned.add(player);
                 continue;
-            }
-            if (!Objects.equals(entry.role(), roleId(gameComponent.getRole(player)))) {
-                fitPinnedToCurrentRole(pinned, world, gameComponent, player);
-                entry = pinned.entry(player.getUuid());
             }
             plans.add(new PlayerPlan(player, entry.locked(), entry.random()));
             // Exactly the locks the plan read: a lock set since (another trait, or the same trait removed and set
@@ -180,14 +176,6 @@ public final class TraitAssignmentService {
             int lastEscapeCap = LastEscapeService.holderCap(publicKillerCount);
             LinkedHashSet<Identifier> reservations = new LinkedHashSet<>();
             for (ServerPlayerEntity player : unplanned) {
-                TraitPlayerComponent playerTraits = TraitPlayerComponent.KEY.get(player);
-                List<Identifier> pendingTraits = new ArrayList<>(playerTraits.getPendingTraitIds());
-                if (!pendingTraits.isEmpty()) {
-                    plans.add(new PlayerPlan(player,
-                            applyPendingLocks(world, gameComponent, player, pendingTraits), List.of()));
-                    playerTraits.clearPendingTraits();
-                    continue;
-                }
                 rebuildUniqueTraitReservations(reservations, plans);
                 plans.add(new PlayerPlan(player, List.of(), TraitSelector.selectRandomTraits(
                         world, gameComponent, traitWorld, player, random, players.size(), reservations,
@@ -195,6 +183,58 @@ public final class TraitAssignmentService {
             }
         }
         return new RoundPlan(plans);
+    }
+
+    /**
+     * Threat counts read the preview's roles, but Wathe's shop and money predicates read the player's own world
+     * (possibly the waiting lobby). Show both the candidate without calling addRole, firing events or syncing.
+     * 威胁人数读取预抽身份表，Wathe 的商店和金币判定却读取玩家所在的世界（可能是等候大厅）。两处临时放入候选身份，
+     * 不调用 addRole、不触发事件、不同步。
+     */
+    public static @Nullable PlannedRoundTraits.Entry fitChoice(ServerWorld world, GameWorldComponent game,
+            ServerPlayerEntity player, Role candidate, PlannedRoundTraits.Entry entry) {
+        UUID uuid = player.getUuid();
+        Map<UUID, Role> roles = game.getRoles();
+        Map<UUID, Role> shopRoles = GameWorldComponent.KEY.get(player.getWorld()).getRoles();
+        Role before = roles.put(uuid, candidate);
+        Role shopBefore = shopRoles.put(uuid, candidate);
+        try {
+            PlayerPlan plan = fitTraits(world, game, player, candidate, entry);
+            if (!fitsRequiredTraits(TraitWorldComponent.KEY.get(world), candidate, plan)
+                    || !plan.traits().containsAll(entry.traits())) {
+                return null;
+            }
+            return new PlannedRoundTraits.Entry(plan.lockedTraits(), plan.randomTraits(), entry.readLocks(),
+                    candidate.identifier());
+        } finally {
+            // Restore in reverse order: both maps can be the same. / 逆序还原：两张表可能是同一张。
+            shopRoles.compute(uuid, (key, role) -> shopBefore);
+            roles.compute(uuid, (key, role) -> before);
+        }
+    }
+
+    /**
+     * A pick may replace neither a lock nor a roll, even for Pig God. Required traits bypass their ordinary roll
+     * predicates (e.g. Stands Firm on the Ferryman), just as at the deal. A blocked offer is not a failed grant.
+     * 自选或双选不能顶掉锁定或抽到的词条，猪神也一样。必备词条与正式发牌一样绕过普通抽取条件（如摆渡人的立场坚定）。
+     * 不能提供的选项并非发放失败，无需记录警告。
+     */
+    private static boolean fitsRequiredTraits(TraitWorldComponent traitWorld, Role role, PlayerPlan plan) {
+        Set<Identifier> required = new LinkedHashSet<>();
+        if (shouldForcePigOntoPigGod(role)) {
+            required.add(PigTrait.ID);
+        }
+        for (RoleRequiredTraits.Rule rule : RoleRequiredTraits.rules()) {
+            if (rule.appliesTo(role)) {
+                required.add(rule.traitId());
+            }
+        }
+        for (Identifier trait : required) {
+            if (!traitWorld.isTraitEnabled(trait) || !plan.addForcedRandomTrait(trait)) {
+                return false;
+            }
+        }
+        return plan.traits().containsAll(required);
     }
 
     /**
@@ -216,18 +256,22 @@ public final class TraitAssignmentService {
         }
         Role role = gameComponent.getRole(player);
         TraitWorldComponent traitWorld = TraitWorldComponent.KEY.get(world);
-        List<Identifier> locked = applyPendingLocks(world, gameComponent, player, role, entry.locked());
-        List<Identifier> candidates = new ArrayList<>(locked);
-        candidates.addAll(entry.random());
-        List<Identifier> kept = retainTraitsEligibleForRole(world, gameComponent, player, role, candidates, UNCAPPED);
-        PlayerPlan plan = new PlayerPlan(player, locked,
-                kept.stream().filter(traitId -> !locked.contains(traitId)).toList());
+        PlayerPlan plan = fitTraits(world, gameComponent, player, role, entry);
         if (shouldForcePigOntoPigGod(role)) {
             forcePigOntoPigGod(gameComponent, traitWorld, List.of(plan));
         }
         forceRoleRequiredTraits(gameComponent, traitWorld, List.of(plan));
         pinned.replace(player.getUuid(), new PlannedRoundTraits.Entry(
                 plan.lockedTraits(), plan.randomTraits(), entry.readLocks(), roleId(role)));
+    }
+
+    private static PlayerPlan fitTraits(ServerWorld world, GameWorldComponent gameComponent, ServerPlayerEntity player,
+                                        @Nullable Role role, PlannedRoundTraits.Entry entry) {
+        List<Identifier> locked = applyPendingLocks(world, gameComponent, player, role, entry.locked());
+        List<Identifier> candidates = new ArrayList<>(locked);
+        candidates.addAll(entry.random());
+        List<Identifier> kept = retainTraitsEligibleForRole(world, gameComponent, player, role, candidates, UNCAPPED);
+        return new PlayerPlan(player, locked, kept.stream().filter(traitId -> !locked.contains(traitId)).toList());
     }
 
     private static Identifier roleId(Role role) {
@@ -283,10 +327,7 @@ public final class TraitAssignmentService {
         }
 
         enforceUniqueTraitLimits(plans);
-        if (containsTrait(plans, ImpostorTrait.ID) && !containsTrait(plans, ConscienceTrait.ID)) {
-            forceConscienceOntoEligibleKiller(gameComponent, traitWorld, plans, random);
-        }
-        recalibrateUniqueTraitReservations(randomUniqueTraitReservations, plans);
+        rebuildUniqueTraitReservations(randomUniqueTraitReservations, plans);
 
         addExtraKillersForConscience(
                 world,
@@ -389,40 +430,6 @@ public final class TraitAssignmentService {
             accepted.add(traitId);
         }
         return List.copyOf(accepted);
-    }
-
-    private static void forceConscienceOntoEligibleKiller(
-            GameWorldComponent gameComponent,
-            TraitWorldComponent traitWorld,
-            List<PlayerPlan> plans,
-            Random random
-    ) {
-        if (!traitWorld.isTraitEnabled(ConscienceTrait.ID)) {
-            SparkDLC.LOGGER.warn("Skipping forced Conscience because sparkdlc:conscience is disabled.");
-            return;
-        }
-
-        List<PlayerPlan> eligiblePlans = new ArrayList<>();
-        for (PlayerPlan plan : plans) {
-            Role role = gameComponent.getRole(plan.player());
-            if (!EffectiveTraitEligibility.canSelectConscience(role, gameComponent, plan.traits())) {
-                continue;
-            }
-            if (plan.canAcceptForcedRandomTrait(ConscienceTrait.ID)) {
-                eligiblePlans.add(plan);
-            }
-        }
-        if (!eligiblePlans.isEmpty()) {
-            eligiblePlans.get(pickForcedConscienceCandidateIndex(eligiblePlans.size(), random))
-                    .addForcedRandomTrait(ConscienceTrait.ID);
-            return;
-        }
-
-        SparkDLC.LOGGER.warn("Skipping forced Conscience because every eligible killer has locked trait slots.");
-    }
-
-    static int pickForcedConscienceCandidateIndex(int eligibleCount, Random random) {
-        return random.nextInt(eligibleCount);
     }
 
     private static void addExtraKillersForConscience(
@@ -917,13 +924,6 @@ public final class TraitAssignmentService {
         }
     }
 
-    static void recalibrateUniqueTraitReservations(
-            Collection<Identifier> reservedUniqueTraits,
-            Collection<PlayerPlan> plans
-    ) {
-        rebuildUniqueTraitReservations(reservedUniqueTraits, plans);
-    }
-
     static void replaceRandomTraitsForConscienceCompensation(
             PlayerPlan plan,
             Collection<Identifier> reservedUniqueTraits,
@@ -1059,17 +1059,6 @@ public final class TraitAssignmentService {
             }
             randomTraits.add(traitId);
             return true;
-        }
-
-        boolean canAcceptForcedRandomTrait(Identifier traitId) {
-            if (lockedTraits.contains(traitId) || randomTraits.contains(traitId)) {
-                return true;
-            }
-            Trait trait = TraitRegistry.get(traitId);
-            return trait != null
-                    && (!trait.occupiesTraitSlot()
-                            || TraitRules.occupiedTraitSlots(lockedTraits) < TraitPlayerComponent.MAX_TRAITS)
-                    && isCompatibleWithLockedTraits(trait);
         }
 
         void replaceRandomTraits(Collection<Identifier> replacementTraits) {

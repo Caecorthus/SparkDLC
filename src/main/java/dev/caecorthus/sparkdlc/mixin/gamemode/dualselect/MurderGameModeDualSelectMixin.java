@@ -1,8 +1,10 @@
 package dev.caecorthus.sparkdlc.mixin.gamemode.dualselect;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
+import dev.caecorthus.sparkdlc.gamemode.OpeningLocks;
 import dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
@@ -32,6 +34,13 @@ import java.util.UUID;
  */
 @Mixin(value = MurderGameMode.class, remap = false)
 public abstract class MurderGameModeDualSelectMixin {
+    // All HEAD snapshots must see the same queue as assignForcedRoles. / 所有 HEAD 快照必须与强制发牌读取同一份名单。
+    @WrapMethod(method = "assignRolesAndGetKillerCount")
+    private static int sparkdlc$drawWithOpeningLocks(ServerWorld world, List<ServerPlayerEntity> players,
+                                                     GameWorldComponent game, Operation<Integer> original) {
+        return OpeningLocks.draw(world, players, () -> original.call(world, players, game));
+    }
+
     @WrapOperation(
             method = "assignRolesAndGetKillerCount",
             at = @At(

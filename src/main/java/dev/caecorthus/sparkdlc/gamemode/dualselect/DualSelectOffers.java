@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.faction.api.FactionCategory;
 import dev.caecorthus.sparkdlc.faction.api.PoliceRoles;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Who is offered a pick and which role they may switch to. A role takes part, on either side of a switch, only if it
@@ -51,22 +53,24 @@ final class DualSelectOffers {
             List<ServerPlayerEntity> players,
             Map<UUID, Role> dealt,
             Set<UUID> locked,
+            PlannedRoundTraits traits,
             Random random
     ) {
         RoleSelectionContext context = ScoreboardRoleSelectorComponent.KEY.get(world.getScoreboard())
                 .createSelectionContext(world, game, players);
         Set<Role> tied = tiedRoles();
-        Map<Group, List<UUID>> pickers = new LinkedHashMap<>();
-        for (Map.Entry<UUID, Role> entry : dealt.entrySet()) {
-            if (!locked.contains(entry.getKey()) && isOrdinarySeat(entry.getValue(), tied)) {
-                pickers.computeIfAbsent(groupOf(entry.getValue()), ignored -> new ArrayList<>()).add(entry.getKey());
+        Map<Group, List<ServerPlayerEntity>> pickers = new LinkedHashMap<>();
+        for (ServerPlayerEntity player : players) {
+            Role role = dealt.get(player.getUuid());
+            if (!locked.contains(player.getUuid()) && isOrdinarySeat(role, tied)) {
+                pickers.computeIfAbsent(groupOf(role), ignored -> new ArrayList<>()).add(player);
             }
         }
 
         Collection<Role> inPlay = dealt.values();
         Set<Role> taken = new HashSet<>(inPlay);
         Map<UUID, Role> alternatives = new LinkedHashMap<>();
-        for (Map.Entry<Group, List<UUID>> entry : pickers.entrySet()) {
+        for (Map.Entry<Group, List<ServerPlayerEntity>> entry : pickers.entrySet()) {
             List<Role> pool = new ArrayList<>();
             for (Role candidate : WatheRoles.ROLES) {
                 if (isOrdinarySeat(candidate, tied)
@@ -76,14 +80,17 @@ final class DualSelectOffers {
                     pool.add(candidate);
                 }
             }
-            List<UUID> groupPlayers = new ArrayList<>(entry.getValue());
+            List<ServerPlayerEntity> groupPlayers = entry.getValue();
             Collections.shuffle(pool, random);
             Collections.shuffle(groupPlayers, random);
-            for (UUID player : groupPlayers) {
-                Role alternative = firstFree(pool, taken, dealt.get(player), inPlay, alternatives.values());
+            for (ServerPlayerEntity player : groupPlayers) {
+                Role own = dealt.get(player.getUuid());
+                Role alternative = firstFree(pool, taken, own, inPlay, alternatives.values(), candidate ->
+                        SparkFactionApi.resolveBaseFaction(own).equals(SparkFactionApi.resolveBaseFaction(candidate))
+                                && traits.canChoose(world, game, player, candidate));
                 if (alternative != null) {
                     taken.add(alternative);
-                    alternatives.put(player, alternative);
+                    alternatives.put(player.getUuid(), alternative);
                 }
             }
         }
@@ -95,11 +102,12 @@ final class DualSelectOffers {
     }
 
     private static @Nullable Role firstFree(List<Role> pool, Set<Role> taken, Role own, Collection<Role> inPlay,
-                                            Collection<Role> otherAlternatives) {
+                                            Collection<Role> otherAlternatives, Predicate<Role> fits) {
         for (Role candidate : pool) {
             if (!taken.contains(candidate)
                     && compatible(candidate, own, inPlay)
-                    && compatible(candidate, own, otherAlternatives)) {
+                    && compatible(candidate, own, otherAlternatives)
+                    && fits.test(candidate)) {
                 return candidate;
             }
         }
@@ -127,7 +135,7 @@ final class DualSelectOffers {
                 && !PoliceRoles.contains(role) && isSingleSeat(role, tied);
     }
 
-    static boolean isSingleSeat(Role role, Set<Role> tied) {
+    private static boolean isSingleSeat(Role role, Set<Role> tied) {
         return role.getSpawnGroupSize() <= 1 && role.getSlotCost() <= 1 && !tied.contains(role);
     }
 
@@ -146,7 +154,7 @@ final class DualSelectOffers {
      * 身份），尽管它的 Wathe 阵营是中立；迪奥总会带来一名承太郎，承太郎只作为迪奥的搭档存在
      * （{@code DioJotaroPairingService}），换入或换出其中任何一个都会留下半对搭档。
      */
-    static Set<Role> tiedRoles() {
+    private static Set<Role> tiedRoles() {
         return Set.of(
                 SparkDlcRoles.hunter(),
                 SparkDlcRoles.orthopedist(),

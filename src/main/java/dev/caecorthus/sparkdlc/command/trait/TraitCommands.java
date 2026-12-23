@@ -22,6 +22,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import static net.minecraft.server.command.CommandManager.argument;
@@ -99,10 +100,16 @@ public final class TraitCommands {
                             int changed = 0;
                             for (ServerPlayerEntity player : EntityArgumentType.getPlayers(context, "players")) {
                                 TraitPlayerComponent component = TraitPlayerComponent.KEY.get(player);
-                                if (!component.getPendingTraitIds().isEmpty()) {
-                                    component.clearPendingTraits();
-                                    changed++;
+                                List<Identifier> pending = TraitLockValidationService.nextRoundTraits(player);
+                                if (pending.isEmpty()) {
+                                    continue;
                                 }
+                                if (pending.size() == component.getPendingTraitIds().size()) {
+                                    component.clearPendingTraits();
+                                } else {
+                                    pending.forEach(component::removePendingTrait);
+                                }
+                                changed++;
                             }
                             int finalChanged = changed;
                             context.getSource().sendFeedback(() -> Text.literal("Cleared pending traits for " + finalChanged + " player(s)."), true);
@@ -121,7 +128,7 @@ public final class TraitCommands {
                                 context.getSource().sendFeedback(() -> Text.literal(
                                         player.getName().getString()
                                                 + " active=" + component.getActiveTraitIds()
-                                                + " pending=" + component.getPendingTraitIds()
+                                                + " pending=" + TraitLockValidationService.nextRoundTraits(player)
                                 ), false);
                                 count++;
                             }
@@ -151,17 +158,19 @@ public final class TraitCommands {
         String singleChangedPlayerName = null;
         for (ServerPlayerEntity player : players) {
             TraitPlayerComponent component = TraitPlayerComponent.KEY.get(player);
+            List<Identifier> pending = TraitLockValidationService.nextRoundTraits(player);
             if (action == PlayerTraitAction.ADD) {
-                AddResult result = canAddPending(source, player, component, trait);
+                AddResult result = canAddPending(source, player, pending, trait);
                 if (!result.ok()) {
                     source.sendFeedback(() -> Text.literal("Skipped " + player.getGameProfile().getName() + ": " + result.message()), false);
                     continue;
                 }
+                makeRoomForPending(component, pending, trait);
                 if (component.addPendingTrait(trait.id())) {
                     changed++;
                     singleChangedPlayerName = player.getGameProfile().getName();
                 }
-            } else if (component.removePendingTrait(trait.id())) {
+            } else if (pending.contains(trait.id()) && component.removePendingTrait(trait.id())) {
                 changed++;
                 singleChangedPlayerName = player.getGameProfile().getName();
             }
@@ -198,8 +207,29 @@ public final class TraitCommands {
         return TraitSlotRollChance.toPercent(chance);
     }
 
-    private static AddResult canAddPending(ServerCommandSource source, ServerPlayerEntity player, TraitPlayerComponent component, Trait trait) {
-        Collection<Identifier> pending = component.getPendingTraitIds();
+    // One saved set serves both rounds. Keep reservations for a cancelled opening unless the new lock displaces them.
+    // 两局共用一份存档。保留本局锁定以备开局取消，只有新请求覆盖、互斥或占满槽位时才让位。
+    private static void makeRoomForPending(TraitPlayerComponent component, List<Identifier> pending, Trait trait) {
+        Identifier lastReservedSlot = null;
+        for (Identifier id : component.getPendingTraitIds()) {
+            if (pending.contains(id)) {
+                continue;
+            }
+            Trait reserved = TraitRegistry.get(id);
+            if (id.equals(trait.id()) || (reserved != null && TraitRules.areIncompatible(trait, reserved))) {
+                component.removePendingTrait(id);
+            } else if (TraitRules.occupiesTraitSlot(id)) {
+                lastReservedSlot = id;
+            }
+        }
+        if (lastReservedSlot != null && trait.occupiesTraitSlot()
+                && TraitRules.occupiedTraitSlots(component.getPendingTraitIds()) >= TraitPlayerComponent.MAX_TRAITS) {
+            component.removePendingTrait(lastReservedSlot);
+        }
+    }
+
+    private static AddResult canAddPending(ServerCommandSource source, ServerPlayerEntity player,
+                                            List<Identifier> pending, Trait trait) {
         if (pending.contains(trait.id())) {
             return AddResult.failure("trait is already pending");
         }

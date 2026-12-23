@@ -7,6 +7,7 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.gamemode.OpeningLocks;
 import dev.caecorthus.sparkdlc.legacy.LegacyCommandIds;
 import dev.caecorthus.sparkdlc.legacy.LegacyPermissions;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillDefinition;
@@ -72,7 +73,13 @@ public final class ForceAbilityCommand {
                     continue;
                 }
 
-                if (WitchPlayerComponent.KEY.get(player).setForcedSkill(skill.id())) {
+                WitchPlayerComponent component = WitchPlayerComponent.KEY.get(player);
+                OpeningLocks locks = OpeningLocks.forPlayer(player);
+                if (locks != null && locks.reservedSkill(player) && skill.id().equals(component.getForcedSkillId())) {
+                    // Reissuing the same skill needs a fresh request stamp. / 重锁同一技能也要换新请求戳。
+                    component.clearForcedSkill();
+                }
+                if (component.setForcedSkill(skill.id())) {
                     changed++;
                     singleChangedPlayerName = player.getGameProfile().getName();
                 }

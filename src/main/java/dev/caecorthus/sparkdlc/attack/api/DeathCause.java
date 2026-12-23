@@ -16,7 +16,7 @@ import java.util.Objects;
  *
  * <p>{@link #of} is valid inside the kill (at its HEAD, in {@code KillPlayer.BEFORE} and {@code AFTER}); {@link #last}
  * keeps the cause of the victim's last committed death for later readers in the same round (records, achievements),
- * until Wathe resets the player. The core names no feature: the body-health feature registers the resolver that turns
+ * until reset or round end. The core names no feature: the body-health feature registers the resolver that turns
  * a bleed-out into the weapon that wounded ({@link #registerResolver}).</p>
  *
  * 一次死亡解析出的死因，两种伤害模式相同：击杀传给 Wathe 的死因（{@code rawReason}）、造成它的武器（{@code weapon}：当场死亡即
@@ -24,7 +24,7 @@ import java.util.Objects;
  * 按武器评判死亡的消费方读取 {@link #weapon()}；只有确实指“流血而死”的消费方（先知分组）读取原始死因。
  *
  * <p>{@link #of} 在击杀之内有效（其 HEAD、{@code KillPlayer.BEFORE} 与 {@code AFTER}）；{@link #last} 为同一局里之后的读取方
- * （记录、成就）保存受害者最近一次已落定死亡的死因，直到 Wathe 重置该玩家。核心不点名任何功能：把流血致死解析为造成伤口的武器的
+ * （记录、成就）保存受害者最近一次已落定死亡的死因，直到玩家重置或本局结束。核心不点名任何功能：把流血致死解析为造成伤口的武器的
  * 解析器由部位血量功能注册（{@link #registerResolver}）。</p>
  */
 public record DeathCause(Identifier rawReason, Identifier weapon, @Nullable ServerPlayerEntity attacker, Kind kind) {
@@ -72,8 +72,8 @@ public record DeathCause(Identifier rawReason, Identifier weapon, @Nullable Serv
     }
 
     /**
-     * The cause of {@code victim}'s last committed death, until Wathe resets the player; null when there is none.
-     * {@code victim} 最近一次已落定死亡的死因，直到 Wathe 重置该玩家；没有时为 null。
+     * Until reset or round end. The original attacker may be gone; the weapon and reason survive disconnects.
+     * 保留到玩家重置或对局结束。原攻击者实体可能已回收，武器和死因不会因断线丢失。
      */
     public static @Nullable DeathCause last(ServerPlayerEntity victim) {
         return DeathCauses.last(victim);

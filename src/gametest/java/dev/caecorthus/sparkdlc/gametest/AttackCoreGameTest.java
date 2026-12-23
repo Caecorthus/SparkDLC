@@ -26,6 +26,7 @@ import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelFeatureS
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecAmmoType;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -255,6 +256,24 @@ public final class AttackCoreGameTest implements FabricGameTest {
                     "a declared pierce gets through and kills: " + pierced + ", paid " + paid[0] + ", died " + died[0]);
             check(Attacks.strike(round.knife(second, 0, died, paid), () -> {
             }) == AttackOutcome.VOIDED && paid[0] == 2, "a strike whose kill call never comes is voided");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void finalizationForgetsDeathsEvenWithoutAPlayerReset(TestContext context) {
+        Round round = new Round(context, "departed");
+        try {
+            round.begin(false);
+            GameFunctions.killPlayer(round.victim, true, round.attacker, GameConstants.DeathReasons.KNIFE);
+            DeathCause cause = DeathCause.last(round.victim);
+            check(cause != null && cause.attacker() == round.attacker, "the killer is available during the round");
+
+            // Disconnected victims are absent from Wathe's reset loop. / 已断线的受害者不在 Wathe 的重置名单里。
+            GameEvents.ON_FINISH_FINALIZE.invoker().onFinishFinalize(round.world, round.game);
+            check(DeathCause.last(round.victim) == null, "the finished round kept a departed player's death");
         } finally {
             round.restore();
         }

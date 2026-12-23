@@ -4,7 +4,6 @@ import dev.caecorthus.sparkdlc.attack.AttackFrames;
 import dev.caecorthus.sparkdlc.attack.ClassicAttack;
 import dev.caecorthus.sparkdlc.attack.DeathCauses;
 import dev.caecorthus.sparkdlc.attack.ProtectionDispatch;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -36,16 +35,13 @@ public final class Attacks {
     private record Exclusion(Identifier id, PoolExclusion rule) {
     }
 
-    /**
-     * The core's own start-up: forgets a player's last death cause when Wathe resets the player. Called once.
-     * 核心自身的启动步骤：Wathe 重置玩家时遗忘其最近一次死因。只调用一次。
-     */
+    /** Registers the death record's lifecycle once. / 只注册一次死因记录的生命周期。 */
     public static synchronized void bootstrap() {
         if (bootstrapped) {
             return;
         }
         bootstrapped = true;
-        ResetPlayer.EVENT.register(DeathCauses::forget);
+        DeathCauses.registerCleanup();
     }
 
     /** Registers the landing of health mode; once. / 注册血量模式的落点；只一次。 */

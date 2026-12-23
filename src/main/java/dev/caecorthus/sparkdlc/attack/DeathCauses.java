@@ -3,11 +3,18 @@ package dev.caecorthus.sparkdlc.attack;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.AttackScope;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.doctor4t.wathe.api.event.GameEvents;
+import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.game.GameFunctions;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
+import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -16,15 +23,59 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The store behind {@link DeathCause}: the registered resolvers and the cause of each player's last committed death,
- * which the outer kill wrap records ({@link ClassicKills}) and Wathe's {@code ResetPlayer} forgets.
- * {@link DeathCause} 背后的存储：已注册的解析器，以及每名玩家最近一次已落定死亡的死因；由最外层击杀包装记录（{@link ClassicKills}），
- * 在 Wathe 的 {@code ResetPlayer} 时遗忘。
+ * which the outer kill wrap records ({@link ClassicKills}). A disconnected victim can miss Wathe's reset loop.
+ * {@link DeathCause} 背后的存储：已注册的解析器，以及每名玩家最近一次已落定死亡的死因；由最外层击杀包装记录（{@link ClassicKills}）。
+ * 已断线的受害者可能不在 Wathe 的重置名单中。
  */
 public final class DeathCauses {
     private static final List<DeathCause.Resolver> RESOLVERS = new CopyOnWriteArrayList<>();
-    private static final Map<UUID, DeathCause> LAST = new ConcurrentHashMap<>();
+    private static final Map<UUID, LastDeath> LAST = new ConcurrentHashMap<>();
 
     private DeathCauses() {
+    }
+
+    /** Called once by the attack core. / 由攻击核心在启动时调用一次。 */
+    public static void registerCleanup() {
+        ResetPlayer.EVENT.register(DeathCauses::forget);
+        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> forgetWorld(world));
+        ServerWorldEvents.UNLOAD.register((server, world) -> forgetWorld(world));
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> LAST.clear());
+    }
+
+    private static void forgetWorld(World world) {
+        LAST.values().removeIf(death -> death.world == world.getRegistryKey());
+    }
+
+    /**
+     * Keep the same cause while a reader holds it, but never keep an attacker (and its world) alive for the cache.
+     * A new login with the same UUID is not the original attacker.
+     * 读取方持有死因时复用同一对象，但缓存不能延长攻击者及其世界的寿命。同一 UUID 重新登录后不是原来的实体。
+     */
+    private static final class LastDeath {
+        private final RegistryKey<World> world;
+        private final Identifier rawReason;
+        private final Identifier weapon;
+        private final DeathCause.Kind kind;
+        private final WeakReference<ServerPlayerEntity> attacker;
+        private WeakReference<DeathCause> view;
+
+        LastDeath(ServerPlayerEntity victim, DeathCause cause) {
+            world = victim.getServerWorld().getRegistryKey();
+            rawReason = cause.rawReason();
+            weapon = cause.weapon();
+            kind = cause.kind();
+            attacker = new WeakReference<>(cause.attacker());
+            view = new WeakReference<>(cause);
+        }
+
+        synchronized DeathCause cause() {
+            DeathCause cause = view.get();
+            if (cause == null) {
+                cause = new DeathCause(rawReason, weapon, attacker.get(), kind);
+                view = new WeakReference<>(cause);
+            }
+            return cause;
+        }
     }
 
     public static void registerResolver(DeathCause.Resolver resolver) {
@@ -51,7 +102,8 @@ public final class DeathCauses {
 
     /** See {@link DeathCause#last}. / 见 {@link DeathCause#last}。 */
     public static @Nullable DeathCause last(ServerPlayerEntity victim) {
-        return LAST.get(victim.getUuid());
+        LastDeath death = LAST.get(victim.getUuid());
+        return death == null ? null : death.cause();
     }
 
     /**
@@ -61,7 +113,7 @@ public final class DeathCauses {
      */
     static void recordIfCommitted(ServerPlayerEntity victim, boolean wasAlive, DeathCause cause) {
         if (wasAlive && !GameFunctions.isPlayerPlayingAndAlive(victim)) {
-            LAST.put(victim.getUuid(), cause);
+            LAST.put(victim.getUuid(), new LastDeath(victim, cause));
         }
     }
 

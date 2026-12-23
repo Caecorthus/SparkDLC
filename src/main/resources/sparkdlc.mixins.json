@@ -760,7 +760,8 @@
     "role.neutral.lonewalker.GameWorldComponentLoneWalkerDeathMixin",
     "round.mapreset.MapMonsterSpawnMixin",
     "round.mapreset.MapDifficultyMixin",
-    "round.mapcontrol.MapVotePongMixin"
+    "round.mapcontrol.MapVotePongMixin",
+    "round.mapreset.EntityListSnapshotMixin"
   ],
   "injectors": {
     "defaultRequire": 1

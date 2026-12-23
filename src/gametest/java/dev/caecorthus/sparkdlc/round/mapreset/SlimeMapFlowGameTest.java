@@ -54,6 +54,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -73,6 +75,7 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.Vec3i;
+import net.minecraft.world.EntityList;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.dimension.DimensionOptions;
@@ -437,6 +440,29 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
 
     private static boolean near(Vec3d actual, Vec3d expected) {
         return actual.squaredDistanceTo(expected) < 1.0E-6;
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_flow_iteration")
+    public void entityIterationReleasesItsSnapshotOnlyAfterTheLastVisit(TestContext context) throws Exception {
+        EntityList entities = new EntityList();
+        Entity first = new ArmorStandEntity(context.getWorld(), 0, 0, 0);
+        Entity leaving = new ArmorStandEntity(context.getWorld(), 1, 0, 0);
+        entities.add(first);
+        entities.add(leaving);
+        List<Entity> visited = new ArrayList<>();
+        entities.forEach(entity -> {
+            visited.add(entity);
+            if (entity == first) {
+                entities.remove(leaving);
+            }
+        });
+        expect(visited.equals(List.of(first, leaving)) && entities.has(first) && !entities.has(leaving),
+                "removing an entity must change the next pass, not the current snapshot");
+        // Test the retained references directly, without depending on GC timing. / 直接检查残留引用，不依赖 GC 时机。
+        var temp = EntityList.class.getDeclaredField("temp");
+        temp.setAccessible(true);
+        expect(((Map<?, ?>) temp.get(entities)).isEmpty(), "the retired snapshot kept the departed entity");
+        context.complete();
     }
 
     // ---------------------------------------------------------------------------------------------

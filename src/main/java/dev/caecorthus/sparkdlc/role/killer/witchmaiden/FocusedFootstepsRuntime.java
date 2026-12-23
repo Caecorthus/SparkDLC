@@ -1,11 +1,9 @@
 package dev.caecorthus.sparkdlc.role.killer.witchmaiden;
 
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
 
 /**
  * Clears the target-owned effect at terminal lifecycle boundaries without tracking its source.
@@ -23,14 +21,7 @@ public final class FocusedFootstepsRuntime {
         }
         registered = true;
         KillPlayer.AFTER.register((victim, killer, deathReason) -> clear(victim));
-        ResetPlayer.EVENT.register(FocusedFootstepsRuntime::clear);
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                for (ServerPlayerEntity player : serverWorld.getPlayers()) {
-                    clear(player);
-                }
-            }
-        });
+        PlayerRoundReset.registerResetAndFinalize(FocusedFootstepsRuntime::clear);
         ServerDisconnectCleanup.register((player, server) -> clear(player));
     }
 

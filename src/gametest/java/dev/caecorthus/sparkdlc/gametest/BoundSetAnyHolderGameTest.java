@@ -38,6 +38,8 @@ import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.net.FireCrimsonSku
 import dev.caecorthus.sparkdlc.util.StaggeredSweep;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.api.event.GameEvents;
+import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -150,6 +152,35 @@ public final class BoundSetAnyHolderGameTest implements FabricGameTest {
             check(!cooling.dead(cooling.other), "a bell on cooldown tolls for nobody, whoever holds it");
         } finally {
             cooling.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Only the spectator joins the world. Fire Wathe's events directly so its inventory wipe cannot mask a missed pass.
+     * 只有旁观者加入世界。直接触发 Wathe 事件，以免 Wathe 清空背包掩盖漏掉的清理。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void bellCleanupResetsOneHolderAndFinalizesWorldSpectators(TestContext context) {
+        Round round = new Round(context, "bell_reset", false);
+        try {
+            round.join();
+            round.other.changeGameMode(GameMode.SPECTATOR);
+            check(round.other.isSpectator(), "the other holder is a spectator");
+            Item bell = SparkDlcItems.tollBell();
+            round.hold(bell);
+            round.other.getInventory().setStack(0, new ItemStack(bell));
+
+            ResetPlayer.EVENT.invoker().onReset(round.holder);
+            check(count(round.holder, bell) == 0 && count(round.other, bell) == 1,
+                    "a lobby reset takes only the reset player's bell");
+
+            round.hold(bell);
+            GameEvents.ON_FINISH_FINALIZE.invoker().onFinishFinalize(round.world, round.game);
+            check(count(round.other, bell) == 0 && count(round.holder, bell) == 1,
+                    "finalization takes the spectator's bell but skips the holder outside the world");
+        } finally {
+            round.restore();
         }
         context.complete();
     }

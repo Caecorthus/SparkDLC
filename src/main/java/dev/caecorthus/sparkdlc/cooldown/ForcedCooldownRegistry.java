@@ -133,30 +133,49 @@ public final class ForcedCooldownRegistry {
         Item item = resolved.get();
         // The slot is only a snapshot: exemptions and possession are re-checked against the live player.
         // slot 只是快照：豁免与持有状态需对照实时玩家重新检查。
-        if (ITEMS.isExempt(item) || !carries(player, item)) {
-            return false;
-        }
-        ItemCooldownManager manager = player.getItemCooldownManager();
-        int current = ExactItemCooldowns.remainingTicks(manager, item);
-        OptionalInt target = extend
-                ? ForcedCooldownRules.extendTarget(current, ticks)
-                : ForcedCooldownRules.raiseTarget(current, ticks);
-        if (target.isPresent() && !ExactItemCooldowns.overwriteInPlace(player, item, target.getAsInt())) {
+        if (ITEMS.isExempt(item) || !carries(player, item) || ticks <= 0) {
             return false;
         }
         // Record the forced part on the live entry for clearItemKeepingForced: a raise is a floor from now (recorded
         // even when a longer natural cooldown covers it), an extend is appended after the `current` ticks.
         // 在实时条目上记录强制部分，供 clearItemKeepingForced 使用：raise 是自此刻起的下限（即使更长的自然冷却已覆盖
         // 也会记录），extend 追加在原有 `current` tick 之后。
+        return extend ? extendItem(player, item, ticks) : installFloor(player, item, ticks) == FloorResult.WRITTEN;
+    }
+
+    // A covered floor counts as restored after remove, but not as a write for raise or raiseAll.
+    // 已被覆盖的下限在 remove 后算恢复成功，但不计入 raise 或 raiseAll 的写入次数。
+    private enum FloorResult {
+        WRITTEN, COVERED, FAILED
+    }
+
+    private static FloorResult installFloor(ServerPlayerEntity player, Item item, int ticks) {
+        ItemCooldownManager manager = player.getItemCooldownManager();
+        int current = ExactItemCooldowns.remainingTicks(manager, item);
+        OptionalInt target = ForcedCooldownRules.raiseTarget(current, ticks);
+        if (target.isPresent() && !ExactItemCooldowns.overwriteInPlace(player, item, target.getAsInt())) {
+            return FloorResult.FAILED;
+        }
+        ItemCooldownEntryAccessor entry = ExactItemCooldowns.liveEntry(manager, item);
+        if (entry == null) {
+            return FloorResult.FAILED;
+        }
+        FORCED_ITEMS.raised(entry, ExactItemCooldowns.tick(manager), ticks);
+        return target.isPresent() ? FloorResult.WRITTEN : FloorResult.COVERED;
+    }
+
+    private static boolean extendItem(ServerPlayerEntity player, Item item, int ticks) {
+        ItemCooldownManager manager = player.getItemCooldownManager();
+        int current = ExactItemCooldowns.remainingTicks(manager, item);
+        OptionalInt target = ForcedCooldownRules.extendTarget(current, ticks);
+        if (target.isEmpty() || !ExactItemCooldowns.overwriteInPlace(player, item, target.getAsInt())) {
+            return false;
+        }
         ItemCooldownEntryAccessor entry = ExactItemCooldowns.liveEntry(manager, item);
         if (entry != null) {
-            if (extend) {
-                FORCED_ITEMS.extended(entry, current, ticks);
-            } else {
-                FORCED_ITEMS.raised(entry, ExactItemCooldowns.tick(manager), ticks);
-            }
+            FORCED_ITEMS.extended(entry, current, ticks);
         }
-        return target.isPresent();
+        return true;
     }
 
     /**
@@ -169,24 +188,12 @@ public final class ForcedCooldownRegistry {
         requireServerThread(player);
         Objects.requireNonNull(item, "item");
         ItemCooldownManager manager = player.getItemCooldownManager();
-        ItemCooldownEntryAccessor before = ExactItemCooldowns.liveEntry(manager, item);
-        int kept = before == null ? 0 : FORCED_ITEMS.keptTicks(
-                before, before.sparkdlc$getEndTick(), ExactItemCooldowns.tick(manager));
+        int kept = keptTicks(manager, item);
         manager.remove(item);
         if (kept <= 0) {
             return 0;
         }
-        int current = ExactItemCooldowns.remainingTicks(manager, item);
-        if (ForcedCooldownRules.raiseTarget(current, kept).isPresent()
-                && !ExactItemCooldowns.overwriteInPlace(player, item, kept)) {
-            return 0;
-        }
-        ItemCooldownEntryAccessor after = ExactItemCooldowns.liveEntry(manager, item);
-        if (after == null) {
-            return 0;
-        }
-        FORCED_ITEMS.raised(after, ExactItemCooldowns.tick(manager), kept);
-        return kept;
+        return installFloor(player, item, kept) == FloorResult.FAILED ? 0 : kept;
     }
 
     /**
@@ -199,10 +206,7 @@ public final class ForcedCooldownRegistry {
         Objects.requireNonNull(item, "item");
         ItemCooldownManager manager = player.getItemCooldownManager();
         int current = ExactItemCooldowns.remainingTicks(manager, item);
-        ItemCooldownEntryAccessor entry = ExactItemCooldowns.liveEntry(manager, item);
-        int kept = entry == null ? 0 : FORCED_ITEMS.keptTicks(
-                entry, entry.sparkdlc$getEndTick(), ExactItemCooldowns.tick(manager));
-        OptionalInt target = ForcedCooldownRules.shortenTarget(current, ticks, kept);
+        OptionalInt target = ForcedCooldownRules.shortenTarget(current, ticks, keptTicks(manager, item));
         if (target.isEmpty()) {
             return current;
         }
@@ -210,6 +214,12 @@ public final class ForcedCooldownRegistry {
             return clearItemKeepingForced(player, item);
         }
         return ExactItemCooldowns.overwriteInPlace(player, item, target.getAsInt()) ? target.getAsInt() : current;
+    }
+
+    private static int keptTicks(ItemCooldownManager manager, Item item) {
+        ItemCooldownEntryAccessor entry = ExactItemCooldowns.liveEntry(manager, item);
+        return entry == null ? 0 : FORCED_ITEMS.keptTicks(
+                entry, entry.sparkdlc$getEndTick(), ExactItemCooldowns.tick(manager));
     }
 
     private static List<Item> carriedItems(ServerPlayerEntity player) {

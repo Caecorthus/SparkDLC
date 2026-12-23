@@ -1,14 +1,11 @@
 package dev.caecorthus.sparkdlc.role.killer.bandit;
 
-import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
-import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
+import dev.caecorthus.sparkdlc.item.gun.PistolShotTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.item.BanditRevolverItem;
-import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialPistolShotService;
 import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -17,11 +14,8 @@ import dev.doctor4t.wathe.index.WatheSounds;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import dev.doctor4t.wathe.util.Scheduler;
 import dev.doctor4t.wathe.util.ShootMuzzleS2CPayload;
-import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.MinecraftServer;
@@ -85,12 +79,12 @@ public final class BanditRevolverShotService {
         if (state.rounds().isEmpty()) {
             return;
         }
-        double range = BanditRevolverRules.rangeBlocks(state.barrelPart())
-                + SerialPistolShotService.SERVER_RANGE_SLACK_BLOCKS;
-        ServerPlayerEntity candidate = claimedTarget(shooter, targetId, range);
+        // Same gates as the Serial Killer pistols, with this gun's reach. / 与连环杀手手枪相同的门槛，射程取本枪的射程。
+        PistolShotTarget claim = new PistolShotTarget(shooter, targetId,
+                BanditRevolverRules.rangeBlocks(state.barrelPart()));
         // The faction core drops a revolver shot at a protected player outright: no sound, record, cooldown or round.
         // 阵营核心对受保护玩家的左轮射击整包丢弃：无声音、无记录、无冷却，也不消耗子弹。
-        if (candidate != null && !SparkFactionApi.canAffectPlayer(shooter, candidate, GameConstants.DeathReasons.GUN)) {
+        if (claim.refusedByFaction()) {
             return;
         }
         ServerWorld world = shooter.getServerWorld();
@@ -98,23 +92,9 @@ public final class BanditRevolverShotService {
                 SoundCategory.PLAYERS, 0.5F, 1.0F + shooter.getRandom().nextFloat() * 0.1F - 0.05F);
         BanditRevolverItem.write(gun, state.withRoundFired());
 
-        // A placed reality anchor on the shot's line breaks (owner 2026-11-27): only for an accepted shot, within the
-        // barrel's own range, and only in front of the first block and of the claimed target. Nothing below changes.
-        // 弹道上已放置的现实稳定锚会被打掉（所有者 2026-11-27）：仅限已接受的射击，在枪管自身射程内，且必须位于第一个方块与
-        // 所声明目标之前。下方流程不变。
-        RealityAnchorHits.gunShot(shooter, targetId < 0 ? null : world.getEntityById(targetId),
-                BanditRevolverRules.rangeBlocks(state.barrelPart()));
-        if (candidate == null) {
-            // Non-player ids: a Magician puppet / Seeker device first, then a Partygoer; the shot stays a miss.
-            // 非玩家 id：先交给魔术师皮套/搜寻者设备，再看派对客；这一枪仍按未命中记录。
-            Entity entity = targetId < 0 ? null : world.getEntityById(targetId);
-            if (entity != null && !(entity instanceof PlayerEntity)) {
-                SparkRoleApi.hitGunWorldTarget(shooter, entity, gun, range);
-            }
-            PartygoerWeaponHits.onSerialPistolShot(shooter, entity, range);
-        }
-
-        ServerPlayerEntity target = candidate != null && isHittable(shooter, candidate) ? candidate : null;
+        // Non-player ids: a Magician puppet / Seeker device first, then a Partygoer; the shot stays a miss.
+        // 非玩家 id：先交给魔术师皮套/搜寻者设备，再看派对客；这一枪仍按未命中记录。
+        ServerPlayerEntity target = claim.resolve(world, gun);
         int hits = BanditRevolverRules.hits(state.barrelPart(), ammo);
         NbtCompound extra = new NbtCompound();
         extra.putString("ammo", ammo == null ? "" : ammo.key());
@@ -183,28 +163,5 @@ public final class BanditRevolverShotService {
             return null;
         }
         return stack;
-    }
-
-    /** Same gates as the Serial Killer pistols, with this gun's reach. / 与连环杀手手枪相同的门槛，射程取本枪的射程。 */
-    private static @Nullable ServerPlayerEntity claimedTarget(ServerPlayerEntity shooter, int targetId, double range) {
-        if (targetId < 0) {
-            return null;
-        }
-        Entity entity = shooter.getServerWorld().getEntityById(targetId);
-        if (!(entity instanceof ServerPlayerEntity target)
-                || target instanceof FakePlayer
-                || target == shooter
-                || target.isSpectator()
-                || target.distanceTo(shooter) > range) {
-            return null;
-        }
-        return target;
-    }
-
-    private static boolean isHittable(ServerPlayerEntity shooter, ServerPlayerEntity target) {
-        return GameFunctions.isPlayerAliveAndSurvival(target)
-                && (GameFunctions.isPlayerPlayingAndAlive(target)
-                || SparkRoleApi.isBoundKillerTargetingVendetta(shooter, target))
-                && SerialPistolShotService.hasLineOfSight(shooter, target);
     }
 }

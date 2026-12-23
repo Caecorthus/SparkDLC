@@ -1,18 +1,15 @@
 package dev.caecorthus.sparkdlc.role.neutral.criminalreasoner;
 
-import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcFactions;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.role.RoleWinPhase;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.net.OpenCriminalReasonerS2CPacket;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
-import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanWinService;
-import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendWinService;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderDoorRules;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderRules;
-import dev.caecorthus.sparkdlc.role.neutral.koko.KokoWinService;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
@@ -25,7 +22,6 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;
-import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.effect.StatusEffectInstance;
@@ -74,7 +70,7 @@ public final class CriminalReasonerRuntime {
      * 稳定契约：胜负监听器在 Wathe「首个非 null 生效」的 {@code CheckWinCondition} 上的阶段，排在魔人时刻、卡戎亡魂时刻与
      * 可可之后、默认阶段之前，因此默认阶段的 {@code block()}（杀意魔女、魔女阵营）无法盖住推理学家的胜利。
      */
-    public static final Identifier WIN_PHASE = SparkDLC.id("criminal_reasoner_win");
+    public static final Identifier WIN_PHASE = RoleWinPhase.CRIMINAL_REASONER.id();
 
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
     private static final Map<UUID, Long> COOLDOWN_UNTIL = new HashMap<>();
@@ -122,11 +118,7 @@ public final class CriminalReasonerRuntime {
         });
         GameEvents.ON_FINISH_INITIALIZE.register(CriminalReasonerRuntime::onRoundStart);
         KillPlayer.AFTER.register(CriminalReasonerRuntime::afterKill);
-        CheckWinCondition.EVENT.addPhaseOrdering(FiendWinService.PHASE, WIN_PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(FerrymanWinService.PHASE, WIN_PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(KokoWinService.PHASE, WIN_PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(WIN_PHASE, Event.DEFAULT_PHASE);
-        CheckWinCondition.EVENT.register(WIN_PHASE, CriminalReasonerRuntime::checkWin);
+        RoleWinPhase.CRIMINAL_REASONER.register(CriminalReasonerRuntime::checkWin);
         // Both logical sides, so the client predicts the same door answer and key cooldown.
         // 两个逻辑端都注册，客户端因此预测相同的开门结果与钥匙冷却。
         DoorInteraction.EVENT.register(CriminalReasonerRuntime::doorInteraction);

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.neutral.koko;
 
+import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -55,7 +56,7 @@ final class KokoSpeedService {
                 koko,
                 roundActive,
                 alive,
-                KokoStreamService.isControlled(player),
+                AbilityLocks.isControlled(player),
                 GrandWitchFearService.isPlayerFeared(player),
                 state.speedUnlocked());
         switch (verdict) {

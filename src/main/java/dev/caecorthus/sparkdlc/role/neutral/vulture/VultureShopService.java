@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.vulture;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverRules;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverService;
@@ -8,7 +9,6 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ShopStacks;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.doctor4t.wathe.api.event.CanSeeMoney;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.util.ShopEntry;
 import net.minecraft.entity.effect.StatusEffectInstance;
@@ -59,11 +59,7 @@ public final class VultureShopService {
         registered = true;
         CanSeeMoney.EVENT.register(VultureShopService::canSeeMoney);
         BuildShopEntries.EVENT.register(VultureShopService::buildShopEntries);
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                grantStarterGuns(serverWorld, game);
-            }
-        });
+        ServerRoundStart.registerDefault(VultureShopService::grantStarterGuns);
     }
 
     /** Synced role and death facts only, so both sides agree. / 只读取已同步的身份与死亡信息，两端结果一致。 */

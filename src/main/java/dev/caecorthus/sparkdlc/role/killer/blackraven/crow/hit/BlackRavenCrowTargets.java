@@ -4,8 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
-import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
-import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceService;
+import dev.caecorthus.sparkdlc.role.WeaponRay;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDamageRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceRaycast;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowEndReason;
@@ -25,10 +24,8 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
@@ -71,8 +68,6 @@ public final class BlackRavenCrowTargets {
      */
     public static final Identifier KILL_LINK_PROTECTION = SparkDLC.id("raven_crow_kill_link");
 
-    /** Search padding around a segment, covering every crow box it can touch. / 线段搜索外扩量。 */
-    private static final double SEARCH_PADDING = 1.0;
     /** Pending kill links: owner UUID → the substituted crow, valid for one server tick. / 待生效的击杀链接，仅本刻有效。 */
     private static final Map<UUID, Substitution> SUBSTITUTIONS = new HashMap<>();
     /**
@@ -426,8 +421,8 @@ public final class BlackRavenCrowTargets {
             if (!MagicianPuppetHits.isHittablePuppet(attacker, puppet)) {
                 continue;
             }
-            double entry = BlackRavenCrowHitRules.entrySquared(start, end,
-                    List.of(puppet.getBoundingBox().expand(Math.max(0.0, growth))));
+            double entry = WeaponRay.entryDistanceSquared(start, end,
+                    puppet.getBoundingBox().expand(Math.max(0.0, growth)));
             if (entry >= 0.0 && entry < nearest) {
                 nearest = entry;
             }
@@ -437,7 +432,7 @@ public final class BlackRavenCrowTargets {
 
     /**
      * The device competitor of the crow step: the squared entry of the segment into the nearest live Seeker device
-     * {@code attacker} may break ({@link #breakableDeviceSquared}), lowered to the nearest live Bomber drone on the
+     * {@code attacker} may break ({@link SeekerDeviceRaycast#breakableDeviceSquared}), lowered to the nearest live Bomber drone on the
      * block-clipped segment when that drone is strictly nearer (read-only, {@code DroneWeaponHits.nearestDroneSquared});
      * +inf when neither is there. Nearest wins between drones and the crow: the crow step runs before the Seeker device
      * step and skips that step when the crow is strictly nearer than every competitor it measures here (the Hunter
@@ -446,7 +441,7 @@ public final class BlackRavenCrowTargets {
      * With it the crow loses to a nearer drone and the device step then breaks the drone as before. The USEC rifle and
      * the backblast already let a drone win (their crow step shrinks the reach the device step uses), so they do not
      * ask this.
-     * 乌鸦步骤的设备竞争对象：线段进入 {@code attacker} 可打坏的最近存活搜寻者设备处的平方距离（{@link #breakableDeviceSquared}），
+     * 乌鸦步骤的设备竞争对象：线段进入 {@code attacker} 可打坏的最近存活搜寻者设备处的平方距离（{@link SeekerDeviceRaycast#breakableDeviceSquared}），
      * 当按方块截断的线段上最近的存活炸弹客无人机严格更近时压低到该无人机（只读，{@code DroneWeaponHits.nearestDroneSquared}）；
      * 两者都没有时为正无穷。无人机与乌鸦之间最近者命中：乌鸦步骤在搜寻者设备步骤之前执行，乌鸦严格近于此处量取的所有竞争对象
      * （猎人猎枪、羽刃、手里剑 / 凋灵之首 / 药炮弹的逐刻扫掠、飞斧贯穿截断）时跳过设备步骤，而无人机只在该设备步骤内吸收，
@@ -454,44 +449,15 @@ public final class BlackRavenCrowTargets {
      * 尾焰已能让无人机胜出（其乌鸦步骤缩短了设备步骤使用的距离），因此不询问这里。
      */
     public static double deviceSquared(ServerPlayerEntity attacker, Vec3d start, Vec3d end) {
-        double device = breakableDeviceSquared(attacker, start, end);
+        double device = SeekerDeviceRaycast.breakableDeviceSquared(attacker, start, end);
         return BlackRavenCrowHitRules.nearerCompetitor(device, DroneWeaponHits.nearestDroneSquared(attacker, start, end));
-    }
-
-    /**
-     * Squared entry of the segment into the nearest live Seeker device {@code attacker} may break (margin-grown box,
-     * the device hooks' own measure); +inf when none. A device the attacker may not break is transparent, as in the
-     * device hooks.
-     * 线段进入 {@code attacker} 可打坏的最近存活搜寻者设备（按瞄准余量扩大，即设备钩子自身的量法）处的平方距离；没有时为
-     * 正无穷。攻击者不能打坏的设备是透明的，与设备钩子一致。
-     */
-    private static double breakableDeviceSquared(ServerPlayerEntity attacker, Vec3d start, Vec3d end) {
-        World world = attacker.getWorld();
-        List<SeekerDeviceEntity> devices = world.getEntitiesByClass(SeekerDeviceEntity.class,
-                new Box(start, end).expand(SEARCH_PADDING), device -> device.isAlive() && !device.isRemoved());
-        if (devices.isEmpty()) {
-            return Double.POSITIVE_INFINITY;
-        }
-        GameWorldComponent game = GameWorldComponent.KEY.get(world);
-        double nearest = Double.POSITIVE_INFINITY;
-        for (SeekerDeviceEntity device : devices) {
-            double entry = BlackRavenCrowHitRules.entrySquared(start, end,
-                    List.of(device.getBoundingBox().expand(Math.max(0.0, device.targetingMargin()))));
-            if (entry >= 0.0 && entry < nearest && !SeekerDeviceRaycast.isOwnDevice(attacker, device)
-                    && SeekerDamageRules.mayBreak(attacker, SeekerDeviceService.findOwner(device), game)) {
-                nearest = entry;
-            }
-        }
-        return nearest;
     }
 
     // ---- Geometry helpers / 几何辅助 ----
 
     /** {@code end} cut at the first COLLIDER block. / 在第一个 COLLIDER 方块处截断的终点。 */
     public static Vec3d clipToBlocks(World world, Vec3d start, Vec3d end, Entity context) {
-        HitResult block = world.raycast(new RaycastContext(start, end, RaycastContext.ShapeType.COLLIDER,
-                RaycastContext.FluidHandling.NONE, context));
-        return block.getType() == HitResult.Type.MISS ? end : block.getPos();
+        return WeaponRay.clipToBlocks(world, start, end, context);
     }
 
     /**

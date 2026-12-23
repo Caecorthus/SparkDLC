@@ -78,15 +78,77 @@ public final class FerrymanMomentService {
     private static boolean registered;
 
     private static final class Invitation {
-        final ServerPlayerEntity owner;
-        final int wanted;
-        final Map<ServerPlayerEntity, UUID> waiting = new LinkedHashMap<>();
-        final Set<UUID> accepted = new LinkedHashSet<>();
-        boolean paying;
+        private final ServerPlayerEntity owner;
+        private final int wanted;
+        private final Map<ServerPlayerEntity, UUID> waiting = new LinkedHashMap<>();
+        private final Set<UUID> accepted = new LinkedHashSet<>();
+        private boolean paying;
 
-        Invitation(ServerPlayerEntity owner, int wanted) {
+        private Invitation(ServerPlayerEntity owner, int wanted) {
             this.owner = owner;
             this.wanted = wanted;
+        }
+
+        static boolean open(ServerWorld world, ServerPlayerEntity owner, int wanted, List<ServerPlayerEntity> candidates) {
+            // The quota limits acceptances, not invitations. / 名额限制的是复活人数，而不是收到邀请的人数。
+            Invitation invite = new Invitation(owner, wanted);
+            for (ServerPlayerEntity soul : candidates) {
+                UUID token = RevivalOffers.offer(soul, accepted -> onReply(world, invite, soul, accepted));
+                if (token != null) {
+                    invite.waiting.put(soul, token);
+                }
+            }
+            if (invite.waiting.isEmpty()) {
+                return false;
+            }
+            INVITATIONS.put(world, invite);
+            return true;
+        }
+
+        /** Only the reply that ends the wait may resume the purchase. / 只有结束等待的那次答复可以继续购买。 */
+        boolean recordReply(ServerPlayerEntity soul, boolean consent) {
+            if (paying || waiting.remove(soul) == null) {
+                return false;
+            }
+            if (consent) {
+                accepted.add(soul.getUuid());
+            }
+            if (accepted.size() < wanted && !waiting.isEmpty()) {
+                return false;
+            }
+            paying = true;
+            return true;
+        }
+
+        boolean isPayingFor(ServerPlayerEntity buyer) {
+            return owner == buyer && paying;
+        }
+
+        boolean hasConsent() {
+            return !accepted.isEmpty();
+        }
+
+        List<ServerPlayerEntity> consentingSouls(List<ServerPlayerEntity> eligible) {
+            // Raise in the order of consent, not of ferrying. / 按同意的先后复活，而不是按摆渡的先后。
+            Map<UUID, ServerPlayerEntity> byId = new HashMap<>();
+            for (ServerPlayerEntity soul : eligible) {
+                byId.put(soul.getUuid(), soul);
+            }
+            List<ServerPlayerEntity> souls = new ArrayList<>();
+            for (UUID id : accepted) {
+                ServerPlayerEntity soul = byId.get(id);
+                if (soul != null && !FinalDeaths.isSealed(id)) {
+                    souls.add(soul);
+                }
+            }
+            return souls;
+        }
+
+        void withdraw(ServerWorld world) {
+            // Detach first: cancel replies false synchronously. / 先移除邀约，撤回会同步回调拒绝。
+            if (INVITATIONS.remove(world, this)) {
+                waiting.forEach(RevivalOffers::cancel);
+            }
         }
     }
 
@@ -142,7 +204,9 @@ public final class FerrymanMomentService {
         ServerWorld world = owner.getServerWorld();
         Invitation current = INVITATIONS.get(world);
         if (current != null) {
-            if (current.owner == owner && current.paying) return null;
+            if (current.isPayingFor(owner)) {
+                return null;
+            }
             return ShopPurchase.PurchaseResult.deny("message.sparkdlc.revive_offer.pending");
         }
         if (!FerrymanParticipation.isActiveFerryman(owner) || FerrymanMomentWorldComponent.get(world).isActive()) {
@@ -161,24 +225,16 @@ public final class FerrymanMomentService {
         var candidates = eligibleSouls(world, game, FerrymanPlayerComponent.KEY.get(owner));
         if (candidates.isEmpty()) return ShopPurchase.PurchaseResult.deny(DENIED_KEY);
         int wanted = FerrymanMomentRules.soulTarget(game.getAllPlayers().size(), candidates.size());
-        // The quota limits acceptances, not invitations. / 名额限制的是复活人数，而不是收到邀请的人数。
-        var invite = new Invitation(owner, wanted);
-        for (ServerPlayerEntity soul : candidates) {
-            UUID token = RevivalOffers.offer(soul, accepted -> onReply(world, invite, soul, accepted));
-            if (token != null) invite.waiting.put(soul, token);
+        if (!Invitation.open(world, owner, wanted, candidates)) {
+            return ShopPurchase.PurchaseResult.deny(DENIED_KEY);
         }
-        if (invite.waiting.isEmpty()) return ShopPurchase.PurchaseResult.deny(DENIED_KEY);
-        INVITATIONS.put(world, invite);
         return ShopPurchase.PurchaseResult.deny("message.sparkdlc.revive_offer.pending");
     }
 
     private static void onReply(ServerWorld world, Invitation invite, ServerPlayerEntity soul, boolean accepted) {
-        if (INVITATIONS.get(world) != invite || invite.paying) return;
-        invite.waiting.remove(soul);
-        if (accepted) invite.accepted.add(soul.getUuid());
-        if (invite.accepted.size() < invite.wanted && !invite.waiting.isEmpty()) return;
-
-        invite.paying = true;
+        if (INVITATIONS.get(world) != invite || !invite.recordReply(soul, accepted)) {
+            return;
+        }
         try {
             // The last pending offers are also withdrawn (answered false) when the round leaves ACTIVE; Wathe still
             // counts STOPPING as playing, so without this gate the moment would be bought and souls raised on the
@@ -188,7 +244,7 @@ public final class FerrymanMomentService {
             if (GameWorldComponent.KEY.get(world).getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
                     || !FerrymanParticipation.isActiveFerryman(invite.owner)
                     || player(world.getServer(), invite.owner.getUuid()) != invite.owner) return;
-            if (invite.accepted.isEmpty()) {
+            if (!invite.hasConsent()) {
                 invite.owner.sendMessage(Text.translatable("message.sparkdlc.revive_offer.denied"), true);
                 return;
             }
@@ -203,13 +259,8 @@ public final class FerrymanMomentService {
             }
         } finally {
             // Filling the quota can leave other prompts open. / 名额满时可能仍有人尚未答复。
-            cancelInvitations(world);
+            invite.withdraw(world);
         }
-    }
-
-    private static void cancelInvitations(ServerWorld world) {
-        Invitation invite = INVITATIONS.remove(world);
-        if (invite != null) invite.waiting.forEach(RevivalOffers::cancel);
     }
 
     /** Shop predicate: true means the purchase went through. / 商店谓词：返回 true 表示购买完成。 */
@@ -227,23 +278,17 @@ public final class FerrymanMomentService {
             return false;
         }
         Invitation invite = INVITATIONS.get(world);
-        if (invite == null || !invite.paying || invite.owner != ferryman) return false;
+        if (invite == null || !invite.isPayingFor(ferryman)) {
+            return false;
+        }
         // Decree Mage 禁止复活, asked again now that the answers are in (the domain may have opened meanwhile): the
         // purchase is refused, so nothing is charged and no soul rises.
         // 律令法师“禁止复活”，答复齐备后再问一次（期间领域可能已出现）：购买被拒绝，因此不扣费，也没有亡魂起身。
         if (DecreeEntryGates.refuseRevival(ferryman, world, ferryman.getPos())) {
             return false;
         }
-        eligible.removeIf(soul -> !invite.accepted.contains(soul.getUuid()) || FinalDeaths.isSealed(soul.getUuid()));
-        // Raise in the order of consent, not of ferrying. / 按同意的先后复活，而不是按摆渡的先后。
-        List<UUID> consentOrder = new ArrayList<>(invite.accepted);
-        eligible.sort(java.util.Comparator.comparingInt(soul -> consentOrder.indexOf(soul.getUuid())));
-        int wanted = invite.wanted;
         Set<UUID> revived = new LinkedHashSet<>();
-        for (ServerPlayerEntity soul : eligible) {
-            if (revived.size() >= wanted) {
-                break;
-            }
+        for (ServerPlayerEntity soul : invite.consentingSouls(eligible)) {
             if (reviveAsSoul(soul, ferryman, game, component)) {
                 revived.add(soul.getUuid());
             }
@@ -451,7 +496,9 @@ public final class FerrymanMomentService {
             FerrymanMomentWorldComponent moment = FerrymanMomentWorldComponent.get(world);
             Invitation invite = INVITATIONS.get(world);
             if (invite != null && (player(server, invite.owner.getUuid()) != invite.owner
-                    || !FerrymanParticipation.isActiveFerryman(invite.owner))) cancelInvitations(world);
+                    || !FerrymanParticipation.isActiveFerryman(invite.owner))) {
+                invite.withdraw(world);
+            }
             if (!moment.isActive()) continue;
             ServerPlayerEntity owner = player(server, moment.owner());
             boolean ownerActive = owner != null && FerrymanParticipation.isActiveFerryman(owner);
@@ -532,7 +579,10 @@ public final class FerrymanMomentService {
 
     /** Ends the moment without killing anyone (round boundary, server stop). / 结束时刻且不击杀任何人（回合边界、停服）。 */
     public static void end(ServerWorld world) {
-        cancelInvitations(world);
+        Invitation invite = INVITATIONS.get(world);
+        if (invite != null) {
+            invite.withdraw(world);
+        }
         clearMoment(world, FerrymanMomentWorldComponent.get(world));
     }
 

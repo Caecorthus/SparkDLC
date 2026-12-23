@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.barbarian;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -62,7 +63,7 @@ public final class BarbarianComponent implements AutoSyncedComponent {
 
     /** Ticks until Smoke Breath is ready at world time {@code now}; 0 when ready. / 距烟雾吐息就绪的刻数，就绪为 0。 */
     public int smokeCooldownRemaining(long now) {
-        return (int) Math.clamp(smokeReadyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(smokeReadyTick, now);
     }
 
     /** Server only: moves the ready tick and syncs a change. / 仅服务端：设置就绪刻，有变化时同步。 */

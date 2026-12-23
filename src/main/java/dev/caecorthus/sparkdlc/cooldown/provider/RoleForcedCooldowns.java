@@ -12,6 +12,8 @@ import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.purify.PurifyA
 import dev.caecorthus.sparkdlc.role.civilian.athlete.AthleteComponent;
 import dev.caecorthus.sparkdlc.role.civilian.athlete.AthleteRules;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindComponent;
+import dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent;
+import dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRoles;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPair;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
@@ -74,9 +76,13 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 import org.agmas.noellesroles.assassin.AssassinPlayerComponent;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.IntSupplier;
+import java.util.function.Predicate;
 
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
@@ -98,8 +104,8 @@ import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostComponent;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
 
-import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownStore.anyGameStatus;
-import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownStore.whileActive;
+import static dev.caecorthus.sparkdlc.cooldown.provider.RoleSkillCounters.activeRole;
+import static dev.caecorthus.sparkdlc.cooldown.provider.RoleSkillCounters.whileActive;
 
 /**
  * Registers the cooldown counters of the mod's own roles and of NoellesRoles with the forced-cooldown contract
@@ -107,11 +113,11 @@ import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownS
  * one monotonic API instead of each counter. Called once from {@code SparkDLC#registerOwnRoleGameplay}. The store order is
  * observable (it is the {@code ForcedCooldowns.slots} order) and must stay stable. NoellesRoles is a hard dependency.
  * Stores that override a {@code RoleSkillCooldownStore} default keep their own class; the others are built here from
- * {@link SimpleRoleSkillCooldownStore}, each with its own round gate and write kind.
+ * {@link RoleSkillCounters}, each with its own round gate and write kind.
  * 将本模组职业与 NoellesRoles 的冷却计数注册到强制冷却契约（cooldown.api），使对他人强制冷却的功能
  * （惩罚、光环）经由统一的单调 API 写入，而不是逐个写各计数。由 SparkDLC#registerOwnRoleGameplay 调用一次。存储顺序可观察
  * （即 ForcedCooldowns.slots 的顺序），必须保持稳定。NoellesRoles 是硬依赖。覆盖了 RoleSkillCooldownStore 默认方法的存储
- * 保留各自的类；其余存储在此由 SimpleRoleSkillCooldownStore 构建，各自声明回合门控与写入方式。
+ * 保留各自的类；其余存储在此由 RoleSkillCounters 构建，各自声明回合门控与写入方式。
  */
 public final class RoleForcedCooldowns {
     static final Identifier ORTHOPEDIST_ID = SparkDLC.id("orthopedist");
@@ -225,7 +231,7 @@ public final class RoleForcedCooldowns {
                 mediumSeance(),
                 // Charon pardon (shared key G, PR #202), store 23, appended after the Medium's 通灵.
                 // 卡戎宽恕（共享 G 键，PR #202），第 23 个存储，追加在通灵师通灵之后。
-                ferrymanPardon(),
+                pardon(FERRYMAN_PARDON_ID, FerrymanRules::isFerryman, () -> FerrymanRules.PARDON_COOLDOWN_TICKS),
                 // Charon ferry (Role Skill 2, PR #202), store 24, appended after the Charon's pardon.
                 // 卡戎摆渡（职业技能 2，PR #202），第 24 个存储，追加在卡戎宽恕之后。
                 ferrymanFerry(),
@@ -264,12 +270,7 @@ public final class RoleForcedCooldowns {
                 // Discoverer Night Vision (shared key G, PR #12), store 35, appended after 狮身豪's 豪气冲天.
                 // 探索者夜视（共享 G 键，PR #12），第 35 个存储，追加在狮身豪豪气冲天之后。
                 discovererNightVision(),
-                SimpleRoleSkillCooldownStore.raisedReadyTick(
-                        DualFacedRoles.AVENGER,
-                        whileActive((game, player) -> DualFacedRoles.is(game.getRole(player), DualFacedRoles.AVENGER)),
-                        player -> (int) Math.clamp(DualFacedPair.KEY.get(player).revealReady() - player.getWorld().getTime(), 0L, Integer.MAX_VALUE),
-                        () -> DualFacedPair.REVEAL_COOLDOWN, DualFacedPair.KEY::get,
-                        DualFacedPair::revealReady, DualFacedPair::setRevealReady),
+                avengerReveal(),
                 // 夏目安安 Book Fangs (Role Skill 2, 2026-12-04), store 37, appended after the Dual-Faced Avenger reveal.
                 // 夏目安安书页尖牙（职业技能 2，2026-12-04），第 37 个存储，追加在双面人复仇者揭示之后。
                 natsumeBookFangs(),
@@ -317,14 +318,16 @@ public final class RoleForcedCooldowns {
                 // Conductor's door control.
                 // 律令法师的施放（共享 G 键打开词库，2026-12-09），第 51 个存储，追加在列车长的车门控制之后。
                 decreeMageCast(),
-                SimpleRoleSkillCooldownStore.exact(
-                        SparkDLC.id("saint_pardon"),
-                        whileActive((game, player) -> SaintRules.isSaint(game.getRole(player))
-                                && !FerrymanPlayerComponent.KEY.get(player).isPardoning()),
-                        player -> FerrymanPlayerComponent.KEY.get(player).cooldownTicks(),
-                        () -> SaintRules.PARDON_COOLDOWN_TICKS,
-                        (player, ticks) -> FerrymanPlayerComponent.KEY.get(player).setCooldown(ticks))
+                pardon(SparkDLC.id("saint_pardon"), SaintRules::isSaint, () -> SaintRules.PARDON_COOLDOWN_TICKS)
         );
+    }
+
+    private static RoleSkillCooldownStore avengerReveal() {
+        return RoleSkillCounters.raisedReadyTick(
+                DualFacedRoles.AVENGER,
+                activeRole(role -> DualFacedRoles.is(role, DualFacedRoles.AVENGER)),
+                () -> DualFacedPair.REVEAL_COOLDOWN, DualFacedPair.KEY::get,
+                DualFacedPair::revealReady, DualFacedPair::setRevealReady);
     }
 
     /**
@@ -336,17 +339,13 @@ public final class RoleForcedCooldowns {
      * 组件中。ACTIVE 回合且为真实职业（与 ConductorDoorControlService 的职业与回合门控一致）。没有开局冷却；标准冷却 120 秒，
      * 自施放起算。写入只会推后就绪刻。
      */
-    static SimpleRoleSkillCooldownStore conductorDoorControl() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
-                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules.DOOR_CONTROL_SKILL_ID,
-                whileActive((game, player) -> dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules
-                        .isConductor(game.getRole(player))),
-                player -> dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent.KEY.get(player)
-                        .cooldownRemaining(player.getServerWorld().getTime()),
-                () -> dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules.DOOR_CONTROL_COOLDOWN_TICKS,
-                player -> dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent.KEY.get(player),
-                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent::readyTick,
-                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent::setReadyTick);
+    private static RoleSkillCooldownStore conductorDoorControl() {
+        return RoleSkillCounters.raisedReadyTick(
+                ConductorRules.DOOR_CONTROL_SKILL_ID,
+                activeRole(ConductorRules::isConductor),
+                () -> ConductorRules.DOOR_CONTROL_COOLDOWN_TICKS,
+                player -> ConductorComponent.KEY.get(player),
+                ConductorComponent::readyTick, ConductorComponent::setReadyTick);
     }
 
     /**
@@ -358,15 +357,13 @@ public final class RoleForcedCooldowns {
      * ACTIVE 回合且为真实职业（与 DecreeMageCastService 的职业与回合门控一致）。剩余时间计到就绪刻，因此包含 80 秒开局冷却；
      * 标准冷却为每次颁布律令之后的 65 秒。写入只会推后就绪刻。
      */
-    static SimpleRoleSkillCooldownStore decreeMageCast() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore decreeMageCast() {
+        return RoleSkillCounters.raisedReadyTick(
                 DecreeMageRules.CAST_SKILL_ID,
-                whileActive((game, player) -> DecreeMageRules.isDecreeMage(game.getRole(player))),
-                player -> DecreeMageComponent.KEY.get(player).cooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(DecreeMageRules::isDecreeMage),
                 () -> DecreeMageRules.CAST_COOLDOWN_TICKS,
                 player -> DecreeMageComponent.KEY.get(player),
-                DecreeMageComponent::readyTick,
-                DecreeMageComponent::setReadyTick);
+                DecreeMageComponent::readyTick, DecreeMageComponent::setReadyTick);
     }
 
     /**
@@ -378,15 +375,13 @@ public final class RoleForcedCooldowns {
      * ACTIVE 回合且为真实职业（与 TomatoHeadTransformService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次变身之后的 90 秒，
      * 自施放起算。写入只会推后就绪刻。
      */
-    static SimpleRoleSkillCooldownStore tomatoHeadTransform() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore tomatoHeadTransform() {
+        return RoleSkillCounters.raisedReadyTick(
                 TomatoHeadRules.TRANSFORM_SKILL_ID,
-                whileActive((game, player) -> TomatoHeadRules.isTomatoHead(game.getRole(player))),
-                player -> TomatoHeadComponent.KEY.get(player).cooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(TomatoHeadRules::isTomatoHead),
                 () -> TomatoHeadRules.TRANSFORM_COOLDOWN_TICKS,
                 player -> TomatoHeadComponent.KEY.get(player),
-                TomatoHeadComponent::readyTick,
-                TomatoHeadComponent::setReadyTick);
+                TomatoHeadComponent::readyTick, TomatoHeadComponent::setReadyTick);
     }
 
     /**
@@ -399,15 +394,13 @@ public final class RoleForcedCooldowns {
      * 且为真实职业（与 JotaroTimeStopService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次成功开始的时停之后的 240 秒。
      * 写入只把就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore jotaroTimeStop() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore jotaroTimeStop() {
+        return RoleSkillCounters.raisedReadyTick(
                 JotaroRules.TIME_STOP_SKILL_ID,
-                whileActive((game, player) -> JotaroRules.isJotaro(game.getRole(player))),
-                player -> JotaroComponent.KEY.get(player).timeStopCooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(JotaroRules::isJotaro),
                 () -> JotaroRules.TIME_STOP_COOLDOWN_TICKS,
                 player -> JotaroComponent.KEY.get(player),
-                JotaroComponent::timeStopReadyTick,
-                JotaroComponent::setTimeStopReadyTick);
+                JotaroComponent::timeStopReadyTick, JotaroComponent::setTimeStopReadyTick);
     }
 
     /**
@@ -417,15 +410,13 @@ public final class RoleForcedCooldowns {
      * 迪奥时停的冷却（2026-12-09，存储 49），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:dio_player} 组件中。由 ACTIVE
      * 回合与真实职业决定；强制冷却只会把就绪刻推后，从不改动充能。
      */
-    static SimpleRoleSkillCooldownStore dioTimeStop() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore dioTimeStop() {
+        return RoleSkillCounters.raisedReadyTick(
                 DioRules.TIME_STOP_SKILL_ID,
-                whileActive((game, player) -> DioRules.isDio(game.getRole(player))),
-                player -> DioComponent.KEY.get(player).timeStopCooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(DioRules::isDio),
                 () -> DioRules.TIME_STOP_COOLDOWN_TICKS,
                 player -> DioComponent.KEY.get(player),
-                DioComponent::timeStopReadyTick,
-                DioComponent::setTimeStopReadyTick);
+                DioComponent::timeStopReadyTick, DioComponent::setTimeStopReadyTick);
     }
 
     /**
@@ -438,15 +429,13 @@ public final class RoleForcedCooldowns {
      * 回合且为真实职业（与 BarbarianSmokeService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次成功吐息之后的 60 秒。写入只把
      * 就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore barbarianSmokeBreath() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore barbarianSmokeBreath() {
+        return RoleSkillCounters.raisedReadyTick(
                 BarbarianRules.SMOKE_SKILL_ID,
-                whileActive((game, player) -> BarbarianRules.isBarbarian(game.getRole(player))),
-                player -> BarbarianComponent.KEY.get(player).smokeCooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(BarbarianRules::isBarbarian),
                 () -> BarbarianRules.SMOKE_COOLDOWN_TICKS,
                 player -> BarbarianComponent.KEY.get(player),
-                BarbarianComponent::smokeReadyTick,
-                BarbarianComponent::setSmokeReadyTick);
+                BarbarianComponent::smokeReadyTick, BarbarianComponent::setSmokeReadyTick);
     }
 
     /**
@@ -459,17 +448,13 @@ public final class RoleForcedCooldowns {
      * 回合且为真实职业（与 CatNecromancerReviveService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次成功复活之后的 120 秒。
      * 写入只把就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore catNecromancerRevive() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore catNecromancerRevive() {
+        return RoleSkillCounters.raisedReadyTick(
                 CatNecromancerRules.REVIVE_SKILL_ID,
-                whileActive((game, player) -> CatNecromancerRules.isCatNecromancer(game.getRole(player))),
-                player -> CatNecromancerComponent.KEY.get(player)
-                        .reviveCooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(CatNecromancerRules::isCatNecromancer),
                 () -> CatNecromancerRules.REVIVE_COOLDOWN_TICKS,
                 player -> CatNecromancerComponent.KEY.get(player),
-                CatNecromancerComponent::reviveReadyTick,
-                CatNecromancerComponent::setReviveReadyTick
-        );
+                CatNecromancerComponent::reviveReadyTick, CatNecromancerComponent::setReviveReadyTick);
     }
 
     /**
@@ -478,15 +463,13 @@ public final class RoleForcedCooldowns {
      * 蕾米莉亚的转换：两次把玩家变成仆从之间的 120 秒（存储 43）。时钟是她自己的 {@code RemiliaComponent}；强制值从不缩短它
      * （抬高就绪时刻，与猫娘召唤师的相同）。
      */
-    static SimpleRoleSkillCooldownStore remiliaConvert() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore remiliaConvert() {
+        return RoleSkillCounters.raisedReadyTick(
                 RemiliaRules.CONVERT_SKILL_ID,
-                whileActive((game, player) -> RemiliaRules.isRemilia(game.getRole(player))),
-                player -> RemiliaComponent.KEY.get(player).convertCooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(RemiliaRules::isRemilia),
                 () -> RemiliaRules.CONVERT_COOLDOWN_TICKS,
                 player -> RemiliaComponent.KEY.get(player),
-                RemiliaComponent::convertReadyTick,
-                RemiliaComponent::setConvertReadyTick);
+                RemiliaComponent::convertReadyTick, RemiliaComponent::setConvertReadyTick);
     }
 
     /**
@@ -502,15 +485,14 @@ public final class RoleForcedCooldowns {
      * {@code max(20, 50 - N)} 秒（N 为开局人数）；存储取标准冷却时没有玩家可问，因此标准冷却按 20 人代入公式（30 秒）。setter 为
      * 精确写入（下限为 0）并同步给本人。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore sackGhostDraw() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore sackGhostDraw() {
+        return RoleSkillCounters.exact(
                 SackGhostRules.DRAW_SKILL_ID,
                 whileActive((game, player) -> SackGhostRules.isSackGhost(game.getRole(player))
                         && SackGhostComponent.KEY.get(player).started()),
-                player -> SackGhostComponent.KEY.get(player).drawCooldown(),
                 () -> SackGhostRules.DRAW_COOLDOWN_NOMINAL_TICKS,
-                (player, ticks) -> SackGhostComponent.KEY.get(player).setDrawCooldown(ticks)
-        );
+                player -> SackGhostComponent.KEY.get(player),
+                SackGhostComponent::drawCooldown, SackGhostComponent::setDrawCooldown);
     }
 
     /**
@@ -523,16 +505,15 @@ public final class RoleForcedCooldowns {
      * 里世界：进行中的里世界绝不强制（支配者进行中标记的先例），其冷却在结束时写入。标准冷却为里世界之后的 120 秒。setter 为精确
      * 写入（下限为 0）并同步给本人。阶段门槛（不低于 3）不属于存储：未达阶段时计数为 0，被强制的值只是等到解锁。
      */
-    static SimpleRoleSkillCooldownStore sackGhostRealm() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore sackGhostRealm() {
+        return RoleSkillCounters.exact(
                 SackGhostRules.REALM_SKILL_ID,
                 whileActive((game, player) -> SackGhostRules.isSackGhost(game.getRole(player))
                         && SackGhostComponent.KEY.get(player).started()
                         && !SackGhostComponent.KEY.get(player).realmOpen()),
-                player -> SackGhostComponent.KEY.get(player).realmCooldown(),
                 () -> SackGhostRules.REALM_COOLDOWN_TICKS,
-                (player, ticks) -> SackGhostComponent.KEY.get(player).setRealmCooldown(ticks)
-        );
+                player -> SackGhostComponent.KEY.get(player),
+                SackGhostComponent::realmCooldown, SackGhostComponent::setRealmCooldown);
     }
 
     /**
@@ -542,12 +523,10 @@ public final class RoleForcedCooldowns {
      * 对立双刃闪避的冷却，以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:rival_blades_player} 组件中。ACTIVE 回合且处于进行中
      * 的决斗（按决斗行而非职业：闪避是决斗技能）。标准冷却为基础闪避冷却（巅峰阶位更短）。写入只把就绪刻推后，并同步。
      */
-    static SimpleRoleSkillCooldownStore rivalBladesDodge() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore rivalBladesDodge() {
+        return RoleSkillCounters.raisedReadyTick(
                 RivalBladesRules.DODGE_SKILL_ID,
                 whileActive((game, player) -> RivalDuelWorldComponent.isDueling(player)),
-                player -> RivalBladesPlayerComponent.KEY.get(player)
-                        .dodgeCooldownRemaining(player.getServerWorld().getTime()),
                 () -> RivalBladesRules.DODGE_COOLDOWN_TICKS,
                 player -> RivalBladesPlayerComponent.KEY.get(player),
                 RivalBladesPlayerComponent::dodgeReadyTick,
@@ -559,12 +538,10 @@ public final class RoleForcedCooldowns {
     }
 
     /** The heavy blow's cooldown, as the dodge's. / 重击的冷却，同闪避。 */
-    static SimpleRoleSkillCooldownStore rivalBladesHeavy() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore rivalBladesHeavy() {
+        return RoleSkillCounters.raisedReadyTick(
                 RivalBladesRules.HEAVY_SKILL_ID,
                 whileActive((game, player) -> RivalDuelWorldComponent.isDueling(player)),
-                player -> RivalBladesPlayerComponent.KEY.get(player)
-                        .heavyCooldownRemaining(player.getServerWorld().getTime()),
                 () -> RivalBladesRules.HEAVY_COOLDOWN_TICKS,
                 player -> RivalBladesPlayerComponent.KEY.get(player),
                 RivalBladesPlayerComponent::heavyReadyTick,
@@ -579,15 +556,13 @@ public final class RoleForcedCooldowns {
      * 「角争」's 45 s cooldown: an ACTIVE round and a duel winner (a row past DUELING, whatever its side, a Killer now
      * included). / 「角争」的 45 秒冷却：ACTIVE 回合且为决斗胜者（阶段已过 DUELING 的行，不论阵营，包括已成为杀手者）。
      */
-    static SimpleRoleSkillCooldownStore rivalBladesJiaoZheng() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore rivalBladesJiaoZheng() {
+        return RoleSkillCounters.raisedReadyTick(
                 RivalBladesRules.JIAO_ZHENG_SKILL_ID,
                 whileActive((game, player) -> {
                     RivalDuelWorldComponent.Duellist row = RivalDuelWorldComponent.entry(player);
                     return row != null && !row.dueling();
                 }),
-                player -> RivalBladesPlayerComponent.KEY.get(player)
-                        .jiaoZhengCooldownRemaining(player.getServerWorld().getTime()),
                 () -> RivalBladesRules.JIAO_ZHENG_COOLDOWN_TICKS,
                 player -> RivalBladesPlayerComponent.KEY.get(player),
                 RivalBladesPlayerComponent::jiaoZhengReadyTick,
@@ -611,17 +586,13 @@ public final class RoleForcedCooldowns {
      * 激活后的 75 秒。写入只经 {@code setNightVisionReadyTick} 把就绪刻推后，不改动“本局已使用”标记，因此强制冷却不会把第一次
      * 激活变成后续激活。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore discovererNightVision() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore discovererNightVision() {
+        return RoleSkillCounters.raisedReadyTick(
                 DISCOVERER_NIGHT_VISION_ID,
-                whileActive((game, player) -> DiscovererRules.isDiscoverer(game.getRole(player))),
-                player -> DiscovererComponent.KEY.get(player)
-                        .nightVisionCooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(DiscovererRules::isDiscoverer),
                 () -> DiscovererRules.NIGHT_VISION_COOLDOWN_TICKS,
                 player -> DiscovererComponent.KEY.get(player),
-                DiscovererComponent::nightVisionReadyTick,
-                DiscovererComponent::setNightVisionReadyTick
-        );
+                DiscovererComponent::nightVisionReadyTick, DiscovererComponent::setNightVisionReadyTick);
     }
 
     /**
@@ -636,17 +607,13 @@ public final class RoleForcedCooldowns {
      * 冷却；标准冷却为每次感染后的 10 秒。写入只经 {@code setInfectReadyTick} 把就绪刻推后。该技能没有物品，因此管理员
      * {@code clearCooldown}（只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore sphinxHaoInfect() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore sphinxHaoInfect() {
+        return RoleSkillCounters.raisedReadyTick(
                 SPHINX_HAO_INFECT_ID,
-                whileActive((game, player) -> SphinxHaoRules.isSphinxHao(game.getRole(player))),
-                player -> SphinxHaoPlayerComponent.KEY.get(player)
-                        .infectCooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(SphinxHaoRules::isSphinxHao),
                 () -> SphinxHaoRules.INFECT_COOLDOWN_TICKS,
                 player -> SphinxHaoPlayerComponent.KEY.get(player),
-                SphinxHaoPlayerComponent::infectReadyTick,
-                SphinxHaoPlayerComponent::setInfectReadyTick
-        );
+                SphinxHaoPlayerComponent::infectReadyTick, SphinxHaoPlayerComponent::setInfectReadyTick);
     }
 
     /**
@@ -660,18 +627,14 @@ public final class RoleForcedCooldowns {
      * 冷却为窗口结束后的 30 秒。写入只经 {@code setRoarReadyTick} 把就绪刻推后。没有物品，因此管理员 {@code clearCooldown}
      * 触及不到它。
      */
-    static SimpleRoleSkillCooldownStore sphinxHaoRoar() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore sphinxHaoRoar() {
+        return RoleSkillCounters.raisedReadyTick(
                 SPHINX_HAO_ROAR_ID,
                 whileActive((game, player) -> SphinxHaoRules.isSphinxHao(game.getRole(player))
                         && !player.getUuid().equals(SphinxHaoWorldComponent.KEY.get(player.getWorld()).roarCaster())),
-                player -> SphinxHaoPlayerComponent.KEY.get(player)
-                        .roarCooldownRemaining(player.getServerWorld().getTime()),
                 () -> SphinxHaoRules.ROAR_COOLDOWN_TICKS,
                 player -> SphinxHaoPlayerComponent.KEY.get(player),
-                SphinxHaoPlayerComponent::roarReadyTick,
-                SphinxHaoPlayerComponent::setRoarReadyTick
-        );
+                SphinxHaoPlayerComponent::roarReadyTick, SphinxHaoPlayerComponent::setRoarReadyTick);
     }
 
     /**
@@ -686,16 +649,13 @@ public final class RoleForcedCooldowns {
      * 冷却；标准冷却为每次推荐后的 70 秒。写入只经 {@code setSkillReadyTick} 把就绪刻推后。该技能没有物品，因此
      * 管理员 {@code clearCooldown}（只清手持物品）触及不到它；任务单不写物品冷却。
      */
-    static SimpleRoleSkillCooldownStore plannerRecommend() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore plannerRecommend() {
+        return RoleSkillCounters.raisedReadyTick(
                 PLANNER_RECOMMEND_ID,
-                whileActive((game, player) -> PlannerRules.isPlanner(game.getRole(player))),
-                player -> PlannerComponent.KEY.get(player).skillCooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(PlannerRules::isPlanner),
                 () -> PlannerRules.COOLDOWN_TICKS,
                 player -> PlannerComponent.KEY.get(player),
-                PlannerComponent::skillReadyTick,
-                PlannerComponent::setSkillReadyTick
-        );
+                PlannerComponent::skillReadyTick, PlannerComponent::setSkillReadyTick);
     }
 
     /**
@@ -711,15 +671,14 @@ public final class RoleForcedCooldowns {
      * 时间包含 90 秒开局冷却；标准冷却为技能结束后的 45 秒。setter 为精确写入（下限为 0）并同步给本人。该技能没有物品，因此
      * 管理员 {@code clearCooldown}（只清手持物品）触及不到它。绳索的打断冷却属于物品冷却，改由物品标准冷却表处理。
      */
-    static SimpleRoleSkillCooldownStore hiroReturn() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore hiroReturn() {
+        return RoleSkillCounters.exact(
                 HIRO_RETURN_ID,
                 whileActive((game, player) -> HiroRules.isHiro(game.getRole(player))
                         && !HiroReturnComponent.KEY.get(player).isWindowActive(player.getWorld().getTime())),
-                player -> HiroReturnComponent.KEY.get(player).getCooldownTicks(),
                 () -> HiroRules.RETURN_COOLDOWN_TICKS,
-                (player, ticks) -> HiroReturnComponent.KEY.get(player).setCooldownTicks(ticks)
-        );
+                player -> HiroReturnComponent.KEY.get(player),
+                HiroReturnComponent::getCooldownTicks, HiroReturnComponent::setCooldownTicks);
     }
 
     /**
@@ -737,16 +696,13 @@ public final class RoleForcedCooldowns {
      * 时也会保留更晚的就绪刻，因此绝不打断进行中的直播。尸体直播有自己的冷却，不属于此存储。该技能没有物品，因此管理员
      * {@code clearCooldown}（只清手持物品）触及不到它；应援棒已没有冷却（一次性）。
      */
-    static SimpleRoleSkillCooldownStore kokoStream() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore kokoStream() {
+        return RoleSkillCounters.raisedReadyTick(
                 KOKO_STREAM_ID,
-                whileActive((game, player) -> KokoRules.isKoko(game.getRole(player))),
-                player -> KokoComponent.KEY.get(player).cooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(KokoRules::isKoko),
                 () -> KokoRules.COOLDOWN_TICKS,
                 player -> KokoComponent.KEY.get(player),
-                KokoComponent::readyTick,
-                KokoComponent::setReadyTick
-        );
+                KokoComponent::readyTick, KokoComponent::setReadyTick);
     }
 
     /**
@@ -761,14 +717,12 @@ public final class RoleForcedCooldowns {
      * 60 秒（推理正确只有 5 秒的短冷却）。setter 为精确写入（0 即清除）。该技能没有物品，因此管理员
      * {@code clearCooldown}（只清手持物品）触及不到它；中立万能钥匙的开门冷却属于物品冷却，由物品标准冷却表处理。
      */
-    static SimpleRoleSkillCooldownStore criminalReasonerReasoning() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore criminalReasonerReasoning() {
+        return RoleSkillCounters.exact(
                 CRIMINAL_REASONER_REASONING_ID,
-                whileActive((game, player) -> CriminalReasonerRules.isReasoner(game.getRole(player))),
-                CriminalReasonerRuntime::reasoningCooldownTicks,
-                () -> CriminalReasonerRules.FAIL_COOLDOWN_TICKS,
-                CriminalReasonerRuntime::setReasoningCooldownTicks
-        );
+                activeRole(CriminalReasonerRules::isReasoner),
+                () -> CriminalReasonerRules.FAIL_COOLDOWN_TICKS, Function.identity(),
+                CriminalReasonerRuntime::reasoningCooldownTicks, CriminalReasonerRuntime::setReasoningCooldownTicks);
     }
 
     /**
@@ -787,14 +741,13 @@ public final class RoleForcedCooldowns {
      * 有自己的冷却与存储（{@link #mediumBlessing()}，第 29 个存储）；招魂没有冷却，也没有存储。该技能没有物品，因此
      * 管理员 {@code clearCooldown}（只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore mediumSeance() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore mediumSeance() {
+        return RoleSkillCounters.exact(
                 MEDIUM_SEANCE_ID,
-                whileActive((game, player) -> MediumRules.isMedium(game.getRole(player))),
-                player -> MediumPlayerComponent.KEY.get(player).getSeanceCooldownTicks(),
+                activeRole(MediumRules::isMedium),
                 () -> MediumRules.CD_AFTER_USE_TICKS,
-                (player, ticks) -> MediumPlayerComponent.KEY.get(player).startSeanceCooldown(ticks)
-        );
+                player -> MediumPlayerComponent.KEY.get(player),
+                MediumPlayerComponent::getSeanceCooldownTicks, MediumPlayerComponent::startSeanceCooldown);
     }
 
     /**
@@ -815,14 +768,13 @@ public final class RoleForcedCooldowns {
      * （下限为 0），只写加护冷却并同步给本人。该技能没有物品，因此管理员 {@code clearCooldown}
      * （只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore mediumBlessing() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore mediumBlessing() {
+        return RoleSkillCounters.exact(
                 MEDIUM_BLESSING_ID,
-                whileActive((game, player) -> MediumRules.isMedium(game.getRole(player))),
-                player -> MediumPlayerComponent.KEY.get(player).getBlessingCooldownTicks(),
+                activeRole(MediumRules::isMedium),
                 () -> MediumRules.blessingCooldownAfterUse(0),
-                (player, ticks) -> MediumPlayerComponent.KEY.get(player).startBlessingCooldown(ticks)
-        );
+                player -> MediumPlayerComponent.KEY.get(player),
+                MediumPlayerComponent::getBlessingCooldownTicks, MediumPlayerComponent::startBlessingCooldown);
     }
 
     /**
@@ -832,16 +784,14 @@ public final class RoleForcedCooldowns {
      * 骨科大夫正骨冷却，不限游戏状态；其公开 setter 为精确写入（下限为 0）并同步给本人。与 OrthopedistSkillService.use
      * 相同的自身门控，扮演骨科大夫的黑羽鸦同样计入。
      */
-    static SimpleRoleSkillCooldownStore orthopedist() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore orthopedist() {
+        return RoleSkillCounters.exact(
                 ORTHOPEDIST_ID,
                 // Widened by the Black Raven acting overlay; getRole stays raw. / 黑羽鸦扮演覆盖层会放宽此判定；getRole 仍为真实身份。
-                anyGameStatus(player -> GameWorldComponent.KEY.get(player.getWorld())
-                        .isRole(player, SparkDlcRoles.orthopedist())),
-                player -> OrthopedistPlayerComponent.KEY.get(player).getCooldownTicks(),
+                player -> GameWorldComponent.KEY.get(player.getWorld()).isRole(player, SparkDlcRoles.orthopedist()),
                 () -> OrthopedistRules.POST_USE_COOLDOWN_TICKS,
-                (player, ticks) -> OrthopedistPlayerComponent.KEY.get(player).setCooldownTicks(ticks)
-        );
+                player -> OrthopedistPlayerComponent.KEY.get(player),
+                OrthopedistPlayerComponent::getCooldownTicks, OrthopedistPlayerComponent::setCooldownTicks);
     }
 
     /**
@@ -849,14 +799,13 @@ public final class RoleForcedCooldowns {
      * {@code SaboteurAbilityService}; its public setter is exact and syncs to the owner.
      * 晋升破坏者的破坏技能冷却，不限游戏状态，门控与 SaboteurAbilityService 相同；其公开 setter 为精确写入并同步给本人。
      */
-    static SimpleRoleSkillCooldownStore saboteur() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore saboteur() {
+        return RoleSkillCounters.exact(
                 SABOTEUR_ID,
-                anyGameStatus(SaboteurRules::isActivePromotedSaboteur),
-                player -> SaboteurPlayerComponent.KEY.get(player).getCooldownTicks(),
+                SaboteurRules::isActivePromotedSaboteur,
                 () -> SaboteurRules.COOLDOWN_TICKS,
-                (player, ticks) -> SaboteurPlayerComponent.KEY.get(player).setCooldownTicks(ticks)
-        );
+                player -> SaboteurPlayerComponent.KEY.get(player),
+                SaboteurPlayerComponent::getCooldownTicks, SaboteurPlayerComponent::setCooldownTicks);
     }
 
     /**
@@ -866,14 +815,13 @@ public final class RoleForcedCooldowns {
      * NoellesRoles 刺客冷却（锁定 1.7.6：getCooldownTicks 与精确写入并同步的 setCooldown，因此由存储取下限 0），不限游戏状态，
      * 适用于真实职业或伪装中黑羽鸦的扮演职业（ForcedCooldownRoles）。
      */
-    static SimpleRoleSkillCooldownStore noellesAssassin() {
-        return SimpleRoleSkillCooldownStore.clampedAtZero(
+    private static RoleSkillCooldownStore noellesAssassin() {
+        return RoleSkillCounters.clampedAtZero(
                 NOELLES_ASSASSIN_ID,
-                anyGameStatus(player -> ForcedCooldownRoles.selfRoleIn(player, NOELLES_ASSASSIN_ROLES) != null),
-                player -> AssassinPlayerComponent.KEY.get(player).getCooldownTicks(),
+                player -> ForcedCooldownRoles.selfRoleIn(player, NOELLES_ASSASSIN_ROLES) != null,
                 () -> AssassinPlayerComponent.COOLDOWN_TICKS,
-                (player, ticks) -> AssassinPlayerComponent.KEY.get(player).setCooldown(ticks)
-        );
+                player -> AssassinPlayerComponent.KEY.get(player),
+                AssassinPlayerComponent::getCooldownTicks, AssassinPlayerComponent::setCooldown);
     }
 
     /**
@@ -887,12 +835,11 @@ public final class RoleForcedCooldowns {
      * 显示一致）；标准冷却为窗口之后的 45 秒。每次写入都只经 {@code setAttune} 把就绪刻推后（并同步本人），因此不改动窗口，
      * 也绝不缩短。
      */
-    static SimpleRoleSkillCooldownStore blindAttune() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore blindAttune() {
+        return RoleSkillCounters.raisedReadyTick(
                 BLIND_ATTUNE_ID,
                 whileActive((game, player) ->
                         BlindParticipants.isActiveBlind(player) && BlindLoadoutService.isGranted(player)),
-                player -> BlindComponent.KEY.get(player).attuneCooldownRemaining(player.getServerWorld().getTime()),
                 () -> BlindRules.ATTUNE_COOLDOWN_TICKS,
                 player -> BlindComponent.KEY.get(player),
                 BlindComponent::attuneReadyTick,
@@ -912,16 +859,13 @@ public final class RoleForcedCooldowns {
      * 判断的时刻中魔人。标准冷却为每次使用后的 30 秒。每次写入都只经 {@code setDashReadyTick} 把就绪刻推后（并重新同步），
      * 因此绝不缩短，也不改动进行中的速度 IV。
      */
-    static SimpleRoleSkillCooldownStore fiendDash() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore fiendDash() {
+        return RoleSkillCounters.raisedReadyTick(
                 FIEND_DASH_ID,
                 whileActive((game, player) -> FiendParticipation.isMomentFiend(player)),
-                player -> FiendMomentWorldComponent.get(player.getServerWorld()).dashCooldownTicks(),
                 () -> FiendRules.DASH_COOLDOWN_TICKS,
                 player -> FiendMomentWorldComponent.get(player.getServerWorld()),
-                FiendMomentWorldComponent::dashReadyTick,
-                FiendMomentWorldComponent::setDashReadyTick
-        );
+                FiendMomentWorldComponent::dashReadyTick, FiendMomentWorldComponent::setDashReadyTick);
     }
 
     /**
@@ -931,16 +875,13 @@ public final class RoleForcedCooldowns {
      * 运动员冲刺冷却，以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:athlete} 玩家组件中。与 AthleteDashService 的
      * 职业与回合门控一致：ACTIVE 回合且为真实运动员。标准冷却为每次冲刺后的 15 秒；写入只会把就绪刻推后。
      */
-    static SimpleRoleSkillCooldownStore athleteDash() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore athleteDash() {
+        return RoleSkillCounters.raisedReadyTick(
                 ATHLETE_DASH_ID,
-                whileActive((game, player) -> AthleteRules.isAthlete(game.getRole(player))),
-                player -> AthleteComponent.KEY.get(player).dashCooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(AthleteRules::isAthlete),
                 () -> AthleteRules.COOLDOWN_TICKS,
                 player -> AthleteComponent.KEY.get(player),
-                AthleteComponent::dashReadyTick,
-                AthleteComponent::setDashReadyTick
-        );
+                AthleteComponent::dashReadyTick, AthleteComponent::setDashReadyTick);
     }
 
     /**
@@ -953,15 +894,14 @@ public final class RoleForcedCooldowns {
      * 与她共享的魔女技能冷却分开。ACTIVE 回合、与 PurifyAbility 一致的真实职业门控，并要求已出师：净化只在出师后存在。
      * 标准冷却为每次使用后的 20 秒。每次写入都经 {@code raisePurifyCooldown}，只会延长并重新同步。
      */
-    static SimpleRoleSkillCooldownStore apprenticePurify() {
-        return SimpleRoleSkillCooldownStore.clampedAtZero(
+    private static RoleSkillCooldownStore apprenticePurify() {
+        return RoleSkillCounters.clampedAtZero(
                 APPRENTICE_PURIFY_ID,
                 whileActive((game, player) -> game.getRole(player) == SparkDlcRoles.apprenticeWitch()
                         && ApprenticePlayerComponent.KEY.get(player).isGraduated()),
-                player -> ApprenticePlayerComponent.KEY.get(player).getPurifyCooldownTicks(),
                 () -> PurifyAbility.COOLDOWN_TICKS,
-                (player, ticks) -> ApprenticePlayerComponent.KEY.get(player).raisePurifyCooldown(ticks)
-        );
+                player -> ApprenticePlayerComponent.KEY.get(player),
+                ApprenticePlayerComponent::getPurifyCooldownTicks, ApprenticePlayerComponent::raisePurifyCooldown);
     }
 
     /**
@@ -974,17 +914,16 @@ public final class RoleForcedCooldowns {
      * 一致按 id 判断真实职业。它阻止开始录制与开始播放；进行中的录制或播放不会被打断。标准冷却为每次使用后的 15 秒播放冷却。
      * 每次写入都经 {@code raiseCooldownTicks}，只会延长并重新同步，播放冷却也绝不缩短已抬高的值。
      */
-    static SimpleRoleSkillCooldownStore magician() {
-        return SimpleRoleSkillCooldownStore.clampedAtZero(
+    private static RoleSkillCooldownStore magician() {
+        return RoleSkillCounters.clampedAtZero(
                 MAGICIAN_ID,
                 whileActive((game, player) -> {
                     Role role = game.getRole(player);
                     return role != null && SparkDlcRoles.MAGICIAN_ID.equals(role.identifier());
                 }),
-                player -> MagicianPlayerComponent.KEY.get(player).cooldownTicks(),
                 () -> MagicianConstants.PLAYBACK_COOLDOWN_TICKS,
-                (player, ticks) -> MagicianPlayerComponent.KEY.get(player).raiseCooldownTicks(ticks)
-        );
+                player -> MagicianPlayerComponent.KEY.get(player),
+                MagicianPlayerComponent::cooldownTicks, MagicianPlayerComponent::raiseCooldownTicks);
     }
 
     /**
@@ -997,15 +936,14 @@ public final class RoleForcedCooldowns {
      * ACTIVE 回合、精确的真实职业并要求已解锁：切换只在完成两个任务后存在。标准冷却为每次召唤或收回后的 10 秒。setter 为
      * 精确写入（下限为 0）。赤首属于物品冷却，改由物品标准冷却表处理。
      */
-    static SimpleRoleSkillCooldownStore miniWitherToggle() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore miniWitherToggle() {
+        return RoleSkillCounters.exact(
                 MINI_WITHER_TOGGLE_ID,
                 whileActive((game, player) -> WitchMaidenRules.isWitchMaiden(game.getRole(player))
                         && MiniWitherPlayerComponent.KEY.get(player).isUnlocked()),
-                player -> MiniWitherPlayerComponent.KEY.get(player).getToggleCooldownTicks(),
                 () -> MiniWitherRules.TOGGLE_COOLDOWN_TICKS,
-                (player, ticks) -> MiniWitherPlayerComponent.KEY.get(player).setToggleCooldown(ticks)
-        );
+                player -> MiniWitherPlayerComponent.KEY.get(player),
+                MiniWitherPlayerComponent::getToggleCooldownTicks, MiniWitherPlayerComponent::setToggleCooldown);
     }
 
     /**
@@ -1020,15 +958,14 @@ public final class RoleForcedCooldowns {
      * 会话期间被强制提高的冷却照常倒数，会话结束只会延长它。化鸦没有物品，因此管理员
      * {@code clearCooldown}（只清手持物品）触及不到它，与小凋灵切换相同。
      */
-    static SimpleRoleSkillCooldownStore blackRavenCrow() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore blackRavenCrow() {
+        return RoleSkillCounters.exact(
                 BLACK_RAVEN_CROW_ID,
                 whileActive((game, player) -> BlackRavenRules.isBlackRaven(game.getRole(player))
                         && BlackRavenCrowPlayerComponent.KEY.get(player).isUnlocked()),
-                player -> BlackRavenCrowPlayerComponent.KEY.get(player).getCooldownTicks(),
                 () -> BlackRavenCrowRules.COOLDOWN_TICKS,
-                (player, ticks) -> BlackRavenCrowPlayerComponent.KEY.get(player).setCooldown(ticks)
-        );
+                player -> BlackRavenCrowPlayerComponent.KEY.get(player),
+                BlackRavenCrowPlayerComponent::getCooldownTicks, BlackRavenCrowPlayerComponent::setCooldown);
     }
 
     /**
@@ -1038,16 +975,13 @@ public final class RoleForcedCooldowns {
      * 诺亚作画冷却，以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:noa_player} 组件中。与 NoaPaintService 的职业与回合
      * 门控一致：ACTIVE 回合且为真实诺亚。标准冷却为每次作画后的 60 秒；写入只会把就绪刻推后。
      */
-    static SimpleRoleSkillCooldownStore noaPaint() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore noaPaint() {
+        return RoleSkillCounters.raisedReadyTick(
                 NOA_PAINT_ID,
-                whileActive((game, player) -> NoaRules.isNoa(game.getRole(player))),
-                player -> NoaComponent.KEY.get(player).paintCooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(NoaRules::isNoa),
                 () -> NoaRules.COOLDOWN_TICKS,
                 player -> NoaComponent.KEY.get(player),
-                NoaComponent::paintReadyTick,
-                NoaComponent::setPaintReadyTick
-        );
+                NoaComponent::paintReadyTick, NoaComponent::setPaintReadyTick);
     }
 
     /**
@@ -1062,17 +996,13 @@ public final class RoleForcedCooldowns {
      * 因此包含 45 秒回合初始冷却；标准冷却为每次成功搜刮后的 60 秒。每次写入都只经 {@code setSearchReadyTick} 把就绪刻
      * 推后（并同步本人），因此绝不缩短，也不会打断进行中的搜刮。
      */
-    static SimpleRoleSkillCooldownStore ragpickerSearch() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore ragpickerSearch() {
+        return RoleSkillCounters.raisedReadyTick(
                 RAGPICKER_SEARCH_ID,
-                whileActive((game, player) -> JunkerRules.isRagpicker(game.getRole(player))),
-                player -> JunkerPlayerComponent.KEY.get(player)
-                        .searchCooldownRemainingTicks(player.getServerWorld().getTime()),
+                activeRole(JunkerRules::isRagpicker),
                 () -> JunkerRules.SEARCH_COOLDOWN_TICKS,
                 player -> JunkerPlayerComponent.KEY.get(player),
-                JunkerPlayerComponent::getSearchReadyTick,
-                JunkerPlayerComponent::setSearchReadyTick
-        );
+                JunkerPlayerComponent::getSearchReadyTick, JunkerPlayerComponent::setSearchReadyTick);
     }
 
     /**
@@ -1081,26 +1011,25 @@ public final class RoleForcedCooldowns {
      * Dominator is never a Black Raven disguise target, so {@code DominatorSkillService}'s {@code isRole} gate reads
      * the same) and no active mark: the same counter gates the release press, and the mark's end writes the post-mark
      * cooldown, so a running mark is never forced (like the Kidnapper's carried body).
-     * {@code SimpleRoleSkillCooldownStore} has no {@code mayForce}, so that clause sits in the gate; the registry
+     * The default {@code mayForce} always allows, so that clause sits in the gate; the registry
      * leaves out a store for which either is false. Remaining time includes the 45 s round-start cooldown; the nominal
      * is the 10 s cooldown after each mark ends. The setter is exact (floored at 0) and syncs the owner. The skill has
      * no item, so the admin {@code clearCooldown} (held item only) does not reach it, like Raven Form.
      * 支配者 G 键冷却（PR #192），以倒计时刻数保存在只同步给本人的 {@code sparkdlc:dominator} 组件中；它同时拦住标记与
      * 释放。ACTIVE 回合、真实职业（支配者不可能是黑羽鸦的伪装目标，因此 DominatorSkillService 的 isRole 门控读到的相同）
      * 且没有进行中的标记：同一计数也拦着释放键，且标记结束时会写入标记后冷却，因此进行中的标记绝不强制（与绑架者携尸
-     * 相同）。SimpleRoleSkillCooldownStore 没有 mayForce，因此该条件放在门控中；二者任一为假时注册表
+     * 相同）。默认的 mayForce 总是放行，因此该条件放在门控中；二者任一为假时注册表
      * 都会略过该存储。剩余时间包含 45 秒回合初始冷却；标准冷却为每次标记结束后的 10 秒。setter 为精确写入（下限为 0）并
      * 同步给本人。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它，与化鸦相同。
      */
-    static SimpleRoleSkillCooldownStore dominatorSkill() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore dominatorSkill() {
+        return RoleSkillCounters.exact(
                 DOMINATOR_SKILL_ID,
                 whileActive((game, player) -> DominatorRules.isDominator(game.getRole(player))
                         && !DominatorPlayerComponent.KEY.get(player).hasActiveMark()),
-                player -> DominatorPlayerComponent.KEY.get(player).getCooldownTicks(),
                 () -> DominatorRules.MARK_END_COOLDOWN_TICKS,
-                (player, ticks) -> DominatorPlayerComponent.KEY.get(player).setCooldownTicks(ticks)
-        );
+                player -> DominatorPlayerComponent.KEY.get(player),
+                DominatorPlayerComponent::getCooldownTicks, DominatorPlayerComponent::setCooldownTicks);
     }
 
     /**
@@ -1117,16 +1046,13 @@ public final class RoleForcedCooldowns {
      * {@code setCooldownReadyTick} 把就绪刻推后（并把显示秒数同步给本人）。该技能没有物品，因此管理员 {@code clearCooldown}
      * （只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore natsumeHypnosis() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore natsumeHypnosis() {
+        return RoleSkillCounters.raisedReadyTick(
                 NATSUME_HYPNOSIS_ID,
-                whileActive((game, player) -> NatsumeRules.isNatsume(game.getRole(player))),
-                player -> NatsumeComponent.KEY.get(player).cooldownRemainingTicks(player.getServerWorld().getTime()),
+                activeRole(NatsumeRules::isNatsume),
                 () -> NatsumeRules.COOLDOWN_TICKS,
                 player -> NatsumeComponent.KEY.get(player),
-                NatsumeComponent::cooldownReadyTick,
-                NatsumeComponent::setCooldownReadyTick
-        );
+                NatsumeComponent::cooldownReadyTick, NatsumeComponent::setCooldownReadyTick);
     }
 
     /**
@@ -1140,17 +1066,13 @@ public final class RoleForcedCooldowns {
      * 只经 {@code setFangsCooldownReadyTick} 把就绪刻推后（并同步显示秒数）。没有物品，因此管理员 {@code clearCooldown}
      * （只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore natsumeBookFangs() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore natsumeBookFangs() {
+        return RoleSkillCounters.raisedReadyTick(
                 NATSUME_BOOK_FANGS_ID,
-                whileActive((game, player) -> NatsumeRules.isNatsume(game.getRole(player))),
-                player -> NatsumeComponent.KEY.get(player)
-                        .fangsCooldownRemainingTicks(player.getServerWorld().getTime()),
+                activeRole(NatsumeRules::isNatsume),
                 () -> NatsumeRules.FANGS_COOLDOWN_TICKS,
                 player -> NatsumeComponent.KEY.get(player),
-                NatsumeComponent::fangsCooldownReadyTick,
-                NatsumeComponent::setFangsCooldownReadyTick
-        );
+                NatsumeComponent::fangsCooldownReadyTick, NatsumeComponent::setFangsCooldownReadyTick);
     }
 
     /**
@@ -1164,17 +1086,13 @@ public final class RoleForcedCooldowns {
      * 写入只经 {@code setTimeStopReadyTick} 把就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）
      * 触及不到它。
      */
-    static SimpleRoleSkillCooldownStore maidSakuyaTimeStop() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore maidSakuyaTimeStop() {
+        return RoleSkillCounters.raisedReadyTick(
                 MAID_SAKUYA_TIME_STOP_ID,
-                whileActive((game, player) -> MaidSakuyaRules.isMaidSakuya(game.getRole(player))),
-                player -> MaidSakuyaComponent.KEY.get(player)
-                        .timeStopCooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(MaidSakuyaRules::isMaidSakuya),
                 () -> MaidSakuyaRules.TIME_STOP_COOLDOWN_TICKS,
                 player -> MaidSakuyaComponent.KEY.get(player),
-                MaidSakuyaComponent::timeStopReadyTick,
-                MaidSakuyaComponent::setTimeStopReadyTick
-        );
+                MaidSakuyaComponent::timeStopReadyTick, MaidSakuyaComponent::setTimeStopReadyTick);
     }
 
     /**
@@ -1191,15 +1109,14 @@ public final class RoleForcedCooldowns {
      * 尖啸后的 45 秒。setter 为精确写入（下限为 0）并同步给本人。该技能没有物品，因此管理员
      * {@code clearCooldown}（只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore specterSkill() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore specterSkill() {
+        return RoleSkillCounters.exact(
                 SPECTER_SKILL_ID,
                 whileActive((game, player) -> SpecterRules.isSpecter(game.getRole(player))
                         && !SpecterPlayerComponent.KEY.get(player).hasActiveMark()),
-                player -> SpecterPlayerComponent.KEY.get(player).getCooldownTicks(),
                 () -> SpecterRules.SHRIEK_COOLDOWN_TICKS,
-                (player, ticks) -> SpecterPlayerComponent.KEY.get(player).setCooldownTicks(ticks)
-        );
+                player -> SpecterPlayerComponent.KEY.get(player),
+                SpecterPlayerComponent::getCooldownTicks, SpecterPlayerComponent::setCooldownTicks);
     }
 
     /**
@@ -1217,14 +1134,14 @@ public final class RoleForcedCooldowns {
      * 里世界绝不会被提前结束，惩罚仍在窗口结束时生效（与魔女技能的延后冷却相同）。该技能没有物品，因此管理员
      * {@code clearCooldown}（只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore specterOtherworld() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore specterOtherworld() {
+        return RoleSkillCounters.exact(
                 SPECTER_OTHERWORLD_ID,
-                whileActive((game, player) -> SpecterRules.isSpecter(game.getRole(player))),
-                player -> SpecterSecondSkillComponent.KEY.get(player).forcedCooldownRemainingTicks(),
+                activeRole(SpecterRules::isSpecter),
                 () -> SpecterRules.SECOND_SKILL_COOLDOWN_TICKS,
-                (player, ticks) -> SpecterSecondSkillComponent.KEY.get(player).setForcedCooldownRemainingTicks(ticks)
-        );
+                player -> SpecterSecondSkillComponent.KEY.get(player),
+                SpecterSecondSkillComponent::forcedCooldownRemainingTicks,
+                SpecterSecondSkillComponent::setForcedCooldownRemainingTicks);
     }
 
     /**
@@ -1240,18 +1157,20 @@ public final class RoleForcedCooldowns {
      * 为精确写入（下限为 0）并同步给本人。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）
      * 触及不到它。
      */
-    static SimpleRoleSkillCooldownStore saviorDomain() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore saviorDomain() {
+        return RoleSkillCounters.exact(
                 SAVIOR_DOMAIN_ID,
                 whileActive((game, player) -> SaviorRules.isSavior(game.getRole(player))
                         && !SaviorPlayerComponent.KEY.get(player).isDomainActive()),
-                player -> SaviorPlayerComponent.KEY.get(player).getCooldownTicks(),
                 () -> SaviorRules.DOMAIN_COOLDOWN_TICKS,
-                (player, ticks) -> SaviorPlayerComponent.KEY.get(player).setCooldownTicks(ticks)
-        );
+                player -> SaviorPlayerComponent.KEY.get(player),
+                SaviorPlayerComponent::getCooldownTicks, SaviorPlayerComponent::setCooldownTicks);
     }
 
     /**
+     * Charon and the Saint share the window and counter, not the nominal or slot id.
+     * 卡戎和圣徒共用窗口与计时器，但各自保留标准冷却与槽位 id。
+     *
      * The Charon's pardon cooldown (PR #202), kept as a counting-down tick total in the owner-synced
      * {@code sparkdlc:ferryman} component; it gates whether a lethal hit opens a pardon window at all. An ACTIVE
      * round, the raw role (as {@code FerrymanParticipation} reads it; a disguise overlay never widens it) and no open
@@ -1266,15 +1185,13 @@ public final class RoleForcedCooldowns {
      * 5 秒（不是空放的 15 秒）。setter 为精确写入（下限为 0）并同步给本人。该技能没有物品，因此管理员 {@code clearCooldown}
      * （只清手持物品）触及不到它；作用于职业技能的强制抬高与延长（聆渊者压制、药炮手 AC 弹）可以。
      */
-    static SimpleRoleSkillCooldownStore ferrymanPardon() {
-        return SimpleRoleSkillCooldownStore.exact(
-                FERRYMAN_PARDON_ID,
-                whileActive((game, player) -> FerrymanRules.isFerryman(game.getRole(player))
+    private static RoleSkillCooldownStore pardon(Identifier id, Predicate<@Nullable Role> role, IntSupplier nominal) {
+        return RoleSkillCounters.exact(id,
+                whileActive((game, player) -> role.test(game.getRole(player))
                         && !FerrymanPlayerComponent.KEY.get(player).isPardoning()),
-                player -> FerrymanPlayerComponent.KEY.get(player).cooldownTicks(),
-                () -> FerrymanRules.PARDON_COOLDOWN_TICKS,
-                (player, ticks) -> FerrymanPlayerComponent.KEY.get(player).setCooldown(ticks)
-        );
+                nominal,
+                player -> FerrymanPlayerComponent.KEY.get(player),
+                FerrymanPlayerComponent::cooldownTicks, FerrymanPlayerComponent::setCooldown);
     }
 
     /**
@@ -1286,14 +1203,13 @@ public final class RoleForcedCooldowns {
      * 真实职业。每局从 0 开始；标准冷却为每次成功摆渡后的 5 秒。setter 为精确写入（下限为 0）并同步给本人。该技能没有物品，因此
      * 管理员 {@code clearCooldown}（只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore ferrymanFerry() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore ferrymanFerry() {
+        return RoleSkillCounters.exact(
                 FERRYMAN_FERRY_ID,
-                whileActive((game, player) -> FerrymanRules.isFerryman(game.getRole(player))),
-                player -> FerrymanPlayerComponent.KEY.get(player).ferryCooldownTicks(),
+                activeRole(FerrymanRules::isFerryman),
                 () -> FerrymanRules.FERRY_COOLDOWN_TICKS,
-                (player, ticks) -> FerrymanPlayerComponent.KEY.get(player).setFerryCooldown(ticks)
-        );
+                player -> FerrymanPlayerComponent.KEY.get(player),
+                FerrymanPlayerComponent::ferryCooldownTicks, FerrymanPlayerComponent::setFerryCooldown);
     }
 
     /**
@@ -1310,16 +1226,13 @@ public final class RoleForcedCooldowns {
      * 把就绪刻推后，因此绝不打断进行中的浮游。该技能没有物品，因此管理员 {@code clearCooldown}
      * （只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore hannaFloat() {
-        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+    private static RoleSkillCooldownStore hannaFloat() {
+        return RoleSkillCounters.raisedReadyTick(
                 HANNA_FLOAT_ID,
-                whileActive((game, player) -> HannaRules.isHanna(game.getRole(player))),
-                player -> HannaComponent.KEY.get(player).floatCooldownRemaining(player.getServerWorld().getTime()),
+                activeRole(HannaRules::isHanna),
                 () -> HannaRules.COOLDOWN_TICKS,
                 player -> HannaComponent.KEY.get(player),
-                HannaComponent::floatReadyTick,
-                HannaComponent::setFloatReadyTick
-        );
+                HannaComponent::floatReadyTick, HannaComponent::setFloatReadyTick);
     }
 
     /**
@@ -1333,14 +1246,13 @@ public final class RoleForcedCooldowns {
      * setter 为精确写入（下限为 0）并同步给本人。该技能没有物品，因此管理员 {@code clearCooldown}
      * （只清手持物品）触及不到它。
      */
-    static SimpleRoleSkillCooldownStore sherryDeduction() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore sherryDeduction() {
+        return RoleSkillCounters.exact(
                 SHERRY_DEDUCTION_ID,
-                whileActive((game, player) -> SherryRules.isSherry(game.getRole(player))),
-                player -> SherryComponent.KEY.get(player).getDeductionCooldownTicks(),
+                activeRole(SherryRules::isSherry),
                 () -> SherryRules.DEDUCTION_COOLDOWN_TICKS,
-                (player, ticks) -> SherryComponent.KEY.get(player).startDeductionCooldown(ticks)
-        );
+                player -> SherryComponent.KEY.get(player),
+                SherryComponent::getDeductionCooldownTicks, SherryComponent::startDeductionCooldown);
     }
 
     /**
@@ -1350,15 +1262,14 @@ public final class RoleForcedCooldowns {
      * 橘雪莉自己的巨力魔法冷却（职业技能 2，PR #206），保存在同一组件中。只有窗口结束后才开始倒数，因此窗口期间被抬高的冷却
      * 在窗口结束时生效（组件保留较大值）。标准冷却为预备魔女巨力的 45 秒。精确写入、同步给本人、没有物品。
      */
-    static SimpleRoleSkillCooldownStore sherryMightyForce() {
-        return SimpleRoleSkillCooldownStore.exact(
+    private static RoleSkillCooldownStore sherryMightyForce() {
+        return RoleSkillCounters.exact(
                 SHERRY_MIGHTY_FORCE_ID,
-                whileActive((game, player) -> SherryRules.isSherry(game.getRole(player))),
-                player -> SherryComponent.KEY.get(player).getMightyCooldownTicks(),
+                activeRole(SherryRules::isSherry),
                 () -> dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.mightyforce.MightyForceAbility
                         .COOLDOWN_TICKS,
-                (player, ticks) -> SherryComponent.KEY.get(player).setMightyCooldownTicks(ticks)
-        );
+                player -> SherryComponent.KEY.get(player),
+                SherryComponent::getMightyCooldownTicks, SherryComponent::setMightyCooldownTicks);
     }
 
     /**

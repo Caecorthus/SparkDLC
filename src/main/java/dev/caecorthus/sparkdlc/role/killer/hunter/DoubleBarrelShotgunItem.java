@@ -33,8 +33,6 @@ import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -225,6 +223,27 @@ public final class DoubleBarrelShotgunItem extends Item {
      */
     private static void fire(ServerPlayerEntity shooter, ItemStack shotgun, boolean slug, int remainingShells) {
         double range = slug ? HunterRules.SLUG_RANGE : HunterRules.SHOTGUN_RANGE;
+        List<RayOutcome> rays = readShot(shooter, slug);
+        applyRayEffects(shooter, slug, rays);
+
+        RayOutcome centre = rays.getFirst();
+        boolean absorbed = resolveCentreInterception(shooter, centre, range);
+        ShotHits hits = collectHits(absorbed ? List.of() : rays);
+        resolveInterceptors(shooter, shotgun, hits);
+        ServerPlayerEntity firstKilled = settle(shooter, slug, hits);
+
+        // Only the centre ray reaches a wall (junction box), and only when nothing took it, as on the old single ray: a
+        // player it hit, an interceptor or an unconfirmed claimed player keeps it off the box even though pellets
+        // pierce players.
+        // 只有中心射线能打到墙（接线箱），且仅当没有任何东西取走它时，与旧单发一致：它命中的玩家、拦截者或未能确认的声明玩家
+        // 都会使其打不到箱子，即使弹丸会穿透玩家。
+        if (!absorbed && centre.reachesWall()) {
+            hitJunctionBox(shooter, range);
+        }
+        recordShot(shooter, remainingShells, hits, firstKilled);
+    }
+
+    private static List<RayOutcome> readShot(ServerPlayerEntity shooter, boolean slug) {
         List<Aim> aims = slug ? List.of(slugAim(shooter)) : spreadAims(shooter);
         // A Magician puppet proxy is a FakePlayer sharing its owner's UUID: it must never read (and use up) the
         // owner's claim, so it always takes the server's own pick.
@@ -234,96 +253,119 @@ public final class DoubleBarrelShotgunItem extends Item {
         for (int index = 0; index < aims.size(); index++) {
             rays.add(readRay(shooter, aims.get(index), HunterShotgunAim.claimForRay(claim, aims.size(), index)));
         }
-        aims.forEach(aim -> RangedSmokeCarve.ray(shooter.getWorld(), aim.eye(), aim.end())); // BEAR: pellet tunnels / 弹丸通道
+        return rays;
+    }
+
+    private static void applyRayEffects(ServerPlayerEntity shooter, boolean slug, List<RayOutcome> rays) {
+        // BEAR: pellet tunnels / 弹丸通道
+        for (RayOutcome ray : rays) {
+            RangedSmokeCarve.ray(shooter.getWorld(), ray.aim().eye(), ray.aim().end());
+        }
         // A placed reality anchor on a pellet's line breaks (owner 2026-11-27), in front of the first block. Buckshot
         // pierces players, so only a slug also stops at its first victim. Read-only for everything resolved above.
         // 弹丸弹道上已放置的现实稳定锚会被打掉（所有者 2026-11-27），须位于第一个方块之前。霰弹会穿透玩家，因此只有独头弹还会在
         // 第一名受害者处停下。对上方已得出的结算结果只读。
-        for (int index = 0; index < aims.size(); index++) {
-            Aim aim = aims.get(index);
-            List<RayTarget> pierced = rays.get(index).pierced();
+        for (RayOutcome ray : rays) {
+            Aim aim = ray.aim();
+            List<RayTarget> pierced = ray.pierced();
             RealityAnchorHits.destroyAlongRay(shooter.getServerWorld(), shooter, aim.eye(),
-                    slug && !pierced.isEmpty() ? pointOnAim(aim, pierced.get(0).entryDistanceSquared()) : aim.end());
+                    slug && !pierced.isEmpty() ? pointOnAim(aim, pierced.getFirst().entryDistanceSquared()) : aim.end());
+        }
+    }
+
+    /** True only when the centre hook absorbs the whole shot. / 仅在中心射线钩子吸收整枪时返回 true。 */
+    private static boolean resolveCentreInterception(ServerPlayerEntity shooter, RayOutcome centre, double range) {
+        if (centre.crow() != null || centre.puppet() != null) {
+            return false;
+        }
+        PlayerEntity aimed = centre.nearest();
+        if (SeekerDeviceHits.onShotgunFired(shooter, aimed, range) != null) {
+            return false;
+        }
+        // Null means something nearer than the aimed player took the centre ray: the Seeker device this ray
+        // already found (the hook has now broken it), else a Bomber drone or Partygoer. With no aimed
+        // player only a device that survived the call tells those two apart; a drone or Partygoer on an
+        // empty centre ray absorbs just that ray, as on the old miss.
+        // 返回 null 表示有比被瞄准玩家更近的东西取走了中心射线：本射线已找到的搜寻者设备（钩子已将其打坏），否则是
+        // 轰炸者无人机或派对客。没有被瞄准玩家时，只有调用后仍存在的设备能区分出后两者；空中心射线上的
+        // 无人机或派对客只吸收该射线，与旧的未命中一致。
+        return centre.device() != null ? !centre.device().isRemoved() : aimed != null;
+    }
+
+    // A Raven Form crow keeps its owner off the pool even if another ray hit the owner directly. If selected
+    // for a kill, the owner takes an outright attack, as with the knife.
+    // 即使另一条射线直接击中主人，化鸦乌鸦也会让主人不走血量池。若被选中击杀，则与小刀一样承受直接击杀攻击。
+    private static final class ShotVictim {
+        private RayTarget nearest;
+        private final List<Aim> pellets = new ArrayList<>();
+        private boolean viaCrow;
+
+        private ShotVictim(RayTarget first) {
+            nearest = first;
         }
 
-        RayOutcome centre = rays.get(0);
-        boolean centreRayAbsorbed = false;
-        if (centre.crow() == null && centre.puppet() == null) {
-            PlayerEntity aimed = centre.nearest();
-            if (SeekerDeviceHits.onShotgunFired(shooter, aimed, range) == null) {
-                // Null means something nearer than the aimed player took the centre ray: the Seeker device this ray
-                // already found (the hook has now broken it), else a Bomber drone or Partygoer. With no aimed
-                // player only a device that survived the call tells those two apart; a drone or Partygoer on an
-                // empty centre ray absorbs just that ray, as on the old miss.
-                // 返回 null 表示有比被瞄准玩家更近的东西取走了中心射线：本射线已找到的搜寻者设备（钩子已将其打坏），否则是
-                // 轰炸者无人机或派对客。没有被瞄准玩家时，只有调用后仍存在的设备能区分出后两者；空中心射线上的
-                // 无人机或派对客只吸收该射线，与旧的未命中一致。
-                centreRayAbsorbed = centre.device() != null ? !centre.device().isRemoved() : aimed != null;
+        private void add(RayTarget target, RayOutcome ray) {
+            nearest = nearest.entryDistanceSquared() <= target.entryDistanceSquared() ? nearest : target;
+            if (ray.crow() != null) {
+                viaCrow = true;
+            } else {
+                pellets.add(ray.aim());
             }
         }
+    }
 
+    private record ShotHits(int hitRays, Map<UUID, ShotVictim> victims, Set<MagicianPlaybackEntity> puppets,
+                            Set<SeekerDeviceEntity> devices) {
+        // Equal entries keep the UUID's first encounter, not the order of its nearest pellet.
+        // 入射距离相同时按 UUID 首次出现的顺序，而非最近弹丸的顺序。
+        List<ShotVictim> orderedVictims() {
+            return victims.values().stream()
+                    .sorted(Comparator.comparingDouble(hit -> hit.nearest.entryDistanceSquared())).toList();
+        }
+    }
+
+    private static ShotHits collectHits(List<RayOutcome> rays) {
         // Distinct victims ordered by ray entry; a player on several rays counts every ray for the kill count, and one
         // ray through a line of players adds each of them.
         // 按射线入射排序的去重受害者；同一玩家出现在多条射线上时每条射线都计入击杀人数，一条射线贯穿一排玩家时每人都加入。
         Set<MagicianPlaybackEntity> puppets = new LinkedHashSet<>();
         Set<SeekerDeviceEntity> devices = new LinkedHashSet<>();
-        Map<UUID, RayTarget> byUuid = new LinkedHashMap<>();
-        // Health mode: the pellet rays that struck each player, by index into aims, and the players a Raven Form crow
-        // stood in for (killed outright, as by the knife). Read only for the body-health pool.
-        // 血量模式：击中每名玩家的弹丸射线（aims 中的下标），以及由化鸦乌鸦替身的玩家（与小刀一样直接击杀）。仅供部位血量池读取。
-        Map<UUID, List<Integer>> raysOn = new HashMap<>();
-        Set<UUID> viaCrow = new HashSet<>();
+        Map<UUID, ShotVictim> victims = new LinkedHashMap<>();
         int hitRays = 0;
-        if (!centreRayAbsorbed) {
-            for (int index = 0; index < rays.size(); index++) {
-                RayOutcome ray = rays.get(index);
-                if (ray.puppet() != null) {
-                    puppets.add(ray.puppet());
-                } else if (ray.device() != null) {
-                    devices.add(ray.device());
-                }
-                List<RayTarget> rayVictims = ray.victims();
-                if (!rayVictims.isEmpty()) {
-                    hitRays++;
-                }
-                for (RayTarget victim : rayVictims) {
-                    byUuid.merge(victim.player().getUuid(), victim,
-                            (first, later) -> first.entryDistanceSquared() <= later.entryDistanceSquared()
-                                    ? first : later);
-                    if (ray.crow() != null) {
-                        viaCrow.add(victim.player().getUuid());
-                    } else {
-                        raysOn.computeIfAbsent(victim.player().getUuid(), uuid -> new ArrayList<>()).add(index);
-                    }
-                }
+        for (RayOutcome ray : rays) {
+            if (ray.puppet() != null) {
+                puppets.add(ray.puppet());
+            } else if (ray.device() != null) {
+                devices.add(ray.device());
+            }
+            List<RayTarget> rayVictims = ray.victims();
+            if (!rayVictims.isEmpty()) {
+                hitRays++;
+            }
+            for (RayTarget target : rayVictims) {
+                victims.computeIfAbsent(target.player().getUuid(), uuid -> new ShotVictim(target)).add(target, ray);
             }
         }
-        for (MagicianPlaybackEntity puppet : puppets) {
+        return new ShotHits(hitRays, victims, puppets, devices);
+    }
+
+    private static void resolveInterceptors(ServerPlayerEntity shooter, ItemStack shotgun, ShotHits hits) {
+        for (MagicianPlaybackEntity puppet : hits.puppets()) {
             MagicianPuppetHits.endShotgunPuppet(shooter, shotgun, puppet);
         }
-        for (SeekerDeviceEntity device : devices) {
+        for (SeekerDeviceEntity device : hits.devices()) {
             SeekerDeviceHits.breakByShotgun(shooter, device);
         }
+    }
 
-        List<RayTarget> victims = byUuid.values().stream()
-                .sorted(Comparator.comparingDouble(RayTarget::entryDistanceSquared)).toList();
-        int killCount = slug ? Math.min(1, victims.size()) : HunterRules.buckshotKillCount(hitRays, victims.size());
-        Set<ServerPlayerEntity> covered = coveredVictims(shooter, victims, viaCrow);
-        ServerPlayerEntity firstKilled = settle(shooter, slug, aims, victims, killCount, covered, raysOn);
-        // Only the centre ray reaches a wall (junction box), and only when nothing took it, as on the old single ray: a
-        // player it hit, an interceptor or an unconfirmed claimed player keeps it off the box even though pellets
-        // pierce players.
-        // 只有中心射线能打到墙（接线箱），且仅当没有任何东西取走它时，与旧单发一致：它命中的玩家、拦截者或未能确认的声明玩家
-        // 都会使其打不到箱子，即使弹丸会穿透玩家。
-        if (!centreRayAbsorbed && centre.reachesWall()) {
-            hitJunctionBox(shooter, range);
-        }
+    private static void recordShot(ServerPlayerEntity shooter, int remainingShells, ShotHits hits,
+                                   @Nullable ServerPlayerEntity firstKilled) {
         NbtCompound extra = new NbtCompound();
         extra.putString("action", "fire");
         extra.putInt("remaining_shells", remainingShells);
-        extra.putInt("hit_rays", hitRays);
-        extra.putInt("victims", victims.size());
-        extra.putBoolean("hit", hitRays > 0);
+        extra.putInt("hit_rays", hits.hitRays());
+        extra.putInt("victims", hits.victims().size());
+        extra.putBoolean("hit", hits.hitRays() > 0);
         GameRecordManager.recordItemUse(shooter, ID, firstKilled, extra);
     }
 
@@ -338,11 +380,10 @@ public final class DoubleBarrelShotgunItem extends Item {
      * 触及哪些玩家”取决于模式，每人如何被击中则由攻击决定。血量模式关闭时为空；圣徒的一枪也为空，它保持原有的击杀调用，由她的 mixin
      * 禁锢每名受害者并使其发光。
      */
-    private static Set<ServerPlayerEntity> coveredVictims(ServerPlayerEntity shooter, List<RayTarget> victims,
-                                                          Set<UUID> viaCrow) {
+    private static Set<ServerPlayerEntity> coveredVictims(ServerPlayerEntity shooter, List<ShotVictim> victims) {
         Set<ServerPlayerEntity> covered = new LinkedHashSet<>();
-        for (RayTarget target : victims) {
-            if (target.player() instanceof ServerPlayerEntity victim && !viaCrow.contains(victim.getUuid())
+        for (ShotVictim hit : victims) {
+            if (hit.nearest.player() instanceof ServerPlayerEntity victim && !hit.viaCrow
                     && Attacks.landsOnPool(victim, shooter, GameConstants.DeathReasons.GUN)) {
                 covered.add(victim);
             }
@@ -364,13 +405,14 @@ public final class DoubleBarrelShotgunItem extends Item {
      * 血量模式关闭，或乌鸦的主人）恰在旧的选取（最近的 {@code killCount} 人）选中它时，承受一次不带血量池伤害、按旧击杀落下的攻击。
      * 返回击杀调用已执行的第一名受害者，即记录的目标。
      */
-    private static @Nullable ServerPlayerEntity settle(ServerPlayerEntity shooter, boolean slug, List<Aim> aims,
-                                                       List<RayTarget> victims, int killCount,
-                                                       Set<ServerPlayerEntity> covered,
-                                                       Map<UUID, List<Integer>> raysOn) {
+    private static @Nullable ServerPlayerEntity settle(ServerPlayerEntity shooter, boolean slug, ShotHits hits) {
+        List<ShotVictim> victims = hits.orderedVictims();
+        int killCount = slug ? Math.min(1, victims.size()) : HunterRules.buckshotKillCount(hits.hitRays(), victims.size());
+        Set<ServerPlayerEntity> covered = coveredVictims(shooter, victims);
         ServerPlayerEntity firstKilled = null;
         for (int index = 0; index < victims.size(); index++) {
-            if (!(victims.get(index).player() instanceof ServerPlayerEntity victim)) {
+            ShotVictim hit = victims.get(index);
+            if (!(hit.nearest.player() instanceof ServerPlayerEntity victim)) {
                 continue;
             }
             Runnable kill = () -> GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN);
@@ -383,8 +425,7 @@ public final class DoubleBarrelShotgunItem extends Item {
                 if (!GameFunctions.isPlayerPlayingAndAlive(victim)) {
                     continue;
                 }
-                AttackOutcome outcome = Attacks.strike(pellets(shooter, victim, slug, aims,
-                        raysOn.getOrDefault(victim.getUuid(), List.of())), kill);
+                AttackOutcome outcome = Attacks.strike(pellets(shooter, victim, slug, hit.pellets), kill);
                 if (outcome.killRan() && firstKilled == null) {
                     firstKilled = victim;
                 }
@@ -404,21 +445,20 @@ public final class DoubleBarrelShotgunItem extends Item {
 
     /**
      * All the pellets of one shot on one covered victim as ONE attack (owner 2026-11-30), like a blast's rays: each ray in
-     * {@code rayIndices} adds its damage to the part it strikes ({@code BodyHitboxes.resolve}, rewound for the
+     * {@code aims} adds its damage to the part it strikes ({@code BodyHitboxes.resolve}, rewound for the
      * shooter, for a Magician puppet proxy only the view delay; a pellet that the grown claim box confirmed but that
      * enters no part box counts on the nearest part), and the sum lands through the armour, from the shooter's eyes,
      * so a shield takes the whole shot.
-     * 一枪落在同一名被覆盖受害者身上的所有弹丸算作一次攻击（所有者 2026-11-30），与爆炸的射线相同：{@code rayIndices} 中的每条射线
+     * 一枪落在同一名被覆盖受害者身上的所有弹丸算作一次攻击（所有者 2026-11-30），与爆炸的射线相同：{@code aims} 中的每条射线
      * 把伤害加到它击中的部位上（{@code BodyHitboxes.resolve}，按射手回溯，魔术师皮套代理只回溯视图滞后；经扩大的声明箱确认、却没有
      * 进入任何部位箱的弹丸计在最近的部位上），总和经过护甲、以射手眼睛为来源落下，因此护盾会接下整枪。
      */
     private static BodyHit pellets(ServerPlayerEntity shooter, ServerPlayerEntity victim, boolean slug,
-                                   List<Aim> aims, List<Integer> rayIndices) {
+                                   List<Aim> aims) {
         float perRay = slug ? HunterRules.SLUG_SHOT_DAMAGE : HunterRules.BUCKSHOT_PELLET_DAMAGE;
         ServerPlayerEntity rewind = shooter instanceof FakePlayer ? null : shooter;
         float[] amounts = new float[BodyPart.values().length];
-        for (int index : rayIndices) {
-            Aim aim = aims.get(index);
+        for (Aim aim : aims) {
             amounts[BodyHitboxes.resolve(rewind, victim, aim.eye(), aim.end()).part().ordinal()] += perRay;
         }
         return GunBodyShot.shot(shooter, victim, GameConstants.DeathReasons.GUN)
@@ -561,7 +601,7 @@ public final class DoubleBarrelShotgunItem extends Item {
      * 一条弹丸射线在任何写入之前的读取结果：它穿过的玩家（由近到远，各含射线入射平方距离）、是否被未能确认的声明玩家截停，以及
      * 取走它的拦截者（乌鸦、皮套、设备至多其一）。
      */
-    private record RayOutcome(List<RayTarget> pierced, boolean stopped, @Nullable RayTarget crow,
+    private record RayOutcome(Aim aim, List<RayTarget> pierced, boolean stopped, @Nullable RayTarget crow,
                               @Nullable MagicianPlaybackEntity puppet, @Nullable SeekerDeviceEntity device) {
         @Nullable
         PlayerEntity nearest() {
@@ -598,14 +638,14 @@ public final class DoubleBarrelShotgunItem extends Item {
         BlackRavenCrowHits.ShotgunHit crow = BlackRavenCrowHits.onShotgunFired(user, nearest, aim.eye(), aim.end(),
                 HunterShotgunAim.CONFIRM_BOX_EXPANSION);
         if (crow != null) {
-            return new RayOutcome(pick.victims(), pick.stopped(),
+            return new RayOutcome(aim, pick.victims(), pick.stopped(),
                     new RayTarget(crow.owner(), crow.entryDistanceSquared()), null, null);
         }
         MagicianPlaybackEntity puppet = MagicianPuppetHits.shotgunPuppetOnRay(user, nearest, aim.eye(), aim.end());
         if (puppet != null) {
-            return new RayOutcome(pick.victims(), pick.stopped(), null, puppet, null);
+            return new RayOutcome(aim, pick.victims(), pick.stopped(), null, puppet, null);
         }
-        return new RayOutcome(pick.victims(), pick.stopped(), null, null,
+        return new RayOutcome(aim, pick.victims(), pick.stopped(), null, null,
                 SeekerDeviceHits.shotgunDeviceOnRay(user, nearest, aim.eye(), aim.end()));
     }
 

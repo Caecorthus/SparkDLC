@@ -827,6 +827,41 @@ public final class RemiliaGameTest implements FabricGameTest {
         context.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void lastRefusalSettlesTheAcceptedSoulBelowQuota(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity charon = stage.join("rs_charon", SparkDlcRoles.ferryman(), -2.0, 0.0, null);
+            ServerPlayerEntity soul = stage.join("rs_soul", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+            ServerPlayerEntity refuser = stage.join("rs_refuser", WatheRoles.CIVILIAN, 2.0, 0.0, null);
+            for (int i = 3; i < 2 * FerrymanRules.SOUL_PLAYERS_PER_BODY; i++) {
+                stage.join("rs_other" + i, WatheRoles.CIVILIAN, 0.0, 2.0, null);
+            }
+            for (ServerPlayerEntity dead : List.of(soul, refuser)) {
+                GameFunctions.killPlayer(dead, true, null, GameConstants.DeathReasons.GUN);
+                announceOfferChannel(dead);
+                FerrymanPlayerComponent.KEY.get(charon).addFerried(dead.getUuid(), stage.bodyOf(dead).getUuid());
+            }
+            PlayerShopComponent shop = PlayerShopComponent.KEY.get(charon);
+            shop.setBalance(2 * FerrymanRules.MOMENT_PRICE);
+            shop.tryBuy(ShopUtils.getShopEntriesForPlayer(charon).stream().map(ShopEntry::id).toList()
+                    .indexOf(FerrymanRules.MOMENT_SHOP_ENTRY_ID));
+            invoke(RevivalOffers.class, "answer", new Class<?>[]{ServerPlayerEntity.class, UUID.class, boolean.class},
+                    soul, offersTo(soul).getFirst().token(), true);
+            check(stage.game.isPlayerDead(soul.getUuid()) && RevivalOffers.hasOpenOffer(refuser)
+                    && shop.getBalance() == 2 * FerrymanRules.MOMENT_PRICE, "one of two places filled: still waiting");
+            invoke(RevivalOffers.class, "answer", new Class<?>[]{ServerPlayerEntity.class, UUID.class, boolean.class},
+                    refuser, offersTo(refuser).getFirst().token(), false);
+            check(stage.game.getRole(soul) == SparkDlcRoles.lostSoul() && stage.game.isPlayerDead(refuser.getUuid())
+                    && shop.getBalance() == FerrymanRules.MOMENT_PRICE,
+                    "the last refusal raises only the volunteer and charges once");
+        } finally {
+            FerrymanMomentService.end(stage.world);
+            stage.restore();
+        }
+        context.complete();
+    }
+
     /**
      * One question at a time: a marked dead player who could rise but holds another revival's open question when the
      * time comes is not asked and does not stop waiting; the rise is put off by 20 ticks, again and again, and that

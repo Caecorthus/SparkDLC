@@ -151,6 +151,9 @@ import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import org.jetbrains.annotations.NotNull;
+import org.ladysnake.cca.api.v3.component.Component;
+import org.ladysnake.cca.api.v3.component.ComponentFactory;
+import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.entity.EntityComponentFactoryRegistry;
 import org.ladysnake.cca.api.v3.entity.EntityComponentInitializer;
 import org.ladysnake.cca.api.v3.entity.RespawnCopyStrategy;
@@ -170,8 +173,8 @@ import org.ladysnake.cca.api.v3.world.WorldComponentInitializer;
  * lists the former blocks in that same order (role kits, traits, the mod's own roles). A new component is appended
  * to the block of its feature.</p>
  *
- * <p>Player components all use NEVER_COPY: a new round, a respawn or a player reset must not inherit old state, so
- * that a cooldown, a glow countdown or a Detective folder case of the previous round cannot leak into the next.</p>
+ * <p>Player components use {@code NEVER_COPY} on respawn unless explicitly registered with {@code ALWAYS_COPY}.
+ * Only the Dominator's forced-shot flag and the player's map tasks carry over.</p>
  *
  * 本模组唯一的 Cardinal Components 入口（{@code fabric.mod.json} 的 {@code cardinal-components}）。它注册全部组件工厂；
  * 组件 id 只在 {@code fabric.mod.json} 的 {@code custom.cardinal-components} 下声明一次，game test
@@ -180,260 +183,116 @@ import org.ladysnake.cca.api.v3.world.WorldComponentInitializer;
  * <p>顺序沿用它所取代的四个入口类：Cardinal Components 依次向它们索取实体工厂、世界工厂、计分板工厂，因此下面每个方法都按
  * 同样的顺序列出原先的各段（职业套件、词条、本模组自有职业）。新增组件追加到所属功能的那一段。</p>
  *
- * <p>玩家组件都使用 NEVER_COPY：新一轮、死亡重生或玩家重置时不继承旧状态，
- * 防止上一局的大嗓门冷却、发光倒计时或侦探文件夹案件残留到下一局。</p>
+ * <p>玩家组件重生时默认使用 {@code NEVER_COPY}。只有支配者的强制开枪标记和玩家的地图任务
+ * 显式注册为 {@code ALWAYS_COPY}，重生时保留。</p>
  */
 public final class SparkDlcComponents
         implements EntityComponentInitializer, WorldComponentInitializer, ScoreboardComponentInitializer {
     @Override
     public void registerEntityComponentFactories(@NotNull EntityComponentFactoryRegistry registry) {
         // Kits of the Wathe and NoellesRoles roles. / Wathe 与 NoellesRoles 职业的套件。
-        registry.beginRegistration(PlayerEntity.class, CorruptCopAbilityComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(CorruptCopAbilityComponent::new);
-        registry.beginRegistration(PlayerEntity.class, UndercoverPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(UndercoverPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, NoisemakerGlowUserComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(NoisemakerGlowUserComponent::new);
-        registry.beginRegistration(PlayerEntity.class, NoisemakerGlowTargetComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(NoisemakerGlowTargetComponent::new);
-        registry.beginRegistration(PlayerEntity.class, PhantomBackpackTargetComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(PhantomBackpackTargetComponent::new);
-        registry.beginRegistration(PlayerEntity.class, ProfessorSerumUserComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(ProfessorSerumUserComponent::new);
-        registry.beginRegistration(PlayerEntity.class, ProfessorSerumTargetComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(ProfessorSerumTargetComponent::new);
+        registerPlayer(registry, CorruptCopAbilityComponent.KEY, CorruptCopAbilityComponent::new);
+        registerPlayer(registry, UndercoverPlayerComponent.KEY, UndercoverPlayerComponent::new);
+        registerPlayer(registry, NoisemakerGlowUserComponent.KEY, NoisemakerGlowUserComponent::new);
+        registerPlayer(registry, NoisemakerGlowTargetComponent.KEY, NoisemakerGlowTargetComponent::new);
+        registerPlayer(registry, PhantomBackpackTargetComponent.KEY, PhantomBackpackTargetComponent::new);
+        registerPlayer(registry, ProfessorSerumUserComponent.KEY, ProfessorSerumUserComponent::new);
+        registerPlayer(registry, ProfessorSerumTargetComponent.KEY, ProfessorSerumTargetComponent::new);
         // Replaces the retired sparkdlc:criminologist_player; CCA skips saved NBT for unregistered ids
         // (logs a warning, then drops it on the next save), so old worlds load without migration.
         // 取代已移除的 criminologist_player；CCA 会跳过未注册 ID 的旧存档 NBT（仅记录警告，下次保存时丢弃），旧世界无需迁移。
-        registry.beginRegistration(PlayerEntity.class, DetectiveCasePlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(DetectiveCasePlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, CoronerPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(CoronerPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, VeteranKnifeComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(VeteranKnifeComponent::new);
-        registry.beginRegistration(PlayerEntity.class, EngineerStunnedPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(EngineerStunnedPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, DemonHunterSniffPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(DemonHunterSniffPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, MorphMarkPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(MorphMarkPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, ToxicologistAntidoteComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(ToxicologistAntidoteComponent::new);
-        registry.beginRegistration(PlayerEntity.class, PerfumerScentComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(PerfumerScentComponent::new);
-        registry.beginRegistration(PlayerEntity.class, BodyguardGearComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(BodyguardGearComponent::new);
-        registry.beginRegistration(PlayerEntity.class, SkateboardRideComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SkateboardRideComponent::new);
-        registry.beginRegistration(PlayerEntity.class, VultureSuperCursePlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(VultureSuperCursePlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, VultureEatComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(VultureEatComponent::new);
-        registry.beginRegistration(PlayerEntity.class, PartyAnimalSkillComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(PartyAnimalSkillComponent::new);
-        registry.beginRegistration(PlayerEntity.class, PathogenStrainComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(PathogenStrainComponent::new);
-        registry.beginRegistration(PlayerEntity.class, VirusCarrierComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(VirusCarrierComponent::new);
-        registry.beginRegistration(PlayerEntity.class, PartyBalloonMarkComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(PartyBalloonMarkComponent::new);
-        registry.beginRegistration(PlayerEntity.class, ReporterCommunicationComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(ReporterCommunicationComponent::new);
-        registry.beginRegistration(PlayerEntity.class, WaiterTaskRevealComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(WaiterTaskRevealComponent::new);
-        registry.beginRegistration(PlayerEntity.class, TimekeeperWatchComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(TimekeeperWatchComponent::new);
-        registry.beginRegistration(PlayerEntity.class, SpiritPossessionPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SpiritPossessionPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, TaotieHeadPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(TaotieHeadPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, TaotieHeadDazeComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(TaotieHeadDazeComponent::new);
-        registry.beginRegistration(PlayerEntity.class, AssassinMisfireComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(AssassinMisfireComponent::new);
+        registerPlayer(registry, DetectiveCasePlayerComponent.KEY, DetectiveCasePlayerComponent::new);
+        registerPlayer(registry, CoronerPlayerComponent.KEY, CoronerPlayerComponent::new);
+        registerPlayer(registry, VeteranKnifeComponent.KEY, VeteranKnifeComponent::new);
+        registerPlayer(registry, EngineerStunnedPlayerComponent.KEY, EngineerStunnedPlayerComponent::new);
+        registerPlayer(registry, DemonHunterSniffPlayerComponent.KEY, DemonHunterSniffPlayerComponent::new);
+        registerPlayer(registry, MorphMarkPlayerComponent.KEY, MorphMarkPlayerComponent::new);
+        registerPlayer(registry, ToxicologistAntidoteComponent.KEY, ToxicologistAntidoteComponent::new);
+        registerPlayer(registry, PerfumerScentComponent.KEY, PerfumerScentComponent::new);
+        registerPlayer(registry, BodyguardGearComponent.KEY, BodyguardGearComponent::new);
+        registerPlayer(registry, SkateboardRideComponent.KEY, SkateboardRideComponent::new);
+        registerPlayer(registry, VultureSuperCursePlayerComponent.KEY, VultureSuperCursePlayerComponent::new);
+        registerPlayer(registry, VultureEatComponent.KEY, VultureEatComponent::new);
+        registerPlayer(registry, PartyAnimalSkillComponent.KEY, PartyAnimalSkillComponent::new);
+        registerPlayer(registry, PathogenStrainComponent.KEY, PathogenStrainComponent::new);
+        registerPlayer(registry, VirusCarrierComponent.KEY, VirusCarrierComponent::new);
+        registerPlayer(registry, PartyBalloonMarkComponent.KEY, PartyBalloonMarkComponent::new);
+        registerPlayer(registry, ReporterCommunicationComponent.KEY, ReporterCommunicationComponent::new);
+        registerPlayer(registry, WaiterTaskRevealComponent.KEY, WaiterTaskRevealComponent::new);
+        registerPlayer(registry, TimekeeperWatchComponent.KEY, TimekeeperWatchComponent::new);
+        registerPlayer(registry, SpiritPossessionPlayerComponent.KEY, SpiritPossessionPlayerComponent::new);
+        registerPlayer(registry, TaotieHeadPlayerComponent.KEY, TaotieHeadPlayerComponent::new);
+        registerPlayer(registry, TaotieHeadDazeComponent.KEY, TaotieHeadDazeComponent::new);
+        registerPlayer(registry, AssassinMisfireComponent.KEY, AssassinMisfireComponent::new);
         registry.registerFor(PlayerBodyEntity.class, CoronerBodySnapshotComponent.KEY, CoronerBodySnapshotComponent::new);
         registry.registerFor(PlayerBodyEntity.class, PartygoerCorpseComponent.KEY, PartygoerCorpseComponent::new);
         registry.registerFor(PartygoerEntity.class, PartygoerOwnerComponent.KEY, PartygoerOwnerComponent::new);
         // Traits. / 词条。
-        registry.beginRegistration(PlayerEntity.class, TraitPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(TraitPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, PreparefullComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(PreparefullComponent::new);
+        registerPlayer(registry, TraitPlayerComponent.KEY, TraitPlayerComponent::new);
+        registerPlayer(registry, PreparefullComponent.KEY, PreparefullComponent::new);
         // The mod's own roles and factions. / 本模组自有的职业与阵营。
-        registry.beginRegistration(PlayerEntity.class, WitchPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(WitchPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, EmmaPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(EmmaPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, GrandWitchRuntimeComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(GrandWitchRuntimeComponent::new);
-        registry.beginRegistration(PlayerEntity.class, PerfumerPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(PerfumerPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, ProphetPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(ProphetPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, HunterPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(HunterPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, KidnapperControlComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(KidnapperControlComponent::new);
-        registry.beginRegistration(PlayerEntity.class, OrthopedistPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(OrthopedistPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, GuardianAngelPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(GuardianAngelPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, VendettaPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(VendettaPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, BlackRavenMarkPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(BlackRavenMarkPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, BlackRavenPerceptionPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(BlackRavenPerceptionPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, BlackRavenDisguiseComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(BlackRavenDisguiseComponent::new);
-        registry.beginRegistration(PlayerEntity.class, WraithPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(WraithPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, SaboteurPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SaboteurPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, CurserPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(CurserPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, MagicianPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(MagicianPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, BellEchoPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(BellEchoPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, TimeStealerPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(TimeStealerPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, TimeTheftPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(TimeTheftPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, TimeGiftPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(TimeGiftPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, ControlExpertStatusComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(ControlExpertStatusComponent::new);
+        registerPlayer(registry, WitchPlayerComponent.KEY, WitchPlayerComponent::new);
+        registerPlayer(registry, EmmaPlayerComponent.KEY, EmmaPlayerComponent::new);
+        registerPlayer(registry, GrandWitchRuntimeComponent.KEY, GrandWitchRuntimeComponent::new);
+        registerPlayer(registry, PerfumerPlayerComponent.KEY, PerfumerPlayerComponent::new);
+        registerPlayer(registry, ProphetPlayerComponent.KEY, ProphetPlayerComponent::new);
+        registerPlayer(registry, HunterPlayerComponent.KEY, HunterPlayerComponent::new);
+        registerPlayer(registry, KidnapperControlComponent.KEY, KidnapperControlComponent::new);
+        registerPlayer(registry, OrthopedistPlayerComponent.KEY, OrthopedistPlayerComponent::new);
+        registerPlayer(registry, GuardianAngelPlayerComponent.KEY, GuardianAngelPlayerComponent::new);
+        registerPlayer(registry, VendettaPlayerComponent.KEY, VendettaPlayerComponent::new);
+        registerPlayer(registry, BlackRavenMarkPlayerComponent.KEY, BlackRavenMarkPlayerComponent::new);
+        registerPlayer(registry, BlackRavenPerceptionPlayerComponent.KEY, BlackRavenPerceptionPlayerComponent::new);
+        registerPlayer(registry, BlackRavenDisguiseComponent.KEY, BlackRavenDisguiseComponent::new);
+        registerPlayer(registry, WraithPlayerComponent.KEY, WraithPlayerComponent::new);
+        registerPlayer(registry, SaboteurPlayerComponent.KEY, SaboteurPlayerComponent::new);
+        registerPlayer(registry, CurserPlayerComponent.KEY, CurserPlayerComponent::new);
+        registerPlayer(registry, MagicianPlayerComponent.KEY, MagicianPlayerComponent::new);
+        registerPlayer(registry, BellEchoPlayerComponent.KEY, BellEchoPlayerComponent::new);
+        registerPlayer(registry, TimeStealerPlayerComponent.KEY, TimeStealerPlayerComponent::new);
+        registerPlayer(registry, TimeTheftPlayerComponent.KEY, TimeTheftPlayerComponent::new);
+        registerPlayer(registry, TimeGiftPlayerComponent.KEY, TimeGiftPlayerComponent::new);
+        registerPlayer(registry, ControlExpertStatusComponent.KEY, ControlExpertStatusComponent::new);
         // Rope strangle hold (2026-11-11): which side of a strangle the owner is on, owner-synced and transient; kept
         // beside the stun status because it drives the same client input lock.
         // 绳索勒杀定身（2026-11-11）：拥有者处于勒杀的哪一方，只同步给本人且不保存；与眩晕状态相邻，因为它驱动同一套客户端输入锁。
-        registry.beginRegistration(PlayerEntity.class, RopeHoldComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(RopeHoldComponent::new);
-        registry.beginRegistration(PlayerEntity.class, HolyFlashComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(HolyFlashComponent::new);
-        registry.beginRegistration(PlayerEntity.class, SeekerStatusComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SeekerStatusComponent::new);
-        registry.beginRegistration(PlayerEntity.class, FisherSpiritComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(FisherSpiritComponent::new);
-        registry.beginRegistration(PlayerEntity.class, BlindComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(BlindComponent::new);
-        registry.beginRegistration(PlayerEntity.class, AbyssZoneExposureComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(AbyssZoneExposureComponent::new);
-        registry.beginRegistration(PlayerEntity.class, RiftSessionComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(RiftSessionComponent::new);
+        registerPlayer(registry, RopeHoldComponent.KEY, RopeHoldComponent::new);
+        registerPlayer(registry, HolyFlashComponent.KEY, HolyFlashComponent::new);
+        registerPlayer(registry, SeekerStatusComponent.KEY, SeekerStatusComponent::new);
+        registerPlayer(registry, FisherSpiritComponent.KEY, FisherSpiritComponent::new);
+        registerPlayer(registry, BlindComponent.KEY, BlindComponent::new);
+        registerPlayer(registry, AbyssZoneExposureComponent.KEY, AbyssZoneExposureComponent::new);
+        registerPlayer(registry, RiftSessionComponent.KEY, RiftSessionComponent::new);
         // Bewitched promotion task count, synced to its owner only (C3). / 魔化使晋升任务计数，只同步给本人（C3）。
-        registry.beginRegistration(PlayerEntity.class, BewitchedPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(BewitchedPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, ApprenticePlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(ApprenticePlayerComponent::new);
+        registerPlayer(registry, BewitchedPlayerComponent.KEY, BewitchedPlayerComponent::new);
+        registerPlayer(registry, ApprenticePlayerComponent.KEY, ApprenticePlayerComponent::new);
         // USEC scope state for the lens glint, synced to everyone; appended last.
         // USEC 开镜状态（镜头反光用），同步给所有人；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, UsecPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(UsecPlayerComponent::new);
+        registerPlayer(registry, UsecPlayerComponent.KEY, UsecPlayerComponent::new);
         // Fiend feign-death cycle, synced to its owner only; appended last.
         // 魔人假死周期，只同步给本人；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, FiendFeignComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(FiendFeignComponent::new);
+        registerPlayer(registry, FiendFeignComponent.KEY, FiendFeignComponent::new);
         // Witch Maiden Mini Wither: the active flag for everyone, tasks and cooldown for its owner; appended last.
         // 巫女小凋灵：在场标记同步给所有人，任务与冷却只同步给本人；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, MiniWitherPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(MiniWitherPlayerComponent::new);
+        registerPlayer(registry, MiniWitherPlayerComponent.KEY, MiniWitherPlayerComponent::new);
         // Black Raven Raven Form: the active bit for everyone, the rest for its owner; appended last.
         // 黑羽鸦化鸦：在场标记同步给所有人，其余只同步给本人；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, BlackRavenCrowPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(BlackRavenCrowPlayerComponent::new);
+        registerPlayer(registry, BlackRavenCrowPlayerComponent.KEY, BlackRavenCrowPlayerComponent::new);
         // Recruit first-task progress and knife grant, synced to its owner only; appended last.
         // 新兵首个任务进度与发刀状态，只同步给本人；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, RecruitPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(RecruitPlayerComponent::new);
+        registerPlayer(registry, RecruitPlayerComponent.KEY, RecruitPlayerComponent::new);
         // Athlete dash ready tick, synced to its owner only; appended last.
         // 运动员冲刺就绪刻，只同步给本人；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, AthleteComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(AthleteComponent::new);
+        registerPlayer(registry, AthleteComponent.KEY, AthleteComponent::new);
         // 城崎诺亚's paint ready tick (owner-synced) and this round's painted one-offs; appended last.
         // 城崎诺亚的作画就绪刻（只同步给本人）与本局已画出的一次性结果；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, NoaComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(NoaComponent::new);
+        registerPlayer(registry, NoaComponent.KEY, NoaComponent::new);
         // Ragpicker search progress and ready tick, synced to its owner only; appended last.
         // 拾荒者搜刮进度与就绪刻，只同步给本人；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, JunkerPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(JunkerPlayerComponent::new);
+        registerPlayer(registry, JunkerPlayerComponent.KEY, JunkerPlayerComponent::new);
         // Dominator uses and mark target, synced to its owner only; appended last.
         // 支配者剩余次数与标记目标，只同步给本人；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, DominatorPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(DominatorPlayerComponent::new);
+        registerPlayer(registry, DominatorPlayerComponent.KEY, DominatorPlayerComponent::new);
         // Forced-shot sequence. Only the "active" flag is saved/copied: a loaded or respawn-copied sequence never resumes,
         // it purges leftover marked guns on its next tick and keeps no stash.
         // 强制开枪序列。只保存/复制“进行中”标记：读档或重生复制后的序列绝不继续，下一刻清除残留的标记左轮且不保留原物品。
@@ -444,228 +303,150 @@ public final class SparkDlcComponents
         // tasks, charges, mania and both cooldowns (server; all but the hypnosis saved), synced to the owner only;
         // appended last. / 夏目安安（PR #194，PR #21 与 2026-12-04 重做）：任何玩家身上的催眠与紫色任务，以及她的特殊任务、
         // 催眠次数、疯魔与两个冷却（服务端；除催眠外随存档保存），只同步给本人；追加在最后。
-        registry.beginRegistration(PlayerEntity.class,
-                        dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeComponent::new);
+        registerPlayer(registry, dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeComponent.KEY,
+                dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeComponent::new);
         // Headset slot storage (BEAR earplugs, Blind ComTac VIII): saved, synced to its owner only; appended last.
         // 耳机槽存储（BEAR 耳塞、盲人 ComTac VIII）：随存档保存，只同步给本人；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.headset.HeadsetComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(dev.caecorthus.sparkdlc.headset.HeadsetComponent::new);
+        registerPlayer(registry, dev.caecorthus.sparkdlc.headset.HeadsetComponent.KEY,
+                dev.caecorthus.sparkdlc.headset.HeadsetComponent::new);
         // Specter sanity-outline colours, fear levels, second-skill state and cowardice; appended last.
         // 幽魂理智描边颜色、恐惧层数、二技能状态与怯懦；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, SpecterPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SpecterPlayerComponent::new);
-        registry.beginRegistration(PlayerEntity.class, SpecterFearComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SpecterFearComponent::new);
-        registry.beginRegistration(PlayerEntity.class, SpecterSecondSkillComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SpecterSecondSkillComponent::new);
-        registry.beginRegistration(PlayerEntity.class, SpecterCowardiceComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SpecterCowardiceComponent::new);
+        registerPlayer(registry, SpecterPlayerComponent.KEY, SpecterPlayerComponent::new);
+        registerPlayer(registry, SpecterFearComponent.KEY, SpecterFearComponent::new);
+        registerPlayer(registry, SpecterSecondSkillComponent.KEY, SpecterSecondSkillComponent::new);
+        registerPlayer(registry, SpecterCowardiceComponent.KEY, SpecterCowardiceComponent::new);
         // Savior G-skill cooldown and domain timer (PR #200), synced to its owner only; appended after the
         // Specter's components.
         // 救世主 G 技能冷却与领域计时（PR #200），只同步给本人；追加在幽魂组件之后。
-        registry.beginRegistration(PlayerEntity.class, SaviorPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SaviorPlayerComponent::new);
+        registerPlayer(registry, SaviorPlayerComponent.KEY, SaviorPlayerComponent::new);
         // Medium cooldowns and 招魂 bindings, synced to the owner only; appended after the Savior's.
         // 通灵师冷却与招魂绑定，只同步给本人；追加在救世主组件之后。
-        registry.beginRegistration(PlayerEntity.class, MediumPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(MediumPlayerComponent::new);
+        registerPlayer(registry, MediumPlayerComponent.KEY, MediumPlayerComponent::new);
         // Charon (PR #202): pardon window (server only), both cooldowns and the marks (owner only); appended after the
         // Medium's component. / 卡戎（PR #202）：宽恕窗口（仅服务端）、两个冷却与标记（只同步给本人）；追加在通灵师组件之后。
-        registry.beginRegistration(PlayerEntity.class, FerrymanPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(FerrymanPlayerComponent::new);
+        registerPlayer(registry, FerrymanPlayerComponent.KEY, FerrymanPlayerComponent::new);
         // Charon gaze feign: the marked attacker's 10 s fake corpse, server only; appended last.
         // 卡戎「瞥视」假死：被标记者 10 秒的假尸体，仅服务端；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, FerrymanFeignComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(FerrymanFeignComponent::new);
+        registerPlayer(registry, FerrymanFeignComponent.KEY, FerrymanFeignComponent::new);
         // Charon instinct veil: broadcast to everyone because instinct is drawn per client; appended last.
         // 卡戎的本能帷幕：本能按客户端绘制，因此同步给所有人；追加在最后。
-        registry.beginRegistration(PlayerEntity.class, FerrymanInstinctVeilComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(FerrymanInstinctVeilComponent::new);
+        registerPlayer(registry, FerrymanInstinctVeilComponent.KEY, FerrymanInstinctVeilComponent::new);
         // Tono Hanna (PR #212): float, penalty and handkerchief timers. Everyone receives only the float's remaining
         // ticks (instinct is drawn per client); the owner also gets the ready and penalty ticks. Appended last, after
         // the Charon's components.
         // 远野汉娜（PR #212）：浮游、惩罚与手帕计时。所有人只收到浮游的剩余刻数（本能按客户端绘制）；本人额外收到就绪刻与
         // 惩罚刻。追加在最后，位于卡戎的组件之后。
-        registry.beginRegistration(PlayerEntity.class, HannaComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(HannaComponent::new);
+        registerPlayer(registry, HannaComponent.KEY, HannaComponent::new);
         // 橘雪莉 (PR #206): skill cooldowns, her Mighty Force window, badge holders and reveal trackers, synced to the
         // owner only; appended last, after Tono Hanna's.
         // 橘雪莉（PR #206）：技能冷却、巨力窗口、徽章持有者与揭示追踪，只同步给本人；追加在最后，位于远野汉娜的组件之后。
-        registry.beginRegistration(PlayerEntity.class,
-                        dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent::new);
+        registerPlayer(registry, dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent.KEY,
+                dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent::new);
         // 二阶堂希罗 (2026-11-11): 死亡回归 cooldown, window and record point, then 魔女化 progress; both synced to
         // the owner only; appended last, after 橘雪莉's component.
         // 二阶堂希罗（2026-11-11）：死亡回归的冷却、窗口与记录点，以及魔女化进度；均只同步给本人；追加在最后，位于橘雪莉的
         // 组件之后。
-        registry.beginRegistration(PlayerEntity.class, HiroReturnComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(HiroReturnComponent::new);
-        registry.beginRegistration(PlayerEntity.class, HiroWitchificationComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(HiroWitchificationComponent::new);
+        registerPlayer(registry, HiroReturnComponent.KEY, HiroReturnComponent::new);
+        registerPlayer(registry, HiroWitchificationComponent.KEY, HiroWitchificationComponent::new);
         // 泽渡可可 (PR #223): traffic, the stream and shared-cooldown ticks, the lightstick window and the bodies she
         // already streamed; synced to the owner only; appended last, after 二阶堂希罗's components.
         // 泽渡可可（PR #223）：流量、直播与共用冷却的刻、应援棒窗口以及已直播过的尸体；只同步给本人；追加在最后，位于
         // 二阶堂希罗的组件之后。
-        registry.beginRegistration(PlayerEntity.class, KokoComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(KokoComponent::new);
+        registerPlayer(registry, KokoComponent.KEY, KokoComponent::new);
         // 犯罪推理学家 (PR #228): the server-only answer key, solved victims, win progress, invisibility charges and the
         // cooldown readout; synced to the owner only (never the answer key); appended after 泽渡可可's component.
         // 犯罪推理学家（PR #228）：仅服务端的答案、已解出的死者、胜利进度、隐身充能与冷却读数；只同步给本人（从不同步答案）；
         // 追加在泽渡可可的组件之后。
-        registry.beginRegistration(PlayerEntity.class, CriminalReasonerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(CriminalReasonerComponent::new);
+        registerPlayer(registry, CriminalReasonerComponent.KEY, CriminalReasonerComponent::new);
         // 规划大师 (PR #219): the planner's recommendation ready tick and next-task seconds, and on any player the
         // recommendation marker; synced to the owner only; appended last, after 犯罪推理学家's component.
         // 规划大师（PR #219）：规划大师的推荐就绪刻与下一任务秒数，以及任何玩家身上的推荐标记；只同步给本人；追加在最后，
         // 位于犯罪推理学家的组件之后。
-        registry.beginRegistration(PlayerEntity.class, PlannerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(PlannerComponent::new);
+        registerPlayer(registry, PlannerComponent.KEY, PlannerComponent::new);
         // 狮身豪 Sphinx Hao (2026-11-17): hao and both skills' ready ticks; synced to the owner only; appended last, after
         // 规划大师's component.
         // 狮身豪（2026-11-17）：豪度值与两个技能的就绪刻；只同步给本人；追加在最后，位于规划大师的组件之后。
-        registry.beginRegistration(PlayerEntity.class, SphinxHaoPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SphinxHaoPlayerComponent::new);
+        registerPlayer(registry, SphinxHaoPlayerComponent.KEY, SphinxHaoPlayerComponent::new);
         // Discoverer (PR #12): Night Vision ready tick and the used-this-round flag; the ready tick is synced to the
         // owner only; appended last, after 狮身豪's component.
         // 探索者（PR #12）：夜视就绪刻与本局已使用标记；就绪刻只同步给本人；追加在最后，位于狮身豪的组件之后。
-        registry.beginRegistration(PlayerEntity.class, DiscovererComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(DiscovererComponent::new);
+        registerPlayer(registry, DiscovererComponent.KEY, DiscovererComponent::new);
         // Body health (2026-11-26): the health of each body part, saved, synced to its owner only; not a role
         // component, appended last, after the Discoverer's.
         // 部位血量（2026-11-26）：每个身体部位的血量，随存档保存，只同步给本人；不属于任何职业，追加在最后，位于探索者的
         // 组件之后。
-        registry.beginRegistration(PlayerEntity.class, BodyHealthComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(BodyHealthComponent::new);
-        registry.beginRegistration(PlayerEntity.class, DualFacedPair.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(DualFacedPair::new);
+        registerPlayer(registry, BodyHealthComponent.KEY, BodyHealthComponent::new);
+        registerPlayer(registry, DualFacedPair.KEY, DualFacedPair::new);
         // Blade stance (2026-11-30): the raised stance of a sharpened blade in body-health mode, never saved, synced
         // to its owner and to the players tracking them; not a role component, appended last, after body health and the Dual-Faced pair.
         // 举刀架势（2026-11-30）：部位血量模式下磨好的刀的举刀架势，从不存盘，同步给本人及追踪该玩家的玩家；不属于任何职业，
         // 追加在最后，位于部位血量与双面怜人配对之后。
-        registry.beginRegistration(PlayerEntity.class, BladeStanceComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(BladeStanceComponent::new);
+        registerPlayer(registry, BladeStanceComponent.KEY, BladeStanceComponent::new);
         // Body condition (2026-12-01): bleeding, fractures and the pain counter in body-health mode, saved, the full
         // state synced to its owner and every part's bleeding tier to everyone; not a role component, appended last,
         // after the blade stance.
         // 伤病状态（2026-12-01）：部位血量模式下的出血、骨折与疼痛计数，随存档保存，完整状态同步给本人、各部位的出血等级同步给所有人；
         // 不属于任何职业，追加在最后，位于举刀架势之后。
-        registry.beginRegistration(PlayerEntity.class, BodyConditionComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(BodyConditionComponent::new);
+        registerPlayer(registry, BodyConditionComponent.KEY, BodyConditionComponent::new);
         // Medical use (2026-12-01): the kind of the medical use a player runs from the inventory, never saved, synced
         // to its owner and to the players tracking them (the treating pose, the surgery root); not a role component,
         // appended last, after the body condition.
         // 医疗使用（2026-12-01）：玩家在背包中进行的医疗使用的种类，从不存盘，同步给本人及追踪该玩家的玩家（治疗姿势、手术禁锢）；
         // 不属于任何职业，追加在最后，位于伤病状态之后。
-        registry.beginRegistration(PlayerEntity.class, MedicalUseComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(MedicalUseComponent::new);
+        registerPlayer(registry, MedicalUseComponent.KEY, MedicalUseComponent::new);
         // Stowaway (PR #31): camouflage, whistle and heartbeat; appended after the medical use on this branch.
         // 偷渡客（PR #31）：变色、吹哨与心跳；在本分支追加在医疗使用之后。
-        registry.beginRegistration(PlayerEntity.class, StowawayPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(StowawayPlayerComponent::new);
+        registerPlayer(registry, StowawayPlayerComponent.KEY, StowawayPlayerComponent::new);
         // Maid Sakuya (2026-12-08): the time stop's ready tick, synced to the owner only; appended last, after the
         // Stowaway's.
         // 女仆长咲夜（2026-12-08）：时停就绪刻，只同步给本人；追加在最后，位于偷渡客的组件之后。
-        registry.beginRegistration(PlayerEntity.class, MaidSakuyaComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(MaidSakuyaComponent::new);
+        registerPlayer(registry, MaidSakuyaComponent.KEY, MaidSakuyaComponent::new);
         // Rival Blades (2026-12-08): one duellist's shields, clocks and combat state, round state synced to the owner
         // (the animated bits to trackers); appended last, after the Maid Sakuya's.
         // 对立双刃（2026-12-08）：一名决斗者的护盾、计时与战斗状态，属于对局状态，同步给本人（需要动画的部分同步给追踪者）；
         // 追加在最后，位于女仆长咲夜的组件之后。
-        registry.beginRegistration(PlayerEntity.class, RivalBladesPlayerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(RivalBladesPlayerComponent::new);
+        registerPlayer(registry, RivalBladesPlayerComponent.KEY, RivalBladesPlayerComponent::new);
         // Cat Necromancer (2026-12-09): the revival's ready tick, synced to the owner only; appended last, after the
         // Rival Blades'.
         // 猫娘召唤师（2026-12-09）：复活就绪刻，只同步给本人；追加在最后，位于对立双刃的组件之后。
-        registry.beginRegistration(PlayerEntity.class, CatNecromancerComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(CatNecromancerComponent::new);
+        registerPlayer(registry, CatNecromancerComponent.KEY, CatNecromancerComponent::new);
         // Remilia and her servant (2026-12-09): the conversion's ready tick, and the servant's rise and expiry ticks,
         // each synced to its owner only; appended last, after the Cat Necromancer's.
         // 蕾米莉亚与她的仆从（2026-12-09）：转换就绪刻，以及仆从的站起刻与到期刻，都只同步给本人；追加在最后，位于猫娘召唤师的
         // 组件之后。
-        registry.beginRegistration(PlayerEntity.class, RemiliaComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(RemiliaComponent::new);
-        registry.beginRegistration(PlayerEntity.class, RemiliaServantComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(RemiliaServantComponent::new);
+        registerPlayer(registry, RemiliaComponent.KEY, RemiliaComponent::new);
+        registerPlayer(registry, RemiliaServantComponent.KEY, RemiliaServantComponent::new);
         // The Sack Ghost (2026-12-09): its own state (synced to its owner only, saved), the form every tracker sees
         // (realm ghost / shade / Shroud) and what its powers do to a victim (synced to the victim only); appended
         // last, after Remilia's.
         // 布袋鬼（2026-12-09）：自身状态（只同步给本人，会保存）、所有追踪者可见的形态（里世界鬼形态 / 鬼影 / 隐身）以及其能力
         // 对受害者的影响（只同步给受害者）；追加在最后，位于蕾米莉亚的组件之后。
-        registry.beginRegistration(PlayerEntity.class, SackGhostComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SackGhostComponent::new);
-        registry.beginRegistration(PlayerEntity.class, SackGhostFormComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SackGhostFormComponent::new);
-        registry.beginRegistration(PlayerEntity.class, SackGhostVictimComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(SackGhostVictimComponent::new);
+        registerPlayer(registry, SackGhostComponent.KEY, SackGhostComponent::new);
+        registerPlayer(registry, SackGhostFormComponent.KEY, SackGhostFormComponent::new);
+        registerPlayer(registry, SackGhostVictimComponent.KEY, SackGhostVictimComponent::new);
         // Barbarian (2026-12-09): the berserk form's end tick and Smoke Breath's ready tick, synced to the owner only;
         // appended last, after the Sack Ghost's.
         // 野人（2026-12-09）：魔了形态结束刻与烟雾吐息就绪刻，只同步给本人；追加在最后，位于布袋鬼的组件之后。
-        registry.beginRegistration(PlayerEntity.class, BarbarianComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(BarbarianComponent::new);
+        registerPlayer(registry, BarbarianComponent.KEY, BarbarianComponent::new);
         // Tomato Head (2026-12-09): the tomato form's end tick, synced to every client, and the transform's ready
         // tick, sent to the owner only; then what a Tomato did to a player of any role (trip and sauce end ticks,
         // owner only, never saved). Appended last, after the Barbarian's.
         // 特码头（2026-12-09）：西红柿形态结束刻（同步给所有客户端）与变身就绪刻（只发给本人）；随后是西红柿对任意职业玩家造成的
         // 效果（摔倒与番茄酱结束刻，只同步给本人，从不存盘）。追加在最后，位于野人的组件之后。
-        registry.beginRegistration(PlayerEntity.class, TomatoHeadComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(TomatoHeadComponent::new);
-        registry.beginRegistration(PlayerEntity.class, TomatoVictimComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(TomatoVictimComponent::new);
+        registerPlayer(registry, TomatoHeadComponent.KEY, TomatoHeadComponent::new);
+        registerPlayer(registry, TomatoVictimComponent.KEY, TomatoVictimComponent::new);
         // Jotaro (2026-12-09): the time stop's ready tick, synced to the owner only; then the Ora Fist's rush side
         // (who punches, who is bound), transient and synced to everyone. Appended last, after the Tomato's.
         // 承太郎（2026-12-09）：时停就绪刻，只同步给本人；然后是欧拉一拳连打的角色（谁出拳、谁被绑定），不保存并同步给所有人。追加在
         // 最后，位于西红柿的组件之后。
-        registry.beginRegistration(PlayerEntity.class, JotaroComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(JotaroComponent::new);
-        registry.beginRegistration(PlayerEntity.class, OraFistComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(OraFistComponent::new);
+        registerPlayer(registry, JotaroComponent.KEY, JotaroComponent::new);
+        registerPlayer(registry, OraFistComponent.KEY, OraFistComponent::new);
         // Dio (2026-12-09): feeds, time-stop charges and cooldown, the Final Carnival and the feed channel, synced
         // to the owner only; and the mark on a body he fed on, synced to everyone. Appended last.
         // 迪奥（2026-12-09）：吸食次数、时停充能与冷却、最后的狂欢与吸食引导，只同步给本人；以及他吸食过的尸体上的标记，同步给
         // 所有人。追加在最后。
-        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.role.killer.dio.DioComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(dev.caecorthus.sparkdlc.role.killer.dio.DioComponent::new);
+        registerPlayer(registry, dev.caecorthus.sparkdlc.role.killer.dio.DioComponent.KEY,
+                dev.caecorthus.sparkdlc.role.killer.dio.DioComponent::new);
         registry.registerFor(PlayerBodyEntity.class,
                 dev.caecorthus.sparkdlc.role.killer.dio.DioFedBodyComponent.KEY,
                 dev.caecorthus.sparkdlc.role.killer.dio.DioFedBodyComponent::new);
@@ -673,41 +454,31 @@ public final class SparkDlcComponents
         // own speed ramp; never saved. Appended last, after Dio's.
         // 神父（2026-12-09）：已打出的咏诵句数与自动奔跑标记（只同步给本人），以及两端各自的加速累计；从不存盘。追加在最后，
         // 位于迪奥的组件之后。
-        registry.beginRegistration(PlayerEntity.class, PriestComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(PriestComponent::new);
+        registerPlayer(registry, PriestComponent.KEY, PriestComponent::new);
         // The Conductor's door control (owner 2026-12-09): the ready tick, sent to the owner only. Appended last,
         // after the Priest's. / 列车长的车门控制（所有者 2026-12-09）：就绪刻，只发给本人。追加在最后，位于神父的组件之后。
-        registry.beginRegistration(PlayerEntity.class,
-                        dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent::new);
+        registerPlayer(registry, dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent.KEY,
+                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent::new);
         // Decree Mage (2026-12-09): the mage's cast ready tick and used decrees, synced to the owner only; then the
         // decree domains a player of any role stands in (owner only, never saved), the state every decree
         // restriction reads on both sides. Appended last, after the Conductor's.
         // 律令法师（2026-12-09）：法师的施放就绪刻与已用律令，只同步给本人；随后是任意职业玩家所处的律令领域（只同步给本人，从不
         // 存盘），即两端所有律令限制读取的状态。追加在最后，位于列车长的组件之后。
-        registry.beginRegistration(PlayerEntity.class, DecreeMageComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(DecreeMageComponent::new);
-        registry.beginRegistration(PlayerEntity.class, DecreeBoundComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(DecreeBoundComponent::new);
+        registerPlayer(registry, DecreeMageComponent.KEY, DecreeMageComponent::new);
+        registerPlayer(registry, DecreeBoundComponent.KEY, DecreeBoundComponent::new);
         // Sniper (owner 2026-12-16): whether the Sniper lies prone, synced to the owner only, never saved. Appended
         // after the Decree Mage's pair. / 狙击手（所有者 2026-12-16）：狙击手是否趴下，只同步给本人，从不存盘。追加在律令
         // 法师的两个组件之后。
-        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperComponent::new);
+        registerPlayer(registry, dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperComponent.KEY,
+                dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperComponent::new);
         registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.ALWAYS_COPY)
                 .end(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent::new);
         // Handcuffs (owner 2026-12-16): whether a player of any role wears them, synced to everyone who tracks the
         // wearer, never saved. Appended last, after the map tasks'.
         // 手铐（所有者 2026-12-16）：任意职业的玩家是否戴着手铐，同步给所有追踪佩戴者的玩家，从不存盘。追加在最后，位于地图任务的组件之后。
-        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.item.handcuffs.HandcuffedComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(dev.caecorthus.sparkdlc.item.handcuffs.HandcuffedComponent::new);
+        registerPlayer(registry, dev.caecorthus.sparkdlc.item.handcuffs.HandcuffedComponent.KEY,
+                dev.caecorthus.sparkdlc.item.handcuffs.HandcuffedComponent::new);
     }
 
     @Override
@@ -819,5 +590,12 @@ public final class SparkDlcComponents
         registry.registerScoreboardComponent(
                 dev.caecorthus.sparkdlc.replay.MapVoteNamesComponent.KEY,
                 dev.caecorthus.sparkdlc.replay.MapVoteNamesComponent::new);
+    }
+
+    private static <C extends Component> void registerPlayer(EntityComponentFactoryRegistry registry,
+            ComponentKey<C> key, ComponentFactory<PlayerEntity, C> factory) {
+        registry.beginRegistration(PlayerEntity.class, key)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(factory);
     }
 }

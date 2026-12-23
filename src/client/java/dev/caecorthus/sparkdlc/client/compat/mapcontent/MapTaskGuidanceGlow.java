@@ -1,11 +1,10 @@
 package dev.caecorthus.sparkdlc.client.compat.mapcontent;
 
-import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.client.navigation.TaskNavigationOutlines;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskGuidanceS2CPacket;
 import java.util.List;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
@@ -69,9 +68,7 @@ public final class MapTaskGuidanceGlow {
                     var handler = context.player().networkHandler;
                     context.client().execute(() -> accept(context.client(), packet, handler));
                 });
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> reset());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
-                SparkDLCClient.runSessionCleanup(client, handler, MapTaskGuidanceGlow::reset));
+        ClientPlaySessions.registerGuardedReset(MapTaskGuidanceGlow::reset);
         ClientTickEvents.END_CLIENT_TICK.register(MapTaskGuidanceGlow::tick);
         TaskNavigationOutlines.registerExtraTargets(PROVIDER_ID, MapTaskGuidanceGlow::targets, GOLD);
     }

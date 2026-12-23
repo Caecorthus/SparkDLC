@@ -1,21 +1,17 @@
 package dev.caecorthus.sparkdlc.role.neutral.koko;
 
-import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.role.RoleWinPhase;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.JiahaoTeamWinRules;
-import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanWinService;
-import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendWinService;
+import dev.caecorthus.sparkdlc.round.end.RoundEndRows;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
-import dev.doctor4t.wathe.api.event.CheckWinCondition;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
-import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -65,7 +61,7 @@ import org.jetbrains.annotations.Nullable;
  * 阶段之后、默认阶段之前，因为犯罪推理学家与独行者把各自的阶段排在它之后。
  */
 public final class KokoWinService {
-    public static final Identifier PHASE = SparkDLC.id("koko_stream_win");
+    public static final Identifier PHASE = RoleWinPhase.KOKO.id();
     private static boolean registered;
 
     private KokoWinService() {
@@ -76,9 +72,7 @@ public final class KokoWinService {
             return;
         }
         registered = true;
-        CheckWinCondition.EVENT.addPhaseOrdering(FiendWinService.PHASE, PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(FerrymanWinService.PHASE, PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(PHASE, Event.DEFAULT_PHASE);
+        RoleWinPhase.KOKO.order();
         // A living Koko never counts as alive in the settlement counts of other features (owner 2026-12-13).
         // 存活的可可在其他功能的结算计数中同样不算存活（所有者 2026-12-13）。
         SettlementExclusions.registerRole(KokoRules.ROLE_ID);
@@ -145,28 +139,9 @@ public final class KokoWinService {
             return;
         }
         KokoRules.WinningSide side = KokoRules.statusSide(status, teamJiahaoWon);
-        List<GameRoundEndComponent.RoundEndData> others = new ArrayList<>(rows.size());
-        List<GameRoundEndComponent.RoundEndData> winningKoko = new ArrayList<>();
-        for (GameRoundEndComponent.RoundEndData row : rows) {
-            if (!isKokoRow(row)) {
-                others.add(row);
-                continue;
-            }
-            GameRoundEndComponent.RoundEndData next = row;
-            if (!row.isWinner() && KokoRules.joinsWinningSide(side,
-                    row.endStatus() == GameRoundEndComponent.PlayerEndStatus.ALIVE,
-                    winReached.test(row.player().getId()))) {
-                next = new GameRoundEndComponent.RoundEndData(row.player(), row.role(), row.endStatus(), true);
-            }
-            if (next.isWinner()) {
-                winningKoko.add(next);
-            } else {
-                others.add(next);
-            }
-        }
-        rows.clear();
-        rows.addAll(others);
-        rows.addAll(winningKoko);
+        RoundEndRows.promoteCoWinners(rows, KokoWinService::isKokoRow,
+                row -> KokoRules.joinsWinningSide(side, row.endStatus() == GameRoundEndComponent.PlayerEndStatus.ALIVE,
+                        winReached.test(row.player().getId())));
     }
 
     /**

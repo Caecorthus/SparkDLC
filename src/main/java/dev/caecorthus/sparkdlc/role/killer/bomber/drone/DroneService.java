@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.entity.DroneEntity;
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.caecorthus.sparkdlc.item.DroneItem;
 import dev.caecorthus.sparkdlc.item.m67.M67RoundService;
 import dev.caecorthus.sparkdlc.role.AbilityLocks;
@@ -101,11 +102,7 @@ public final class DroneService {
         registered = true;
         // Registered after M67RoundService.initialize (RoleKitEvents order), so the M67 round already exists here.
         // 注册顺序在 M67RoundService.initialize 之后，此时 M67 回合已经建立。
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                startRound(serverWorld, game);
-            }
-        });
+        ServerRoundStart.registerDefault(DroneService::startRound);
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
             if (world instanceof ServerWorld serverWorld) {
                 endRound(serverWorld);

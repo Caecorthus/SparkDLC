@@ -70,20 +70,22 @@ public final class ProphetProphecyService {
                 && !SparkRoleApi.isWraithRestricted(player);
     }
 
+    private static boolean checkReady(ServerPlayerEntity player) {
+        if (!canProphesy(player)) {
+            actionBar(player, "unavailable");
+            return false;
+        }
+        return !GrandWitchFearService.denyRoleSkillIfFeared(player)
+                && WitchSkillUseService.checkDedicatedSkillReady(player, ProphetRules.PROPHECY_ID);
+    }
+
     /**
      * Opens a session listing every dead participant but the Prophet (owner decision Q3). Opening and cancelling are
      * free: nothing is charged and no cooldown starts here.
      * 打开会话，列出除先知本人外的所有死亡参与者（所有者决定 Q3）。打开与取消都免费：此处不扣费也不进入冷却。
      */
     public static void requestSession(ServerPlayerEntity player) {
-        if (!canProphesy(player)) {
-            actionBar(player, "unavailable");
-            return;
-        }
-        if (GrandWitchFearService.denyRoleSkillIfFeared(player)) {
-            return;
-        }
-        if (!WitchSkillUseService.checkDedicatedSkillReady(player, ProphetRules.PROPHECY_ID)) {
+        if (!checkReady(player)) {
             return;
         }
         UUID match = currentMatchId();
@@ -137,20 +139,17 @@ public final class ProphetProphecyService {
             actionBar(player, "no_pending");
             return;
         }
-        if (!canProphesy(player)) {
-            actionBar(player, "unavailable");
-            return;
-        }
-        if (GrandWitchFearService.denyRoleSkillIfFeared(player)) {
-            return;
-        }
-        if (!WitchSkillUseService.checkDedicatedSkillReady(player, ProphetRules.PROPHECY_ID)) {
+        if (!checkReady(player)) {
             return;
         }
         if (victim == null || !session.get().victims().contains(victim)) {
             actionBar(player, "invalid_target");
             return;
         }
+        resolveGuess(player, victim, groupId);
+    }
+
+    private static void resolveGuess(ServerPlayerEntity player, UUID victim, String groupId) {
         ServerWorld world = player.getServerWorld();
         // Still dead and still in the ledger right now, not just when the session opened.
         // 必须此刻仍处于死亡状态且仍在账本中，而不仅是会话开启时。

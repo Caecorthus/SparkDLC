@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc;
 
 import dev.caecorthus.sparkdlc.command.SparkDlcCommands;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesCollisionCompatibility;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesHiddenEquipmentRegistry;
 import dev.caecorthus.sparkdlc.event.RoleKitEvents;
 import dev.caecorthus.sparkdlc.event.RoleEvents;
 import dev.caecorthus.sparkdlc.faction.FactionCompatibilityEvents;
@@ -164,93 +163,10 @@ public final class SparkDLC implements ModInitializer {
         // Old registry ids of the five former mods, once every new id is registered and before the registries freeze.
         // 五个旧模组的旧注册表 id：在所有新 id 注册完成之后、注册表冻结之前设为别名。
         LegacyRegistryAliases.register();
-        // Task navigation (the owner-only route guide): its tick, round, player and block-update listeners, appended
-        // last so every earlier listener keeps its place; it hooks nothing that runs before it.
-        // 任务导航（仅本人可见的路线引导）：其 tick、对局、玩家与方块更新监听器，追加在最后，所有更早的监听器位置不变；
-        // 它不挂接任何先于它运行的东西。
-        TaskNavigationService.register();
-        // Static rope gear (the killer and Impostor power ascender, the killer shop's rope deployer): its tick, round,
-        // reset and disconnect listeners, appended last for the same reason; it hooks nothing that runs before it.
-        // 静力绳装备（杀手与内鬼的动力爬绳器、杀手商店的包芯静力绳放置器）：其 tick、对局、重置与断线监听器，出于同样的原因
-        // 追加在最后；它不挂接任何先于它运行的东西。
-        StaticRopeService.register();
-        // Round-start map briefing: one ON_FINISH_INITIALIZE listener, appended after task navigation and static rope so
-        // every earlier listener keeps its place; it reads the round once and changes nothing.
-        // 开局地图简报：一个 ON_FINISH_INITIALIZE 监听器，追加在任务导航与静力绳之后，所有更早的监听器位置不变；
-        // 它只读取一次对局，不做任何改动。
-        dev.caecorthus.sparkdlc.mapintro.MapIntroService.register();
-        // Speaking-player HUD (who the listener hears): its tick and stop listeners, appended after task navigation,
-        // static rope and the map briefing. / 说话玩家列表（听者正在听见谁）：其 tick 与停服监听器，追加在任务导航、静力绳和
-        // 地图简报之后。
-        dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityService.register();
-        // The time stop (「The World」, 2026-12-08): its two sounds, the tick, round, join, disconnect and stop listeners
-        // and the frozen players' interaction lock, appended last so every earlier listener keeps its place. Roles add
-        // their mover rules from their own steps; the rules are only asked when a stop starts.
-        // 时停（「The World」，2026-12-08）：两条声音、tick、对局、加入、断线与停服监听器，以及被冻结者的交互锁，追加在最后，
-        // 所有更早的监听器位置不变。职业在各自的步骤中添加可行动规则；这些规则只在时停开始时被询问。
-        dev.caecorthus.sparkdlc.timestop.TimeStopService.register();
-        // The Slime and Incendiary Grenades (items of no role, 2026-12-08): the sparkdlc:slimed effect, the areas'
-        // end-of-world-tick step and their finalize and stop cleanup, appended last so every earlier listener keeps its
-        // place; the effect is the last status effect registered, so no earlier raw id moves.
-        // 粘液弹与燃烧弹（不属于任何职业的物品，2026-12-08）：sparkdlc:slimed 效果、区域的世界刻末步骤及其收尾与停服清理，追加在
-        // 最后，所有更早的监听器位置不变；该效果是最后注册的状态效果，因此更早的原始 id 都不移动。
-        dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeService.register();
-        // The two instinct moodles (2026-12-13): display-only effects, registered after sparkdlc:slimed, the last effect
-        // before them, so no earlier raw id moves. / 两个本能 moodle（2026-12-13）：仅用于显示的效果，在它们之前最后注册的
-        // sparkdlc:slimed 之后注册，因此更早的原始 id 都不移动。
-        dev.caecorthus.sparkdlc.instinct.InstinctMoodleEffects.register();
-        // Brave and the Specter's fear moodle (sparkdlc:brave, sparkdlc:specter_fear, 2026-12-15), the last status effects
-        // registered, so no earlier raw id moves. / 勇敢与幽魂恐惧的 moodle（sparkdlc:brave、sparkdlc:specter_fear，
-        // 2026-12-15），最后注册的状态效果，因此更早的原始 id 都不移动。
-        dev.caecorthus.sparkdlc.role.killer.specter.SpecterEffects.register();
-        // The Handcuffs' moodle (sparkdlc:handcuffed, 2026-12-16): a display-only effect, registered after
-        // sparkdlc:specter_fear, the last effect before it, so no earlier raw id moves. / 手铐的 moodle
-        // （sparkdlc:handcuffed，2026-12-16）：仅用于显示的效果，在它之前最后注册的 sparkdlc:specter_fear 之后注册，因此更早的
-        // 原始 id 都不移动。
-        dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsEffects.register();
-        // The Rival Longblade (an item of no role, 2026-12-08): its two blade-clash sounds, registered last so no earlier
-        // raw id moves, then its attack routing, death and round-end deletion, appended last so every earlier listener
-        // keeps its place. / 对立长刀（不属于任何职业的物品，2026-12-08）：两条拼刀声音，最后注册，更早的原始 id 都不移动；然后是其
-        // 攻击分派、死亡与对局结束时的删除，追加在最后，所有更早的监听器位置不变。
-        SparkDlcSounds.registerRivalBladesSounds();
-        dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeService.register();
-        // The Barbarian Blade (an item of no role, 2026-12-09): its blade profile, death and round-end deletion,
-        // appended last so every earlier listener keeps its place.
-        // 野人利刃（不属于任何职业的物品，2026-12-09）：其刀刃配置、死亡与对局结束时的删除，追加在最后，所有更早的监听器位置不变。
-        dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeService.register();
-        // The Tomato (an item of no role, 2026-12-09): its splat sound, registered last so no earlier sound's raw id
-        // moves, then the end of trips and sauce at a reset or a death and the round-end sweep of flying tomatoes,
-        // appended last so every earlier listener keeps its place.
-        // 西红柿（不属于任何职业的物品，2026-12-09）：碎裂声最后注册，更早的声音原始 id 都不移动；然后是重置或死亡时结束摔倒与
-        // 番茄酱、回合结束时清除飞行中的西红柿，追加在最后，所有更早的监听器位置不变。
-        SparkDlcSounds.registerTomatoSounds();
-        dev.caecorthus.sparkdlc.item.tomato.TomatoService.register();
-        // The Ora Fist and the Ripple (items of no role, 2026-12-09): the fist's doors, rush and its endings, then the
-        // Ripple, appended last so every earlier listener keeps its place.
-        // 欧拉一拳与波纹之力（不属于任何职业的物品，2026-12-09）：欧拉一拳的开门、连打及其结束，然后是波纹之力，追加在最后，所有
-        // 更早的监听器位置不变。
-        dev.caecorthus.sparkdlc.item.orafist.OraFistService.register();
-        dev.caecorthus.sparkdlc.compat.SreMapBlocks.register();
-        dev.caecorthus.sparkdlc.compat.mapcontent.MapContentBlocks.register();
-        dev.caecorthus.sparkdlc.compat.mapcontent.SceneItems.register();
-        dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService.register();
-        dev.caecorthus.sparkdlc.compat.mapcontent.player.MapPlayerBaselineService.register();
-        dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneAmbienceParticles.register();
-        dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneAmbience.register();
-        dev.caecorthus.sparkdlc.compat.mapcontent.LinkedMapScenes.register();
-        // Teleport pads (owner 2026-12-14): one end-of-server-tick check that moves players standing on a linked pad,
-        // appended last so every earlier listener keeps its place.
-        // 传送点（所有者 2026-12-14）：一个服务器刻末检查，移动站在已绑定传送点上的玩家，追加在最后，所有更早的监听器位置不变。
-        dev.caecorthus.sparkdlc.block.teleport.TeleportPadService.register();
-        // The round's map interaction lock (2026-12-14): one entity-use and one entity-attack callback that keep a playing
-        // player away from the map's storage and loot props, appended last so every earlier listener keeps its place;
-        // the block half is a mixin (MapInteractionLockMixin) and registers nothing. / 对局地图交互锁（2026-12-14）：
-        // 一个实体使用与一个实体攻击回调，让参与对局的玩家无法使用地图里的储物与可取物道具，追加在最后，所有更早的监听器
-        // 位置不变；方块部分是混入（MapInteractionLockMixin），不注册任何东西。
-        dev.caecorthus.sparkdlc.round.interaction.MapInteractionLock.register();
-        // Map editing (2026-12-14): an editor's entity uses and attacks count as unsaved work, since they write no block.
-        // / 地图编辑（2026-12-14）：编辑者对实体的使用与攻击不写方块，计为未保存工作。
-        dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.registerActivityHooks();
+        registerLateRoundServices();
+        registerLateEffects();
+        registerStandaloneWeapons();
+        registerMapContentAndInteraction();
         // The Handcuffs (owner 2026-12-16): the hands lock of a cuffed player, the empty-hand take-off and the cleanup,
         // appended last so every earlier listener keeps its place; the lock orders its own phase before the phases
         // that act ahead of the default one. / 手铐（所有者 2026-12-16）：被铐玩家的双手锁、空手取下与清理，追加在最后，所有
@@ -323,18 +239,8 @@ public final class SparkDLC implements ModInitializer {
         MapSelectionSettings.register(new MapSelectionSettings.Traits(
                 () -> TraitRegistry.values().stream().map(trait -> new MapSelectionSettings.TraitOption(
                         trait.id(), trait.nameTranslationKey(), trait.color())).toList(),
-                world -> {
-                    var settings = new net.minecraft.nbt.NbtCompound();
-                    TraitWorldComponent.KEY.get(world).writeToNbt(settings, world.getRegistryManager());
-                    return settings;
-                },
-                (world, settings) -> TraitWorldComponent.KEY.get(world).readFromNbt(settings, world.getRegistryManager()),
-                (world, changes) -> {
-                    var component = TraitWorldComponent.KEY.get(world);
-                    changes.forEach((id, enabled) -> {
-                        if (component.isTraitEnabled(id) != enabled) component.setTraitEnabled(id, enabled);
-                    });
-                }), (id, kind) -> dev.caecorthus.sparkdlc.legacy.LegacyIds.canonical(id, kind));
+                TraitWorldComponent::selectionSnapshot, TraitWorldComponent::initializeArenaSelection,
+                TraitWorldComponent::applyLiveSelectionChanges), dev.caecorthus.sparkdlc.legacy.LegacyIds::canonical);
         LastStandService.register();
         LastStandFinalMomentService.register();
         JesterTraitService.register();
@@ -380,53 +286,7 @@ public final class SparkDLC implements ModInitializer {
         SparkDlcEntities.registerRoleEntities();
         // NoellesRoles remains the packet-filter owner; this mod only extends its hidden-item predicate.
         // NoellesRoles 仍负责装备包过滤，本模组这里只扩展其隐藏物品判定。
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.perfumeEssence());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.cologne());
-        // Only the Orthopedist's shop sells it, so a visible one in the hand would expose the role like the Cologne.
-        // 只有骨科大夫的商店出售它，手中可见的外骨骼会像古龙水一样暴露身份。
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.exoskeleton());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.blackRavenLedger());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.timeStealerClock());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.timeStealerGiftWatch());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.timeStamp());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.blackRavenMask());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.prophetNecrology());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.tollBell());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.seekerCar());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.seekerCamera());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.reconScanner());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.detectionDevice());
-        // Angler: the rod, bait and every non-weapon fish; the Key Fish and Swordfish stay visible on purpose.
-        // 钓鱼佬：鱼竿、鱼饵与所有非武器类的鱼；钥匙鱼与剑鱼刻意保持可见。
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.fishingRod());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.fishBait());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.salmon());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.cod());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.clownfish());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.goldfish());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.glimmerfish());
-        // Blind: the cane is hidden in round (D9); a held ComTac would expose the role the same way.
-        // 盲人：盲杖局内隐藏（D9）；手持的 ComTac 同样会暴露身份。
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.whiteCane());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.comTac());
-        // Abyss Listener: the bound Shriek Gun is hidden in hand (owner default N11); the flask stays visible.
-        // 聆渊者：绑定的啸音铳手持时对他人隐藏（所有者默认 N11）；孢瓶保持可见。
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.shriekGun());
-        // Riftwalker: the Rift Gate stack is hidden in hand, like the Seeker devices.
-        // 隙行者：裂隙门手持时对他人隐藏，与搜寻者设备相同。
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.riftGate());
-        // 泽渡可可: the lightstick and the Split Screen are hidden in hand, so neither her shop nor her audience shows.
-        // 泽渡可可：应援棒与小分屏手持时对他人隐藏，既不暴露她的商店，也不暴露她的观众。
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.kokoLightstick());
-        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.kokoSplitScreen());
-        // Ghost arts: hidden in hand for whoever holds one (by item, never by role). The client half, which also
-        // empties the holder's own hand and a spectator's view, is client.role.killer.sackghost.GhostArtHandVisibility.
-        // 诡物：无论谁手持都隐藏（按物品，从不按职业）。客户端部分（同时清空持有者自己手中以及旁观者视角中的模型）见
-        // client.role.killer.sackghost.GhostArtHandVisibility。
-        for (dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt art
-                : dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt.values()) {
-            NoellesHiddenEquipmentRegistry.register(SparkDlcItems.ghostArt(art));
-        }
+        SparkDlcItems.registerHiddenEquipment();
     }
 
     /**
@@ -506,6 +366,31 @@ public final class SparkDLC implements ModInitializer {
         // at the end of this step, so every earlier listener keeps its place; the chat gate above already asks them.
         // 自选局开局阶段的交流规则：服务器停止与玩家断线时的清理。追加在本步骤末尾，所有更早的监听器位置不变；上面的聊天门槛已会询问它们。
         dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComms.register();
+    }
+
+    private static boolean mayUseTextChat(ServerPlayerEntity sender) {
+        // 禁止发言 (Decree Mage): a player bound by it sends no chat and no /me or /say, and is told so.
+        // “禁止发言”（律令法师）：被其约束的玩家无法发送聊天以及 /me、/say，并收到提示。
+        if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands.refusesText(sender)) {
+            return false;
+        }
+        // The opening of a self-select round (owner 2026-12-14): no participant writes in public while it is on, so
+        // that the killers' silence gives nobody away; the sender is told so. /msg and /teammsg are refused where
+        // 禁止发言 refuses them (MessageCommandDecreeSpeechMixin, TeamMsgCommandDecreeSpeechMixin).
+        // 自选局的开局阶段（所有者 2026-12-14）：进行期间任何参与者都不能公开发言，这样杀手的沉默不会暴露任何人；发送者会收到提示。
+        // /msg 与 /teammsg 在“禁止发言”拒绝它们的同一处被拒绝（MessageCommandDecreeSpeechMixin、TeamMsgCommandDecreeSpeechMixin）。
+        if (dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComms.refusesPublicText(sender)) {
+            return false;
+        }
+        if (!WraithStateService.isActive(sender)) {
+            return true;
+        }
+        var role = GameWorldComponent.KEY.get(sender.getWorld()).getRole(sender);
+        return WraithParticipationRules.mayUseTextChat(
+                true,
+                GuardianAngelRules.isGuardianAngel(role),
+                sender.isCreative()
+        );
     }
 
     /**
@@ -877,28 +762,103 @@ public final class SparkDLC implements ModInitializer {
                 dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival::keepsOffPool);
     }
 
-    private static boolean mayUseTextChat(ServerPlayerEntity sender) {
-        // 禁止发言 (Decree Mage): a player bound by it sends no chat and no /me or /say, and is told so.
-        // “禁止发言”（律令法师）：被其约束的玩家无法发送聊天以及 /me、/say，并收到提示。
-        if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands.refusesText(sender)) {
-            return false;
-        }
-        // The opening of a self-select round (owner 2026-12-14): no participant writes in public while it is on, so
-        // that the killers' silence gives nobody away; the sender is told so. /msg and /teammsg are refused where
-        // 禁止发言 refuses them (MessageCommandDecreeSpeechMixin, TeamMsgCommandDecreeSpeechMixin).
-        // 自选局的开局阶段（所有者 2026-12-14）：进行期间任何参与者都不能公开发言，这样杀手的沉默不会暴露任何人；发送者会收到提示。
-        // /msg 与 /teammsg 在“禁止发言”拒绝它们的同一处被拒绝（MessageCommandDecreeSpeechMixin、TeamMsgCommandDecreeSpeechMixin）。
-        if (dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComms.refusesPublicText(sender)) {
-            return false;
-        }
-        if (!WraithStateService.isActive(sender)) {
-            return true;
-        }
-        var role = GameWorldComponent.KEY.get(sender.getWorld()).getRole(sender);
-        return WraithParticipationRules.mayUseTextChat(
-                true,
-                GuardianAngelRules.isGuardianAngel(role),
-                sender.isCreative()
-        );
+    private static void registerLateRoundServices() {
+        // Task navigation (the owner-only route guide): its tick, round, player and block-update listeners, appended
+        // last so every earlier listener keeps its place; it hooks nothing that runs before it.
+        // 任务导航（仅本人可见的路线引导）：其 tick、对局、玩家与方块更新监听器，追加在最后，所有更早的监听器位置不变；
+        // 它不挂接任何先于它运行的东西。
+        TaskNavigationService.register();
+        // Static rope gear (the killer and Impostor power ascender, the killer shop's rope deployer): its tick, round,
+        // reset and disconnect listeners, appended last for the same reason; it hooks nothing that runs before it.
+        // 静力绳装备（杀手与内鬼的动力爬绳器、杀手商店的包芯静力绳放置器）：其 tick、对局、重置与断线监听器，出于同样的原因
+        // 追加在最后；它不挂接任何先于它运行的东西。
+        StaticRopeService.register();
+        // Round-start map briefing: one ON_FINISH_INITIALIZE listener, appended after task navigation and static rope so
+        // every earlier listener keeps its place; it reads the round once and changes nothing.
+        // 开局地图简报：一个 ON_FINISH_INITIALIZE 监听器，追加在任务导航与静力绳之后，所有更早的监听器位置不变；
+        // 它只读取一次对局，不做任何改动。
+        dev.caecorthus.sparkdlc.mapintro.MapIntroService.register();
+        // Speaking-player HUD (who the listener hears): its tick and stop listeners, appended after task navigation,
+        // static rope and the map briefing. / 说话玩家列表（听者正在听见谁）：其 tick 与停服监听器，追加在任务导航、静力绳和
+        // 地图简报之后。
+        dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityService.register();
+        // The time stop (「The World」, 2026-12-08): its two sounds, the tick, round, join, disconnect and stop listeners
+        // and the frozen players' interaction lock, appended last so every earlier listener keeps its place. Roles add
+        // their mover rules from their own steps; the rules are only asked when a stop starts.
+        // 时停（「The World」，2026-12-08）：两条声音、tick、对局、加入、断线与停服监听器，以及被冻结者的交互锁，追加在最后，
+        // 所有更早的监听器位置不变。职业在各自的步骤中添加可行动规则；这些规则只在时停开始时被询问。
+        dev.caecorthus.sparkdlc.timestop.TimeStopService.register();
+    }
+
+    /** Keep the raw effect ids after the body and role effects. / 保持状态效果原始编号排在伤病与职业效果之后。 */
+    private static void registerLateEffects() {
+        // The Slime and Incendiary Grenades (items of no role, 2026-12-08): the sparkdlc:slimed effect, the areas'
+        // end-of-world-tick step and their finalize and stop cleanup, appended last so every earlier listener keeps its
+        // place; the effect is the last status effect registered, so no earlier raw id moves.
+        // 粘液弹与燃烧弹（不属于任何职业的物品，2026-12-08）：sparkdlc:slimed 效果、区域的世界刻末步骤及其收尾与停服清理，追加在
+        // 最后，所有更早的监听器位置不变；该效果是最后注册的状态效果，因此更早的原始 id 都不移动。
+        dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeService.register();
+        // The two instinct moodles (2026-12-13): display-only effects, registered after sparkdlc:slimed, the last effect
+        // before them, so no earlier raw id moves. / 两个本能 moodle（2026-12-13）：仅用于显示的效果，在它们之前最后注册的
+        // sparkdlc:slimed 之后注册，因此更早的原始 id 都不移动。
+        dev.caecorthus.sparkdlc.instinct.InstinctMoodleEffects.register();
+        // Brave and the Specter's fear moodle (sparkdlc:brave, sparkdlc:specter_fear, 2026-12-15), the last status effects
+        // registered, so no earlier raw id moves. / 勇敢与幽魂恐惧的 moodle（sparkdlc:brave、sparkdlc:specter_fear，
+        // 2026-12-15），最后注册的状态效果，因此更早的原始 id 都不移动。
+        dev.caecorthus.sparkdlc.role.killer.specter.SpecterEffects.register();
+        // The Handcuffs' moodle (sparkdlc:handcuffed, 2026-12-16): a display-only effect, registered after
+        // sparkdlc:specter_fear, the last effect before it, so no earlier raw id moves. / 手铐的 moodle
+        // （sparkdlc:handcuffed，2026-12-16）：仅用于显示的效果，在它之前最后注册的 sparkdlc:specter_fear 之后注册，因此更早的
+        // 原始 id 都不移动。
+        dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsEffects.register();
+    }
+
+    private static void registerStandaloneWeapons() {
+        // The Rival Longblade (an item of no role, 2026-12-08): its two blade-clash sounds, registered last so no earlier
+        // raw id moves, then its attack routing, death and round-end deletion, appended last so every earlier listener
+        // keeps its place. / 对立长刀（不属于任何职业的物品，2026-12-08）：两条拼刀声音，最后注册，更早的原始 id 都不移动；然后是其
+        // 攻击分派、死亡与对局结束时的删除，追加在最后，所有更早的监听器位置不变。
+        SparkDlcSounds.registerRivalBladesSounds();
+        dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeService.register();
+        // The Barbarian Blade (an item of no role, 2026-12-09): its blade profile, death and round-end deletion,
+        // appended last so every earlier listener keeps its place.
+        // 野人利刃（不属于任何职业的物品，2026-12-09）：其刀刃配置、死亡与对局结束时的删除，追加在最后，所有更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeService.register();
+        // The Tomato (an item of no role, 2026-12-09): its splat sound, registered last so no earlier sound's raw id
+        // moves, then the end of trips and sauce at a reset or a death and the round-end sweep of flying tomatoes,
+        // appended last so every earlier listener keeps its place.
+        // 西红柿（不属于任何职业的物品，2026-12-09）：碎裂声最后注册，更早的声音原始 id 都不移动；然后是重置或死亡时结束摔倒与
+        // 番茄酱、回合结束时清除飞行中的西红柿，追加在最后，所有更早的监听器位置不变。
+        SparkDlcSounds.registerTomatoSounds();
+        dev.caecorthus.sparkdlc.item.tomato.TomatoService.register();
+        // The Ora Fist and the Ripple (items of no role, 2026-12-09): the fist's doors, rush and its endings, then the
+        // Ripple, appended last so every earlier listener keeps its place.
+        // 欧拉一拳与波纹之力（不属于任何职业的物品，2026-12-09）：欧拉一拳的开门、连打及其结束，然后是波纹之力，追加在最后，所有
+        // 更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.item.orafist.OraFistService.register();
+    }
+
+    private static void registerMapContentAndInteraction() {
+        dev.caecorthus.sparkdlc.compat.SreMapBlocks.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.MapContentBlocks.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.SceneItems.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.player.MapPlayerBaselineService.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneAmbienceParticles.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneAmbience.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.LinkedMapScenes.register();
+        // Teleport pads (owner 2026-12-14): one end-of-server-tick check that moves players standing on a linked pad,
+        // appended last so every earlier listener keeps its place.
+        // 传送点（所有者 2026-12-14）：一个服务器刻末检查，移动站在已绑定传送点上的玩家，追加在最后，所有更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.block.teleport.TeleportPadService.register();
+        // The round's map interaction lock (2026-12-14): one entity-use and one entity-attack callback that keep a playing
+        // player away from the map's storage and loot props, appended last so every earlier listener keeps its place;
+        // the block half is a mixin (MapInteractionLockMixin) and registers nothing. / 对局地图交互锁（2026-12-14）：
+        // 一个实体使用与一个实体攻击回调，让参与对局的玩家无法使用地图里的储物与可取物道具，追加在最后，所有更早的监听器
+        // 位置不变；方块部分是混入（MapInteractionLockMixin），不注册任何东西。
+        dev.caecorthus.sparkdlc.round.interaction.MapInteractionLock.register();
+        // Map editing (2026-12-14): an editor's entity uses and attacks count as unsaved work, since they write no block.
+        // / 地图编辑（2026-12-14）：编辑者对实体的使用与攻击不写方块，计为未保存工作。
+        dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.registerActivityHooks();
     }
 }

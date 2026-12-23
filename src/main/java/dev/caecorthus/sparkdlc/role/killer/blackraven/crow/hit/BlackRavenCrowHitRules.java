@@ -2,12 +2,13 @@ package dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit;
 
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastRules;
 import dev.caecorthus.sparkdlc.item.m67.M67Rules;
+import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShotPath;
+import dev.caecorthus.sparkdlc.util.hitscan.HitscanLagRules;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Pure tuning and decisions of weapon hits on the Raven Form crow (plan v2 §2.5: every weapon that can directly kill a
@@ -104,27 +105,11 @@ public final class BlackRavenCrowHitRules {
 
     /**
      * Squared distance from {@code start} to the earliest entry into any volume along {@code start -> end}; 0 inside
-     * one, -1 on a miss ({@code HitscanLagRules.entryDistanceSquared}, restated so the rule stays pure here).
+     * one, -1 on a miss ({@link HitscanLagRules#entryDistanceSquared}).
      * 沿线段最早进入任一体积处的平方距离；起点在内为 0，未命中为 -1。
      */
     public static double entrySquared(Vec3d start, Vec3d end, List<Box> volumes) {
-        double nearest = -1.0;
-        for (Box volume : volumes) {
-            double distance;
-            if (volume.contains(start)) {
-                distance = 0.0;
-            } else {
-                Optional<Vec3d> entry = volume.raycast(start, end);
-                if (entry.isEmpty()) {
-                    continue;
-                }
-                distance = start.squaredDistanceTo(entry.get());
-            }
-            if (nearest < 0.0 || distance < nearest) {
-                nearest = distance;
-            }
-        }
-        return nearest;
+        return HitscanLagRules.entryDistanceSquared(start, end, volumes);
     }
 
     /** Squared distance from {@code point} to the nearest volume (0 inside, +inf when none). / 点到最近体积的平方距离。 */
@@ -166,22 +151,9 @@ public final class BlackRavenCrowHitRules {
         if (path == null || path.size() < 2 || !(limit > 0.0)) {
             return -1.0;
         }
-        double travelled = 0.0;
-        for (int i = 0; i + 1 < path.size() && travelled < limit; i++) {
-            Vec3d from = path.get(i);
-            Vec3d to = path.get(i + 1);
-            double length = from.distanceTo(to);
-            if (!(length > 0.0)) {
-                continue;
-            }
-            double cut = Math.min(length, limit - travelled);
-            Vec3d end = cut < length ? from.add(to.subtract(from).multiply(cut / length)) : to;
+        return UsecShotPath.firstStop(path, limit, -1.0, (from, end, cut, travelled) -> {
             double entry = entrySquared(from, end, volumes);
-            if (entry >= 0.0) {
-                return travelled + Math.sqrt(entry);
-            }
-            travelled += length;
-        }
-        return -1.0;
+            return entry >= 0.0 ? travelled + Math.sqrt(entry) : -1.0;
+        });
     }
 }

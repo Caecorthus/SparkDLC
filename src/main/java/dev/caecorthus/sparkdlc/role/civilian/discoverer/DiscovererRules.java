@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.discoverer;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -166,10 +167,17 @@ public final class DiscovererRules {
                                                         boolean roleSkillBlocked, boolean ready, boolean darkEnough,
                                                         boolean alreadyActive, boolean feared,
                                                         boolean affordable) {
-        if (!discoverer || !roundActive || !playingAndAlive || swallowed || stunned || roleSkillBlocked) {
+        ActiveSkillGate gate = ActiveSkillGate.of(discoverer, roundActive, playingAndAlive, swallowed,
+                stunned, roleSkillBlocked, ready, feared);
+        return nightVisionVerdict(gate, darkEnough, alreadyActive, affordable);
+    }
+
+    static NightVisionVerdict nightVisionVerdict(ActiveSkillGate gate, boolean darkEnough, boolean alreadyActive,
+                                                 boolean affordable) {
+        if (!gate.eligible()) {
             return NightVisionVerdict.REFUSE;
         }
-        if (!ready) {
+        if (!gate.ready()) {
             return NightVisionVerdict.COOLING_DOWN;
         }
         if (!darkEnough) {
@@ -181,7 +189,7 @@ public final class DiscovererRules {
         if (!affordable) {
             return NightVisionVerdict.INSUFFICIENT_FUNDS;
         }
-        return feared ? NightVisionVerdict.FEARED : NightVisionVerdict.USE;
+        return gate.feared() ? NightVisionVerdict.FEARED : NightVisionVerdict.USE;
     }
 
     /**

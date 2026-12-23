@@ -7,13 +7,12 @@ package dev.caecorthus.sparkdlc.role.civilian.jotaro;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.doctor4t.wathe.api.Role;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
-import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -46,12 +45,7 @@ public final class JotaroLoadoutService {
             return;
         }
         registered = true;
-        GameEvents.ON_FINISH_INITIALIZE.addPhaseOrdering(Event.DEFAULT_PHASE, FINISH_INITIALIZE_PHASE);
-        GameEvents.ON_FINISH_INITIALIZE.register(FINISH_INITIALIZE_PHASE, (world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                grantRoundStartFists(serverWorld, game);
-            }
-        });
+        ServerRoundStart.registerAfterDefault(FINISH_INITIALIZE_PHASE, JotaroLoadoutService::grantRoundStartFists);
         RoleAssigned.EVENT.register((player, role) -> {
             if (player instanceof ServerPlayerEntity serverPlayer && JotaroRules.isJotaro(role)) {
                 grantLateFist(serverPlayer);

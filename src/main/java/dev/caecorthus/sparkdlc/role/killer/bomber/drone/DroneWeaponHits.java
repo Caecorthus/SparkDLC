@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.killer.bomber.drone;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.role.WeaponRay;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.entity.DroneEntity;
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
@@ -9,6 +10,7 @@ import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeItem;
 import dev.caecorthus.sparkdlc.role.NonPlayerTargetWeapons;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunGuards;
+import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShotPath;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDazeGuards;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverItem;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -390,13 +392,13 @@ public final class DroneWeaponHits {
         if (!(shooter instanceof ServerPlayerEntity user) || !(range > 0.0) || !Double.isFinite(range)) {
             return false;
         }
-        Vec3d start = user.getEyePos();
-        Vec3d end = DroneHitGeometry.clipToBlocks(user.getWorld(), start,
-                start.add(user.getRotationVec(1.0F).multiply(range)), user);
-        double beat = target == null ? Double.POSITIVE_INFINITY
-                : DroneHitGeometry.targetDistanceSquared(start, end, target);
-        DroneHitGeometry.DroneHit hit = DroneHitGeometry.nearestDrone(user.getWorld(), start, end, beat,
-                DroneCombatService::usable);
+        return onRay(user, WeaponRay.onLook(user, target, range));
+    }
+
+    /** The same clipped ray continues to devices on a miss. / 未命中时，同一条截断射线继续检测设备。 */
+    public static boolean onRay(ServerPlayerEntity user, WeaponRay ray) {
+        DroneHitGeometry.DroneHit hit = DroneHitGeometry.nearestDrone(user.getWorld(), ray.start(), ray.end(),
+                ray.beatSquared(), DroneCombatService::usable);
         if (hit == null) {
             return false;
         }
@@ -494,28 +496,18 @@ public final class DroneWeaponHits {
             return reach;
         }
         World world = shooter.getWorld();
-        double[] lengths = new double[path.size() - 1];
-        for (int index = 0; index < lengths.length; index++) {
-            Vec3d from = path.get(index);
-            Vec3d to = path.get(index + 1);
-            lengths[index] = from == null || to == null ? Double.NaN : from.distanceTo(to);
-        }
-        DroneHitGeometry.DroneHit[] probed = new DroneHitGeometry.DroneHit[1];
-        double distance = DroneWeaponRules.firstPathEntry(lengths, reach, (index, cut) -> {
-            Vec3d from = path.get(index);
-            Vec3d to = path.get(index + 1);
-            Vec3d end = cut < lengths[index] ? from.add(to.subtract(from).multiply(cut / lengths[index])) : to;
+        return UsecShotPath.firstFiniteStop(path, reach, (from, end, cut, travelled) -> {
             DroneHitGeometry.DroneHit hit = DroneHitGeometry.nearestDrone(world, from, end, cut * cut,
                     DroneCombatService::usable);
-            probed[0] = hit;
-            return hit == null ? -1.0 : Math.sqrt(hit.distanceSquared());
+            if (hit == null) {
+                return -1.0;
+            }
+            double distance = DroneWeaponRules.strictPathEntry(travelled, cut, Math.sqrt(hit.distanceSquared()), reach);
+            if (distance >= 0.0 && distance < reach) {
+                DroneCombatService.destroy(hit.drone(), shooter);
+            }
+            return distance;
         });
-        // The walk stops at the accepted probe, so probed[0] is that segment's drone. / 遍历止于被接受的探测，probed[0] 即该段无人机。
-        if (!(distance >= 0.0) || probed[0] == null) {
-            return reach;
-        }
-        DroneCombatService.destroy(probed[0].drone(), shooter);
-        return distance;
     }
 
     /**

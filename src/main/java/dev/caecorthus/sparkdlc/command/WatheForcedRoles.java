@@ -5,24 +5,23 @@ import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.ScoreboardRoleSelectorComponent;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * Wathe's forced roles (the {@code /wathe forcerole} lock) as the lock validations of the trait and the witch-skill
- * commands read them. The trait and the skill validation each kept a copy of both lookups.
- * 词条命令与魔女技能命令的锁定校验所读取的 Wathe 强制身份（{@code /wathe forcerole} 锁定）。词条校验与技能校验原先各留一份
- * 这两个查找。
+ * The codex and command share Wathe's role name lookup. Only the server reads a player's lock for trait and
+ * witch-skill validation.
+ * 图鉴与命令共用 Wathe 的身份名查找。只有服务端读取玩家锁定的身份，用于校验词条与魔女技能。
  */
 public final class WatheForcedRoles {
     private WatheForcedRoles() {
     }
 
     /**
-     * The role {@code /wathe forcerole} would lock for this name: the same scan as Wathe's {@code ForceRoleCommand},
-     * so null exactly where Wathe rejects the name (unknown or special role).
-     * {@code /wathe forcerole} 对此名称会锁定的身份：与 Wathe 的 {@code ForceRoleCommand} 扫描相同，因此恰在 Wathe 拒绝该名称
-     * （未知或特殊身份）时返回 null。
+     * Wathe's {@code ForceRoleCommand} takes the first non-special role with this path in live registry order,
+     * ignoring the namespace. Returns null if no such role exists.
+     * Wathe 的 {@code ForceRoleCommand} 按当前注册顺序取路径匹配的第一个非特殊身份，忽略命名空间。找不到则返回 null。
      */
-    public static Role findForceableRole(String roleName) {
+    public static @Nullable Role findForceableRole(@Nullable String roleName) {
         for (Role role : WatheRoles.ROLES) {
             if (!WatheRoles.SPECIAL_ROLES.contains(role) && role.identifier().getPath().equals(roleName)) {
                 return role;

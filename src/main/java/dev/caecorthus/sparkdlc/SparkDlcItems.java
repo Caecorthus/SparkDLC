@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc;
 
+import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesHiddenEquipmentRegistry;
 import dev.caecorthus.sparkdlc.health.BodyArmor;
 import dev.caecorthus.sparkdlc.health.medical.InstantMedicalItem;
 import dev.caecorthus.sparkdlc.health.medical.MedicalItem;
@@ -1993,6 +1994,60 @@ public final class SparkDlcItems {
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
+    }
+
+    /**
+     * After item registration. These items are hidden by identity, not by the holder's role; the mixin's
+     * conditional HEAD rules are separate from this extension of NoellesRoles' result.
+     * 物品注册后按实例登记，与持有者身份无关。这里补充 NoellesRoles 的返回结果，不含混入在 HEAD 处的条件判定。
+     */
+    static void registerHiddenEquipment() {
+        NoellesHiddenEquipmentRegistry.register(perfumeEssence());
+        NoellesHiddenEquipmentRegistry.register(cologne());
+        // Only the Orthopedist's shop sells it, so a visible one in the hand would expose the role like the Cologne.
+        // 只有骨科大夫的商店出售它，手中可见的外骨骼会像古龙水一样暴露身份。
+        NoellesHiddenEquipmentRegistry.register(exoskeleton());
+        NoellesHiddenEquipmentRegistry.register(blackRavenLedger());
+        NoellesHiddenEquipmentRegistry.register(timeStealerClock());
+        NoellesHiddenEquipmentRegistry.register(timeStealerGiftWatch());
+        NoellesHiddenEquipmentRegistry.register(timeStamp());
+        NoellesHiddenEquipmentRegistry.register(blackRavenMask());
+        NoellesHiddenEquipmentRegistry.register(prophetNecrology());
+        NoellesHiddenEquipmentRegistry.register(tollBell());
+        NoellesHiddenEquipmentRegistry.register(seekerCar());
+        NoellesHiddenEquipmentRegistry.register(seekerCamera());
+        NoellesHiddenEquipmentRegistry.register(reconScanner());
+        NoellesHiddenEquipmentRegistry.register(detectionDevice());
+        // Angler: the rod, bait and every non-weapon fish; the Key Fish and Swordfish stay visible on purpose.
+        // 钓鱼佬：鱼竿、鱼饵与所有非武器类的鱼；钥匙鱼与剑鱼刻意保持可见。
+        NoellesHiddenEquipmentRegistry.register(fishingRod());
+        NoellesHiddenEquipmentRegistry.register(fishBait());
+        NoellesHiddenEquipmentRegistry.register(salmon());
+        NoellesHiddenEquipmentRegistry.register(cod());
+        NoellesHiddenEquipmentRegistry.register(clownfish());
+        NoellesHiddenEquipmentRegistry.register(goldfish());
+        NoellesHiddenEquipmentRegistry.register(glimmerfish());
+        // Blind: the cane is hidden in round (D9); a held ComTac would expose the role the same way.
+        // 盲人：盲杖局内隐藏（D9）；手持的 ComTac 同样会暴露身份。
+        NoellesHiddenEquipmentRegistry.register(whiteCane());
+        NoellesHiddenEquipmentRegistry.register(comTac());
+        // Abyss Listener: the bound Shriek Gun is hidden in hand (owner default N11); the flask stays visible.
+        // 聆渊者：绑定的啸音铳手持时对他人隐藏（所有者默认 N11）；孢瓶保持可见。
+        NoellesHiddenEquipmentRegistry.register(shriekGun());
+        // Riftwalker: the Rift Gate stack is hidden in hand, like the Seeker devices.
+        // 隙行者：裂隙门手持时对他人隐藏，与搜寻者设备相同。
+        NoellesHiddenEquipmentRegistry.register(riftGate());
+        // 泽渡可可: the lightstick and the Split Screen are hidden in hand, so neither her shop nor her audience shows.
+        // 泽渡可可：应援棒与小分屏手持时对他人隐藏，既不暴露她的商店，也不暴露她的观众。
+        NoellesHiddenEquipmentRegistry.register(kokoLightstick());
+        NoellesHiddenEquipmentRegistry.register(kokoSplitScreen());
+        // Ghost arts: hidden in hand for whoever holds one (by item, never by role). The client half, which also
+        // empties the holder's own hand and a spectator's view, is client.role.killer.sackghost.GhostArtHandVisibility.
+        // 诡物：无论谁手持都隐藏（按物品，从不按职业）。客户端部分（同时清空持有者自己手中以及旁观者视角中的模型）见
+        // client.role.killer.sackghost.GhostArtHandVisibility。
+        for (GhostArt art : GhostArt.values()) {
+            NoellesHiddenEquipmentRegistry.register(ghostArt(art));
+        }
     }
 
     /**

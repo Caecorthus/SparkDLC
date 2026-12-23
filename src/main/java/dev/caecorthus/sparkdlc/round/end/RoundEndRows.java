@@ -62,6 +62,34 @@ public final class RoundEndRows {
         );
     }
 
+    /**
+     * Wathe titles a neutral win with the first winning row. Move this role's winners to the end of the same list,
+     * preserving order in both groups. Only ask about non-winners of this role and replace only newly promoted rows.
+     * Wathe 用第一条获胜行作为中立胜利的标题。把该职业的获胜行移到原列表末尾，两组各自保持原顺序。
+     * 只对该职业尚未获胜的行询问能否共同获胜，只替换新获胜的行。
+     */
+    public static void promoteCoWinners(
+            List<GameRoundEndComponent.RoundEndData> rows,
+            Predicate<GameRoundEndComponent.RoundEndData> isRole,
+            Predicate<GameRoundEndComponent.RoundEndData> canJoin
+    ) {
+        List<GameRoundEndComponent.RoundEndData> others = new ArrayList<>(rows.size());
+        List<GameRoundEndComponent.RoundEndData> coWinners = new ArrayList<>();
+        for (GameRoundEndComponent.RoundEndData row : rows) {
+            if (isRole.test(row) && (row.isWinner() || canJoin.test(row))) {
+                coWinners.add(row.isWinner() ? row
+                        : new GameRoundEndComponent.RoundEndData(row.player(), row.role(), row.endStatus(), true));
+            } else {
+                others.add(row);
+            }
+        }
+        if (!coWinners.isEmpty()) {
+            rows.clear();
+            rows.addAll(others);
+            rows.addAll(coWinners);
+        }
+    }
+
     public static @Nullable Identifier gameModeId(GameWorldComponent game) {
         GameMode gameMode = game.getGameMode();
         return gameMode != null ? gameMode.identifier : null;

@@ -103,15 +103,25 @@ public final class DroneWeaponRules {
                 continue;
             }
             double cut = Math.min(length, reach - travelled);
-            double entry = probe.entryDistance(index, cut);
-            if (entry >= 0.0 && entry < cut) {
-                double distance = travelled + entry;
-                // Rounding must never hand back reach itself (that would read as "not absorbed").
-                // 舍入误差绝不能返回 reach 本身（那会被视为“未吸收”）。
+            double distance = strictPathEntry(travelled, cut, probe.entryDistance(index, cut), reach);
+            if (distance >= 0.0) {
                 return distance < reach ? distance : -1.0;
             }
             travelled += length;
         }
         return -1.0;
+    }
+
+    /**
+     * An entry rounded to the segment cut continues the walk (-1). An accepted entry rounded up to reach stops
+     * the walk without absorbing the shot (reach).
+     * 段内距离舍入到截断点时继续遍历（-1）；已接受的命中若在累加后舍入到射程，则停止遍历但不吸收子弹（reach）。
+     */
+    public static double strictPathEntry(double travelled, double cut, double entry, double reach) {
+        if (!(entry >= 0.0 && entry < cut)) {
+            return -1.0;
+        }
+        double distance = travelled + entry;
+        return distance < reach ? distance : reach;
     }
 }

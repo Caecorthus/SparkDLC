@@ -59,60 +59,57 @@ public final class MagicianAbility {
             return;
         }
         LAST.put(playerId, tick);
-        MagicianPlayerComponent c=MagicianPlayerComponent.KEY.get(player);
+        MagicianPlayerComponent c = MagicianPlayerComponent.KEY.get(player);
+        Action resolved = resolveAction(c.stage(), action, MagicianPlaybackManager.hasCachedRecording(player));
         // A press that would start a recording or a playback while any cooldown remains (a forced one included) is
         // refused with the shared action-bar line (owner decision 2026-10-09); stopping one never waits.
         // 冷却未结束（含强制冷却）时，本应开始录制或播放的按键会被拒绝并显示通用动作栏提示（所有者 2026-10-09 决定）；
         // 结束录制或播放从不需要等待。
-        if (c.cooldownTicks() > 0
-                && startsRecordingOrPlayback(c.stage(), action, MagicianPlaybackManager.hasCachedRecording(player))) {
+        if (c.cooldownTicks() > 0 && startsRecordingOrPlayback(resolved)) {
             player.sendMessage(Text.translatable("message.sparkdlc.skill.cooldown",
                     TickTime.ceilSecondsRaw(c.cooldownTicks())), true);
             return;
         }
-        if (c.stage() == MagicianStage.IDLE && c.cooldownTicks() > 0) return;
-        switch (action) {
-            case UseMagicianAbilityC2SPacket.START_RECORDING -> {
-                if (c.stage() == MagicianStage.IDLE) c.startRecording();
-            }
-            case UseMagicianAbilityC2SPacket.STOP_RECORDING -> {
-                if (c.stage() == MagicianStage.RECORDING) c.stopRecordingEarly();
-            }
-            case UseMagicianAbilityC2SPacket.START_PLAYBACK -> {
-                // 组件阶段可能因 CCA 读写被重置，但服务端仍保留录制快照；此时也必须允许播放。
-                if (c.stage() == MagicianStage.READY_PLAYBACK
-                        || MagicianPlaybackManager.hasCachedRecording(player)) c.startPlayback();
-            }
-            case UseMagicianAbilityC2SPacket.STOP_PLAYBACK -> {
-                if (c.stage() == MagicianStage.PLAYING) MagicianPlaybackManager.stopPlaybackEarly(player);
-            }
-            default -> {
-                switch (c.stage()) {
-                    case RECORDING -> c.stopRecordingEarly();
-                    case READY_PLAYBACK -> c.startPlayback();
-                    case PLAYING -> MagicianPlaybackManager.stopPlaybackEarly(player);
-                    case IDLE -> {
-                        // 自改版 NoellesRoles 在组件阶段丢失时优先恢复缓存播放，避免重新覆盖录制数据。
-                        if (MagicianPlaybackManager.hasCachedRecording(player)) c.startPlayback();
-                        else c.startRecording();
-                    }
-                }
-            }
+        switch (resolved) {
+            case START_RECORDING -> c.startRecording();
+            case STOP_RECORDING -> c.stopRecordingEarly();
+            case START_PLAYBACK -> c.startPlayback();
+            case STOP_PLAYBACK -> MagicianPlaybackManager.stopPlaybackEarly(player);
+            case NONE -> {}
         }
     }
 
+    enum Action {
+        NONE, START_RECORDING, STOP_RECORDING, START_PLAYBACK, STOP_PLAYBACK
+    }
+
     /**
-     * Whether {@code action} in {@code stage} would start a recording or a playback, mirroring the switch in
-     * {@link #handle(ServerPlayerEntity, int)}; only those wait for the cooldown.
-     * 该动作在该阶段是否会开始录制或播放，与 {@link #handle(ServerPlayerEntity, int)} 中的分支一致；只有这些需要等待冷却。
+     * Explicit buttons never advance on a stage mismatch. Unknown codes follow the shared key (ADVANCE).
+     * 背包按钮与阶段不符时不推进；未知动作码按通用技能键（ADVANCE）处理。
      */
-    static boolean startsRecordingOrPlayback(MagicianStage stage, int action, boolean cachedRecording) {
+    static Action resolveAction(MagicianStage stage, int action, boolean cachedRecording) {
         return switch (action) {
-            case UseMagicianAbilityC2SPacket.START_RECORDING -> stage == MagicianStage.IDLE;
-            case UseMagicianAbilityC2SPacket.START_PLAYBACK -> stage == MagicianStage.READY_PLAYBACK || cachedRecording;
-            case UseMagicianAbilityC2SPacket.STOP_RECORDING, UseMagicianAbilityC2SPacket.STOP_PLAYBACK -> false;
-            default -> stage == MagicianStage.IDLE || stage == MagicianStage.READY_PLAYBACK;
+            case UseMagicianAbilityC2SPacket.START_RECORDING ->
+                    stage == MagicianStage.IDLE ? Action.START_RECORDING : Action.NONE;
+            case UseMagicianAbilityC2SPacket.STOP_RECORDING ->
+                    stage == MagicianStage.RECORDING ? Action.STOP_RECORDING : Action.NONE;
+            case UseMagicianAbilityC2SPacket.START_PLAYBACK ->
+                    stage == MagicianStage.READY_PLAYBACK || cachedRecording ? Action.START_PLAYBACK : Action.NONE;
+            case UseMagicianAbilityC2SPacket.STOP_PLAYBACK ->
+                    stage == MagicianStage.PLAYING ? Action.STOP_PLAYBACK : Action.NONE;
+            default -> switch (stage) {
+                // CCA can reset the stage while the server still has the recording. Recover it rather than overwrite it.
+                // CCA 读写可能重置组件阶段，但服务端仍保留录制快照；优先恢复缓存播放，避免覆盖录制数据。
+                case IDLE -> cachedRecording ? Action.START_PLAYBACK : Action.START_RECORDING;
+                case RECORDING -> Action.STOP_RECORDING;
+                case READY_PLAYBACK -> Action.START_PLAYBACK;
+                case PLAYING -> Action.STOP_PLAYBACK;
+            };
         };
+    }
+
+    private static boolean startsRecordingOrPlayback(Action action) {
+        return action == Action.START_RECORDING || action == Action.START_PLAYBACK;
     }
 
     /** Drops the debounce entry (disconnect, reset). / 移除去抖记录（断线、重置）。 */

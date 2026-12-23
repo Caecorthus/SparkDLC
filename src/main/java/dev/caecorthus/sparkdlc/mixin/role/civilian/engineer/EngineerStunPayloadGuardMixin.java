@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.role.civilian.engineer;
 
+import dev.caecorthus.sparkdlc.net.policy.SilentPayloadGuard;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadRules;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -9,7 +10,6 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.impl.networking.server.ServerPlayNetworkAddon;
 import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -42,15 +42,8 @@ public abstract class EngineerStunPayloadGuardMixin {
             Operation<Void> original,
             @Local(argsOnly = true) CustomPayload payload
     ) {
-        Identifier payloadId = payload == null || payload.getId() == null ? null : payload.getId().id();
-        if (!TaotieHeadRules.isDazeBlockedPayload(payloadId)) {
-            original.call(server, handler);
-            return;
-        }
-        original.call(server, (Runnable) () -> {
-            if (!EngineerStunnedPlayerComponent.KEY.get(context.player()).isStunned()) {
-                handler.run();
-            }
-        });
+        original.call(server, SilentPayloadGuard.unlessLocked(payload, context, handler,
+                TaotieHeadRules::isDazeBlockedPayload,
+                player -> EngineerStunnedPlayerComponent.KEY.get(player).isStunned()));
     }
 }

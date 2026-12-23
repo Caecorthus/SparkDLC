@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.civilian.seeker.hit;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastRules;
 import dev.caecorthus.sparkdlc.item.m67.M67Rules;
+import dev.caecorthus.sparkdlc.role.WeaponRay;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStunCounter;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerRules;
@@ -11,15 +12,12 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerStatusComponent;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import net.minecraft.block.ShapeContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
@@ -76,9 +74,6 @@ public final class SeekerDamageRules {
      * 「M67 是 5 格」；此前的副本写的是 3.5，与 M67 本身不一致。
      */
     public static final double M67_RADIUS = M67Rules.BLAST_RADIUS;
-    /** Sample points sit this far inside the device box so they never touch a block face. / 采样点内缩量，避免贴合方块表面。 */
-    static final double SAMPLE_INSET = 0.01;
-    private static final double LOS_EPSILON = 1.0E-4;
 
     private SeekerDamageRules() {
     }
@@ -160,25 +155,22 @@ public final class SeekerDamageRules {
 
     /** Squared distance from {@code point} to the closest point of {@code box} (0 inside). / 点到箱体最近点的平方距离。 */
     public static double squaredDistanceToBox(Vec3d point, Box box) {
-        double dx = Math.max(Math.max(box.minX - point.x, 0.0), point.x - box.maxX);
-        double dy = Math.max(Math.max(box.minY - point.y, 0.0), point.y - box.maxY);
-        double dz = Math.max(Math.max(box.minZ - point.z, 0.0), point.z - box.maxZ);
-        return dx * dx + dy * dy + dz * dz;
+        return WeaponRay.squaredDistanceToBox(point, box);
     }
 
     /**
-     * Sample points of a device box, all inset by {@link #SAMPLE_INSET} so they stay strictly inside the device (and
+     * Sample points of a device box, all inset by 0.01 so they stay strictly inside the device (and
      * therefore strictly outside the block a wall camera hangs on): centre, the 6 face centres and the 8 corners (15).
      * The first four are the original set (centre, top centre, two opposite top corners) in their original order, so
      * the richer set only ever adds visible or aimed points and never weakens a result (the car included). Any clearly
      * visible face of a small wall camera now counts, even when the rays to its centre cross its own mounting block.
-     * 设备箱体的采样点，全部内缩 {@link #SAMPLE_INSET}，保证严格位于设备内部（因而严格位于墙面摄像头依附方块之外）：
+     * 设备箱体的采样点，全部内缩 0.01，保证严格位于设备内部（因而严格位于墙面摄像头依附方块之外）：
      * 中心、6 个面中心与 8 个角（共 15 个）。前四个即原采样集（中心、顶面中心、两个对角顶角）且顺序不变，
      * 因此更丰富的采样只会增加可见/可瞄准的点，绝不削弱原有结果（小车同样如此）。即使到小型墙面摄像头中心的射线
      * 穿过其依附方块，只要有一个面清晰可见即可。
      */
     public static List<Vec3d> samplePoints(Box box) {
-        Box in = insetBox(box);
+        Box in = WeaponRay.insetBox(box);
         Vec3d c = box.getCenter();
         return List.of(
                 c,
@@ -231,15 +223,7 @@ public final class SeekerDamageRules {
      * 绝不会落入墙面摄像头依附的方块。射线未与 {@code targetBox} 相交时为空。
      */
     static Optional<Vec3d> rayAimPoint(Vec3d eye, Vec3d end, Box box, Box targetBox) {
-        Optional<Vec3d> direct = SeekerDeviceRaycast.entryPoint(eye, end, box);
-        if (direct.isPresent()) {
-            return direct;
-        }
-        Box in = insetBox(box);
-        return SeekerDeviceRaycast.entryPoint(eye, end, targetBox).map(point -> new Vec3d(
-                MathHelper.clamp(point.x, in.minX, in.maxX),
-                MathHelper.clamp(point.y, in.minY, in.maxY),
-                MathHelper.clamp(point.z, in.minZ, in.maxZ)));
+        return WeaponRay.aimPoint(eye, end, box, targetBox);
     }
 
     /**
@@ -265,12 +249,6 @@ public final class SeekerDamageRules {
         return aimedAt(eye, look, box, maxDegrees) && anySampleVisible(eye, box, clear);
     }
 
-    /** {@code box} shrunk by the sample inset (capped at half its thinnest side). / 按采样内缩量收缩后的箱体。 */
-    private static Box insetBox(Box box) {
-        double inset = Math.min(SAMPLE_INSET, Math.min(box.getLengthX(), Math.min(box.getLengthY(), box.getLengthZ())) / 2.0);
-        return box.expand(-inset);
-    }
-
     // ---- World line of sight (server) ----
 
     /**
@@ -294,17 +272,7 @@ public final class SeekerDamageRules {
 
     /** No COLLIDER block between {@code from} and {@code to}. / 两点之间没有 COLLIDER 方块。 */
     public static boolean segmentClear(World world, Vec3d from, Vec3d to, @Nullable Entity context) {
-        if (from.squaredDistanceTo(to) < LOS_EPSILON * LOS_EPSILON) {
-            return true;
-        }
-        RaycastContext raycast = context == null
-                ? new RaycastContext(from, to, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE,
-                ShapeContext.absent())
-                : new RaycastContext(from, to, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE,
-                context);
-        HitResult hit = world.raycast(raycast);
-        return hit.getType() == HitResult.Type.MISS
-                || from.squaredDistanceTo(hit.getPos()) >= from.squaredDistanceTo(to) - LOS_EPSILON;
+        return WeaponRay.segmentClear(world, from, to, context);
     }
 
     private static boolean isFinite(Vec3d vector) {

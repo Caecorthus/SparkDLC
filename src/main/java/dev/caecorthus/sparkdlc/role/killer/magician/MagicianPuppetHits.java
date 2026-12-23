@@ -4,10 +4,12 @@ import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.item.m67.M67Rules;
+import dev.caecorthus.sparkdlc.role.WeaponRay;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDamageRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceRaycast;
+import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShotPath;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.caecorthus.sparkdlc.role.neutral.murderouswitch.deathray.MurderousWitchDeathRayRules;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRules;
@@ -286,12 +288,7 @@ public final class MagicianPuppetHits {
                 || !GameWorldComponent.KEY.get(shooter.getWorld()).isRunning()) {
             return null;
         }
-        double beat = Math.min(
-                MagicianPuppetRaycast.playerDistanceSquared(start, end, target, SHOTGUN_BOX_EXPANSION),
-                MagicianPuppetRaycast.breakableDeviceSquared(serverShooter, start, end));
-        MagicianPuppetRaycast.PuppetHit hit = MagicianPuppetRaycast.nearestHittable(serverShooter, start, end,
-                SHOTGUN_BOX_EXPANSION, beat);
-        return hit == null ? null : hit.puppet();
+        return MagicianPuppetRaycast.beforePlayerAndDevice(serverShooter, target, start, end, SHOTGUN_BOX_EXPANSION);
     }
 
     /**
@@ -322,12 +319,7 @@ public final class MagicianPuppetHits {
                 || !GameWorldComponent.KEY.get(shooter.getWorld()).isRunning()) {
             return null;
         }
-        double beat = Math.min(
-                MagicianPuppetRaycast.playerDistanceSquared(start, end, target, SPHINX_HAO_FIST_BOX_EXPANSION),
-                MagicianPuppetRaycast.breakableDeviceSquared(shooter, start, end));
-        MagicianPuppetRaycast.PuppetHit hit = MagicianPuppetRaycast.nearestHittable(shooter, start, end,
-                SPHINX_HAO_FIST_BOX_EXPANSION, beat);
-        return hit == null ? null : hit.puppet();
+        return MagicianPuppetRaycast.beforePlayerAndDevice(shooter, target, start, end, SPHINX_HAO_FIST_BOX_EXPANSION);
     }
 
     /**
@@ -359,12 +351,7 @@ public final class MagicianPuppetHits {
                 || !GameWorldComponent.KEY.get(shooter.getWorld()).isRunning()) {
             return null;
         }
-        double beat = Math.min(
-                MagicianPuppetRaycast.playerDistanceSquared(start, end, target, M1903A4_BOX_EXPANSION),
-                MagicianPuppetRaycast.breakableDeviceSquared(shooter, start, end));
-        MagicianPuppetRaycast.PuppetHit hit = MagicianPuppetRaycast.nearestHittable(shooter, start, end,
-                M1903A4_BOX_EXPANSION, beat);
-        return hit == null ? null : hit.puppet();
+        return MagicianPuppetRaycast.beforePlayerAndDevice(shooter, target, start, end, M1903A4_BOX_EXPANSION);
     }
 
     /**
@@ -520,17 +507,8 @@ public final class MagicianPuppetHits {
         if (candidates.isEmpty()) {
             return reach;
         }
-        double travelled = 0.0;
-        for (int i = 0; i + 1 < path.size() && travelled < reach; i++) {
-            Vec3d from = path.get(i);
-            Vec3d to = path.get(i + 1);
-            double length = from.distanceTo(to);
-            if (!(length > 0.0)) {
-                continue;
-            }
-            double cut = Math.min(length, reach - travelled);
-            Vec3d end = cut < length ? from.add(to.subtract(from).multiply(cut / length)) : to;
-            double device = MagicianPuppetRaycast.breakableDeviceSquared(shooter, from, end);
+        return UsecShotPath.firstStop(path, reach, reach, (from, end, cut, travelled) -> {
+            double device = SeekerDeviceRaycast.breakableDeviceSquared(shooter, from, end);
             MagicianPuppetRaycast.PuppetHit hit = MagicianPuppetRaycast.nearest(from, end, candidates,
                     USEC_RIFLE_BOX_EXPANSION, Math.min(cut * cut, device));
             if (hit != null) {
@@ -539,14 +517,10 @@ public final class MagicianPuppetHits {
                         ? Math.min(reach, travelled + Math.sqrt(hit.distanceSquared()))
                         : reach;
             }
-            if (device < cut * cut) {
-                // A breakable device on this segment takes the shot first; puppets behind it are spared.
-                // 本段上可打坏的设备先吃下这一枪；其后的皮套幸免。
-                return reach;
-            }
-            travelled += length;
-        }
-        return reach;
+            // A breakable device on this segment takes the shot first; puppets behind it are spared.
+            // 本段上可打坏的设备先吃下这一枪；其后的皮套幸免。
+            return device < cut * cut ? reach : -1.0;
+        });
     }
 
     /**
@@ -641,8 +615,8 @@ public final class MagicianPuppetHits {
                 || MagicianPlaybackManager.livePuppets(world).isEmpty()) {
             return false;
         }
-        Vec3d end = MagicianPuppetRaycast.clipToBlocks(world, from, to, projectile);
-        double device = MagicianPuppetRaycast.breakableDeviceSquared(attacker, from, end);
+        Vec3d end = WeaponRay.clipToBlocks(world, from, to, projectile);
+        double device = SeekerDeviceRaycast.breakableDeviceSquared(attacker, from, end);
         return device != Double.POSITIVE_INFINITY
                 && MagicianPuppetRaycast.nearestHittable(attacker, from, end, PROJECTILE_MARGIN, device) != null;
     }
@@ -759,7 +733,7 @@ public final class MagicianPuppetHits {
         }
         Vec3d end = origin.add(backwards.normalize().multiply(reach));
         if (!MagicianPuppetRaycast.puppetWins(nearestDistance * nearestDistance,
-                MagicianPuppetRaycast.breakableDeviceSquared(gunner, origin, end))) {
+                SeekerDeviceRaycast.breakableDeviceSquared(gunner, origin, end))) {
             return false;
         }
         return MagicianPlaybackManager.endPuppet(nearest, gunner, SparkDlcDeathReasons.POTION_BACKBLAST,

@@ -3,9 +3,7 @@ package dev.caecorthus.sparkdlc.role.civilian.planner;
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskRewards;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -77,7 +75,7 @@ public final class PlannerRecommendService {
                 PlannerRules.isPlanner(game.getRole(planner)),
                 game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
                 GameFunctions.isPlayerPlayingAndAlive(planner) && !planner.isSpectator(),
-                isControlled(planner),
+                AbilityLocks.isControlled(planner),
                 state.skillCooldownRemaining(now) <= 0,
                 GrandWitchFearService.isPlayerFeared(planner),
                 PlannerRules.validTarget(self, target != null,
@@ -126,17 +124,6 @@ public final class PlannerRecommendService {
                 ? "message.sparkdlc.planner.recommended.self" : "message.sparkdlc.planner.recommended")
                 .formatted(Formatting.GOLD), true);
         PlannerReplay.recordRecommend(planner, self ? null : target);
-    }
-
-    /**
-     * Swallowed by a Taotie, stunned by a Control Expert, or role-skill-blocked by a trait (泽渡可可's set). The
-     * other locks are payload guards that run before this code.
-     * 被饕餮吞下、被控场专家眩晕，或被词条禁用职业技能（与泽渡可可相同）。其余锁定是先于本代码运行的数据包拦截。
-     */
-    static boolean isControlled(PlayerEntity player) {
-        return NoellesTaotieSeekerBridge.isSwallowed(player)
-                || ControlExpertStun.isStunned(player)
-                || SparkTraitsApi.isRoleSkillBlocked(player);
     }
 
     private static void tell(ServerPlayerEntity player, Text message) {

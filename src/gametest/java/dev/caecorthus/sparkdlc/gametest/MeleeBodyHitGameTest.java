@@ -30,6 +30,9 @@ import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponen
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoleRules;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRules;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverTomahawkService;
+import dev.caecorthus.sparkdlc.role.killer.magician.MagicianConstants;
+import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
+import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackManager;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianRecordedAction;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianStage;
@@ -50,6 +53,7 @@ import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
+import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
@@ -72,6 +76,7 @@ import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
@@ -314,6 +319,53 @@ public final class MeleeBodyHitGameTest implements FabricGameTest {
                     + batHits(magician));
         } finally {
             magician.reset();
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Playback consumes the cache, so two owners cover both states and catch cleanup that affects another Magician.
+     * 播放会消耗缓存，用两名魔术师同时覆盖两种状态，并检查换职清理不会波及另一人。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void losingMagicianClearsOnlyTheOwnersRecordingOrPuppet(TestContext context) {
+        Round round = new Round(context, "replay");
+        MagicianPlayerComponent ready = MagicianPlayerComponent.KEY.get(round.attacker);
+        MagicianPlayerComponent playing = MagicianPlayerComponent.KEY.get(round.victim);
+        try {
+            round.begin(false, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            for (ServerPlayerEntity player : List.of(round.attacker, round.victim)) {
+                round.reassign(player, magician());
+                MagicianPlayerComponent state = MagicianPlayerComponent.KEY.get(player);
+                check(state.cooldownTicks() == MagicianConstants.INITIAL_COOLDOWN_TICKS
+                                && state.rosterEntry(round.victim.getUuid()) != null,
+                        "a mid-round Magician receives the opening cooldown and round roster");
+                state.setCooldownTicks(0);
+                state.startRecording();
+                state.stopRecordingEarly();
+                check(state.stage() == MagicianStage.READY_PLAYBACK && MagicianPlaybackManager.hasCachedRecording(player),
+                        "an early stop caches the recording");
+            }
+            NbtCompound saved = new NbtCompound();
+            playing.writeToNbt(saved, round.world.getRegistryManager());
+            playing.readFromNbt(saved, round.world.getRegistryManager());
+            check(playing.stage() == MagicianStage.IDLE && playing.frames().isEmpty()
+                            && playing.rosterEntry(round.attacker.getUuid()) != null,
+                    "a server component reload keeps the roster, not the recorded frames");
+            playing.startPlayback();
+            round.reassign(round.attacker, WatheRoles.KILLER);
+            check(ready.stage() == MagicianStage.IDLE && ready.roster().isEmpty() && ready.frames().isEmpty()
+                            && !MagicianPlaybackManager.hasCachedRecording(round.attacker),
+                    "the former Magician loses the roster, frames and cached recording");
+            MagicianPlaybackEntity puppet = MagicianPlaybackManager.livePuppets(round.world).stream()
+                    .filter(entity -> MagicianPlaybackManager.isOwnedBy(entity, round.victim))
+                    .findFirst().orElseThrow(() -> new GameTestException("the other Magician keeps the live puppet"));
+            round.reassign(round.victim, WatheRoles.CIVILIAN);
+            check(puppet.isRemoved() && !playing.holdsMagicianState(), "role loss discards the owner's live puppet");
+        } finally {
+            ready.reset();
+            playing.reset();
             round.restore();
         }
         context.complete();
@@ -1200,6 +1252,11 @@ public final class MeleeBodyHitGameTest implements FabricGameTest {
             game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
             check(game.isRunning() && GameFunctions.isPlayerPlayingAndAlive(attacker)
                     && GameFunctions.isPlayerPlayingAndAlive(victim), "the faked round counts both players as alive");
+        }
+
+        void reassign(ServerPlayerEntity player, Role role) {
+            game.addRole(player, role);
+            RoleAssigned.EVENT.invoker().assignRole(player, role);
         }
 
         void hold(ItemStack stack) {

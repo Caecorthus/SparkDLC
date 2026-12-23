@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.controlexpert;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.doctor4t.wathe.api.Role;
@@ -42,11 +43,7 @@ public final class ControlExpertFeatureService {
         // Wathe's per-Item revolver start cooldown, and before the round becomes ACTIVE.
         // 仅按最终身份发放：在所有 RoleAssigned（含良心词条的补偿）与 Wathe 按物品写入的左轮开局冷却之后、
         // 对局进入 ACTIVE 之前触发。
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                grantRoundStartLoadouts(serverWorld, game);
-            }
-        });
+        ServerRoundStart.registerDefault(ControlExpertFeatureService::grantRoundStartLoadouts);
         registerCleanup();
     }
 

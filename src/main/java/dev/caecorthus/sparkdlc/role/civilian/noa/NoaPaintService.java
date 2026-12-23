@@ -1,13 +1,9 @@
 package dev.caecorthus.sparkdlc.role.civilian.noa;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -49,17 +45,9 @@ public final class NoaPaintService {
         }
         ServerWorld world = player.getServerWorld();
         long now = world.getTime();
-        GameWorldComponent game = GameWorldComponent.KEY.get(world);
         NoaComponent state = NoaComponent.KEY.get(player);
         NoaPaintRules.Verdict verdict = NoaPaintRules.verdict(
-                NoaRules.isNoa(game.getRole(player)),
-                game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
-                GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator(),
-                NoellesTaotieSeekerBridge.isSwallowed(player),
-                ControlExpertStun.isStunned(player),
-                SparkTraitsApi.isRoleSkillBlocked(player),
-                state.paintCooldownRemaining(now) <= 0,
-                GrandWitchFearService.isPlayerFeared(player));
+                ActiveSkillGate.check(player, NoaRules::isNoa, state.paintCooldownRemaining(now) <= 0));
         switch (verdict) {
             case USE -> paint(player, world, state, now);
             case FEARED -> GrandWitchFearService.sendSkillBlocked(player);

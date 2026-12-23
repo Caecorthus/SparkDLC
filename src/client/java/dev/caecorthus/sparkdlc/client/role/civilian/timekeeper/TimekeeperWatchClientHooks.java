@@ -2,10 +2,13 @@ package dev.caecorthus.sparkdlc.client.role.civilian.timekeeper;
 
 import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.item.TimekeeperWatchItem;
+import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchComponent;
 import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchModeC2SPacket;
 import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchMode;
 import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -16,6 +19,34 @@ public final class TimekeeperWatchClientHooks {
     private static boolean attackHeld;
 
     private TimekeeperWatchClientHooks() {
+    }
+
+    public static void registerTooltip() {
+        ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> {
+            if (!stack.isOf(SparkDlcItems.dyingWatch())) {
+                return;
+            }
+
+            TimekeeperWatchMode mode = TimekeeperWatchItem.getMode(stack);
+            int cost = mode == TimekeeperWatchMode.ITEM_REFRESH
+                    ? TimekeeperConstants.ITEM_REFRESH_COST_COINS
+                    : TimekeeperConstants.ABILITY_REFRESH_COST_COINS;
+            int cooldownTicks = 0;
+            ClientPlayerEntity player = MinecraftClient.getInstance().player;
+            if (player != null) {
+                var watch = TimekeeperWatchComponent.KEY.get(player);
+                cooldownTicks = mode == TimekeeperWatchMode.ITEM_REFRESH
+                        ? watch.getItemRefreshCooldownTicks()
+                        : watch.getAbilityRefreshCooldownTicks();
+            }
+            Text cooldown = cooldownTicks > 0
+                    ? Text.translatable("item.sparkdlc.dying_watch.cooldown", (cooldownTicks + 19) / 20)
+                    : Text.translatable("item.sparkdlc.dying_watch.cooldown.ready");
+            var style = net.minecraft.text.Style.EMPTY.withColor(0xADD8E6).withItalic(false);
+            int insertAt = Math.min(1, lines.size());
+            lines.add(insertAt, Text.translatable("item.sparkdlc.dying_watch.cost", cost).setStyle(style));
+            lines.add(insertAt + 1, cooldown.copy().setStyle(style));
+        });
     }
 
     public static void tick(MinecraftClient client) {

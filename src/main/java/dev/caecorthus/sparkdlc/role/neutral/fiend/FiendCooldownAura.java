@@ -2,11 +2,10 @@ package dev.caecorthus.sparkdlc.role.neutral.fiend;
 
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
+import dev.caecorthus.sparkdlc.event.RoundStateReset;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -49,8 +48,7 @@ public final class FiendCooldownAura {
         }
         registered = true;
         ServerTickEvents.END_SERVER_TICK.register(FiendCooldownAura::flush);
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> PENDING.clear());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> PENDING.clear());
+        RoundStateReset.registerEndAndStop(PENDING::clear);
     }
 
     static void enqueue(ServerPlayerEntity fiend, ServerPlayerEntity shooter) {

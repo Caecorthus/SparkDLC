@@ -1,16 +1,11 @@
 package dev.caecorthus.sparkdlc.role.civilian.discoverer;
 
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
 import dev.caecorthus.sparkdlc.net.DiscovererNightVisionC2SPacket;
-import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.TickTime;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
-import dev.doctor4t.wathe.api.event.RoleAssigned;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.effect.StatusEffectInstance;
@@ -50,8 +45,7 @@ public final class DiscovererNightVisionService {
         // Every role assignment and every Wathe reset starts from "ready, unused": the state never follows a player
         // into another round or another role. There is no opening cooldown.
         // 每次身份分配与每次 Wathe 重置都回到“就绪、未使用”：状态不会跟着玩家进入下一局或另一个职业。没有开局冷却。
-        RoleAssigned.EVENT.register((player, role) -> DiscovererComponent.KEY.get(player).clear());
-        ResetPlayer.EVENT.register(player -> DiscovererComponent.KEY.get(player).clear());
+        PlayerRoundReset.registerAssignmentAndReset(player -> DiscovererComponent.KEY.get(player).clear());
     }
 
     /**
@@ -67,25 +61,18 @@ public final class DiscovererNightVisionService {
         }
         ServerWorld world = player.getServerWorld();
         long now = world.getTime();
-        GameWorldComponent game = GameWorldComponent.KEY.get(world);
         DiscovererComponent state = DiscovererComponent.KEY.get(player);
         int cooldown = state.nightVisionCooldownRemaining(now);
         StatusEffectInstance current = player.getStatusEffect(StatusEffects.NIGHT_VISION);
+        PlayerShopComponent shop = PlayerShopComponent.KEY.get(player);
         DiscovererRules.NightVisionVerdict verdict = DiscovererRules.nightVisionVerdict(
-                DiscovererRules.isDiscoverer(game.getRole(player)),
-                game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
-                GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator(),
-                NoellesTaotieSeekerBridge.isSwallowed(player),
-                ControlExpertStun.isStunned(player),
-                SparkTraitsApi.isRoleSkillBlocked(player),
-                cooldown <= 0,
+                ActiveSkillGate.check(player, DiscovererRules::isDiscoverer, cooldown <= 0),
                 DiscovererRules.isDarkEnoughForNightVision(lightLevel(player)),
                 DiscovererRules.nightVisionAlreadyCovers(current != null, current != null && current.isInfinite(),
                         current == null ? 0 : current.getDuration()),
-                GrandWitchFearService.isPlayerFeared(player),
-                PlayerShopComponent.KEY.get(player).getBalance() >= DiscovererRules.NIGHT_VISION_PRICE);
+                shop.getBalance() >= DiscovererRules.NIGHT_VISION_PRICE);
         switch (verdict) {
-            case USE -> grant(player, state, now);
+            case USE -> grant(player, shop, state, now);
             case COOLING_DOWN -> tell(player, Text.translatable(
                     "message.sparkdlc.discoverer.night_vision.cooldown", TickTime.ceilSeconds(cooldown)));
             case TOO_BRIGHT -> tell(player, Text.translatable("message.sparkdlc.discoverer.night_vision.too_bright"));
@@ -100,8 +87,8 @@ public final class DiscovererNightVisionService {
         }
     }
 
-    private static void grant(ServerPlayerEntity player, DiscovererComponent state, long now) {
-        PlayerShopComponent.KEY.get(player).addToBalance(-DiscovererRules.NIGHT_VISION_PRICE);
+    private static void grant(ServerPlayerEntity player, PlayerShopComponent shop, DiscovererComponent state, long now) {
+        shop.addToBalance(-DiscovererRules.NIGHT_VISION_PRICE);
         state.setNightVisionReadyTick(now + DiscovererRules.nightVisionCooldownTicks(state.nightVisionUsed()));
         state.markNightVisionUsed();
         state.setFreeStaminaUntilTick(now + DiscovererRules.NIGHT_VISION_TICKS);

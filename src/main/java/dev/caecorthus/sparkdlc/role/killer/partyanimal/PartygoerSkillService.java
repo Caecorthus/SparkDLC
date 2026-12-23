@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneService;
 import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyService;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.nav.TrainNavGrid;
+import dev.caecorthus.sparkdlc.util.SparkPlayers;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.TaskComplete;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -90,23 +91,12 @@ public final class PartygoerSkillService {
     // ---- Key press: open the picker / 按键：打开选房界面 ----
 
     public static void openMenu(ServerPlayerEntity player) {
-        ServerWorld world = player.getServerWorld();
-        UUID roundId = DroneService.currentRoundId(world);
-        if (roundId == null || !isActivePartyAnimal(player) || throttled(player, LAST_MENU)) {
+        RoundRooms round = prepareRooms(player, LAST_MENU);
+        if (round == null) {
             return;
         }
-        Text refusal = refusal(player);
-        if (refusal != null) {
-            player.sendMessage(refusal, true);
-            return;
-        }
-        List<PartyRoomIndex.PartyRoom> rooms = PartyRoomIndex.rooms(world, roundId);
-        if (rooms.isEmpty()) {
-            player.sendMessage(tip("no_rooms"), true);
-            return;
-        }
-        List<String> names = new ArrayList<>(rooms.size());
-        for (PartyRoomIndex.PartyRoom room : rooms) {
+        List<String> names = new ArrayList<>(round.rooms().size());
+        for (PartyRoomIndex.PartyRoom room : round.rooms()) {
             names.add(room.name());
         }
         ServerPlayNetworking.send(player, new PartygoerMenuS2CPacket(names));
@@ -115,19 +105,12 @@ public final class PartygoerSkillService {
     // ---- Picker confirmed: summon / 选房确认：召唤 ----
 
     public static void summon(ServerPlayerEntity player, String spawnName, String destinationName) {
-        ServerWorld world = player.getServerWorld();
-        UUID roundId = DroneService.currentRoundId(world);
-        if (roundId == null || !isActivePartyAnimal(player) || throttled(player, LAST_SUMMON)) {
+        RoundRooms round = prepareRooms(player, LAST_SUMMON);
+        if (round == null) {
             return;
         }
-        Text refusal = refusal(player);
-        if (refusal != null) {
-            player.sendMessage(refusal, true);
-            return;
-        }
-        List<PartyRoomIndex.PartyRoom> rooms = PartyRoomIndex.rooms(world, roundId);
-        PartyRoomIndex.PartyRoom spawn = find(rooms, spawnName);
-        PartyRoomIndex.PartyRoom destination = find(rooms, destinationName);
+        PartyRoomIndex.PartyRoom spawn = round.find(spawnName);
+        PartyRoomIndex.PartyRoom destination = round.find(destinationName);
         if (spawn == null || destination == null) {
             player.sendMessage(tip("no_rooms"), true);
             return;
@@ -140,17 +123,40 @@ public final class PartygoerSkillService {
                     .formatted(Formatting.RED), true);
             return;
         }
-        TrainNavGrid grid = PartyRoomIndex.newGrid(world);
-        ServerPlayerEntity prey = PartygoerTargeting.nearestPrey(world, grid, spawn.anchorCell(), player.getUuid());
+        TrainNavGrid grid = PartyRoomIndex.newGrid(round.world());
+        ServerPlayerEntity prey = PartygoerTargeting.nearestPrey(round.world(), grid, spawn.anchorCell(), player.getUuid());
         if (prey == null) {
             player.sendMessage(tip("no_prey"), true);
             return;
         }
         shop.setBalance(KillerTeamEconomyService.personalBalanceAfterPurchase(player, balance,
                 PartyAnimalRules.SKILL_PRICE));
-        PartygoerService.summon(player, roundId, grid, spawn, destination, prey);
+        PartygoerService.summon(player, round.roundId(), grid, spawn, destination, prey);
         player.sendMessage(Text.translatable("tip.sparkdlc.partygoer.summoned", spawn.name(), destination.name())
                 .formatted(Formatting.LIGHT_PURPLE), true);
+    }
+
+    /**
+     * Opening the picker grants no permission to summon. Each packet checks the current round on its own throttle.
+     * 打开选房界面不代表获准召唤。两种请求分别限频，每次都按当前对局重新校验。
+     */
+    private static @Nullable RoundRooms prepareRooms(ServerPlayerEntity player, Map<UUID, Long> lastRequest) {
+        ServerWorld world = player.getServerWorld();
+        UUID roundId = DroneService.currentRoundId(world);
+        if (roundId == null || !isActivePartyAnimal(player) || throttled(player, lastRequest)) {
+            return null;
+        }
+        Text refusal = refusal(player);
+        if (refusal != null) {
+            player.sendMessage(refusal, true);
+            return null;
+        }
+        List<PartyRoomIndex.PartyRoom> rooms = PartyRoomIndex.rooms(world, roundId);
+        if (rooms.isEmpty()) {
+            player.sendMessage(tip("no_rooms"), true);
+            return null;
+        }
+        return new RoundRooms(world, roundId, rooms);
     }
 
     /**
@@ -181,19 +187,20 @@ public final class PartygoerSkillService {
 
     /** Alive, playing, in survival, not swallowed, and currently the Party Animal. / 存活、在局内、生存模式、未被吞，且当前是派对狂。 */
     private static boolean isActivePartyAnimal(ServerPlayerEntity player) {
-        return GameFunctions.isPlayerPlayingAndAlive(player)
-                && GameFunctions.isPlayerAliveAndSurvival(player)
+        return SparkPlayers.isLivingParticipant(player)
                 && !SwallowedPlayerComponent.isPlayerSwallowed(player)
-                && PartyAnimalRules.isPartyAnimal(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
+                && PartyAnimalRules.isPartyAnimal(SparkPlayers.roleOf(player));
     }
 
-    private static @Nullable PartyRoomIndex.PartyRoom find(List<PartyRoomIndex.PartyRoom> rooms, String name) {
-        for (PartyRoomIndex.PartyRoom room : rooms) {
-            if (room.name().equals(name)) {
-                return room;
+    private record RoundRooms(ServerWorld world, UUID roundId, List<PartyRoomIndex.PartyRoom> rooms) {
+        private @Nullable PartyRoomIndex.PartyRoom find(String name) {
+            for (PartyRoomIndex.PartyRoom room : rooms) {
+                if (room.name().equals(name)) {
+                    return room;
+                }
             }
+            return null;
         }
-        return null;
     }
 
     private static Text tip(String key) {

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.codex.roles;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.command.WatheForcedRoles;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import net.fabricmc.loader.api.FabricLoader;
@@ -44,22 +45,11 @@ public final class RoleCatalog {
         }
 
         /**
-         * Whether {@code /wathe:forceRole <player> <id>} locks exactly this role: a registered role that is not one of
-         * Wathe's special roles (its ForceRoleCommand skips those, the Wraith among them) and the first role with this
-         * path, since the command resolves by path alone.
-         * {@code /wathe:forceRole <玩家> <id>} 是否恰好锁定这个身份：已注册且不是 Wathe 的特殊身份（其 ForceRoleCommand 会跳过，
-         * 冤魂即在其中），并且是同一路径下的第一个身份，因为该命令只按路径解析。
+         * Whether {@code /wathe:forceRole <player> <id>} locks this exact role, not another with the same path.
+         * {@code /wathe:forceRole <玩家> <id>} 是否恰好锁定这个身份，而不是同一路径下的另一个身份。
          */
         public boolean forceable() {
-            if (role == null || WatheRoles.SPECIAL_ROLES.contains(role)) {
-                return false;
-            }
-            for (Role candidate : WatheRoles.ROLES) {
-                if (!WatheRoles.SPECIAL_ROLES.contains(candidate) && candidate.identifier().getPath().equals(id)) {
-                    return candidate == role;
-                }
-            }
-            return false;
+            return role != null && WatheForcedRoles.findForceableRole(id) == role;
         }
     }
 

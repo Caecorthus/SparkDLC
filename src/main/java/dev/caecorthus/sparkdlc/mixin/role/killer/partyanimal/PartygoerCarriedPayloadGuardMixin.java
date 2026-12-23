@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.role.killer.partyanimal;
 
+import dev.caecorthus.sparkdlc.net.policy.SilentPayloadGuard;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCarry;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadRules;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -9,7 +10,6 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.impl.networking.server.ServerPlayNetworkAddon;
 import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -39,16 +39,8 @@ public abstract class PartygoerCarriedPayloadGuardMixin {
             Operation<Void> original,
             @Local(argsOnly = true) CustomPayload payload
     ) {
-        Identifier payloadId = payload == null || payload.getId() == null ? null : payload.getId().id();
-        if (!TaotieHeadRules.isDazeBlockedPayload(payloadId)
-                && (payloadId == null || !PartygoerCarry.EXTRA_BLOCKED_PAYLOADS.contains(payloadId))) {
-            original.call(server, handler);
-            return;
-        }
-        original.call(server, (Runnable) () -> {
-            if (!PartygoerCarry.isCarried(context.player())) {
-                handler.run();
-            }
-        });
+        original.call(server, SilentPayloadGuard.unlessLocked(payload, context, handler,
+                id -> TaotieHeadRules.isDazeBlockedPayload(id) || PartygoerCarry.EXTRA_BLOCKED_PAYLOADS.contains(id),
+                PartygoerCarry::isCarried));
     }
 }

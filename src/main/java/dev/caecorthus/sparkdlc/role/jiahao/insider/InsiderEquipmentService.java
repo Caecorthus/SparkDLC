@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.role.jiahao.insider;
 
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.doctor4t.wathe.api.Role;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.entity.player.PlayerEntity;
@@ -34,11 +34,7 @@ public final class InsiderEquipmentService {
         // round is still STARTING. NoellesRoles' RoleAssigned kit never covers the Insider.
         // 仅按最终身份发放：在所有 RoleAssigned（含良心词条补偿）之后、对局仍处于 STARTING 时触发。
         // NoellesRoles 在 RoleAssigned 中发放的装备不包括内应。
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                grantMasterKeys(serverWorld, game);
-            }
-        });
+        ServerRoundStart.registerDefault(InsiderEquipmentService::grantMasterKeys);
         InsiderDoorService.register();
         ShouldPunishGunShooter.EVENT.register(InsiderEquipmentService::gunPunishment);
     }

@@ -1,9 +1,9 @@
 package dev.caecorthus.sparkdlc.role.jiahao.sniper;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Cooldowns;
 import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Gunplay;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
@@ -31,11 +31,7 @@ public final class SniperLoadoutService {
             return;
         }
         registered = true;
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                grant(serverWorld, game);
-            }
-        });
+        ServerRoundStart.registerDefault(SniperLoadoutService::grant);
     }
 
     static void grant(ServerWorld world, GameWorldComponent game) {

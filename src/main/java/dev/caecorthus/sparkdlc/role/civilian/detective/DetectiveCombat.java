@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.detective;
 
 import com.mojang.authlib.GameProfile;
-import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaDeathCauseService;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
@@ -9,7 +8,7 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.item.roundbow.RoundBowItem;
 import dev.caecorthus.sparkdlc.role.AbilityLocks;
-import dev.caecorthus.sparkdlc.role.FeigningVictims;
+import dev.caecorthus.sparkdlc.role.BodyEvidence;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.session.RiftSessionService;
@@ -24,8 +23,6 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
-import dev.doctor4t.wathe.record.GameRecordManager;
-import dev.doctor4t.wathe.record.GameRecordTypes;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -237,26 +234,27 @@ public final class DetectiveCombat {
 
     /** Opens the deduction menu; its session token, or null when nothing opened. / 打开推理菜单；返回会话令牌，未打开时为 null。 */
     static @Nullable UUID open(ServerPlayerEntity detective, PlayerBodyEntity body) {
-        if (!withinReach(detective, body)) return null;
-        UUID killer = killerOf(body);
+        if (!BodyEvidence.inReach(detective, body)) {
+            return null;
+        }
+        UUID killer = BodyEvidence.killerOf(body);
         if (killer == null) {
             detective.sendMessage(Text.translatable("message.sparkdlc.detective.no_evidence"), true);
             return null;
         }
         Map<UUID, String> candidates = new LinkedHashMap<>();
-        var match = GameRecordManager.getCurrentMatch();
-        if (match != null) {
-            GameWorldComponent game = GameWorldComponent.KEY.get(detective.getWorld());
-            // The server's user cache may be absent (it is nullable); the round's own profiles come next.
-            // 服务端的用户缓存可能不存在（可为 null）；其次使用本局自身记录的档案。
-            UserCache cache = detective.getServer().getUserCache();
-            for (UUID id : game.getAllPlayers()) {
-                if (id.equals(body.getPlayerUuid())) continue;
-                GameProfile known = game.getGameProfiles().get(id);
-                String fallback = known != null ? known.getName() : id.toString();
-                candidates.put(id, cache == null ? fallback
-                        : cache.getByUuid(id).map(GameProfile::getName).orElse(fallback));
+        GameWorldComponent game = GameWorldComponent.KEY.get(detective.getWorld());
+        // The server's user cache may be absent (it is nullable); the round's own profiles come next.
+        // 服务端的用户缓存可能不存在（可为 null）；其次使用本局自身记录的档案。
+        UserCache cache = detective.getServer().getUserCache();
+        for (UUID id : game.getAllPlayers()) {
+            if (id.equals(body.getPlayerUuid())) {
+                continue;
             }
+            GameProfile known = game.getGameProfiles().get(id);
+            String fallback = known != null ? known.getName() : id.toString();
+            candidates.put(id, cache == null ? fallback
+                    : cache.getByUuid(id).map(GameProfile::getName).orElse(fallback));
         }
         State state = DETECTIVES.computeIfAbsent(detective.getUuid(), ignored -> new State());
         UUID token = UUID.randomUUID();
@@ -281,8 +279,10 @@ public final class DetectiveCombat {
         }
         Session session = state.session;
         state.session = null;
-        if (!(detective.getServerWorld().getEntity(session.body) instanceof PlayerBodyEntity body)
-                || !withinReach(detective, body) || !session.killer.equals(killerOf(body))) return;
+        PlayerBodyEntity body = BodyEvidence.resolve(detective, session.body);
+        if (body == null || !session.killer.equals(BodyEvidence.killerOf(body))) {
+            return;
+        }
         PlayerShopComponent wallet = PlayerShopComponent.KEY.get(detective);
         if (wallet.getBalance() < PRICE) {
             detective.sendMessage(Text.translatable("message.sparkdlc.detective.cannot_pay"), true);
@@ -303,34 +303,6 @@ public final class DetectiveCombat {
     static void syncMarks(ServerPlayerEntity detective) {
         State state = DETECTIVES.get(detective.getUuid());
         DetectiveDeductionPackets.syncMarks(detective, state == null ? Set.of() : state.marked);
-    }
-
-    private static boolean withinReach(ServerPlayerEntity player, PlayerBodyEntity body) {
-        return player.getWorld() == body.getWorld() && body.isAlive() && player.canSee(body)
-                && player.getEyePos().squaredDistanceTo(body.getBoundingBox().getCenter()) <= 4.5 * 4.5;
-    }
-
-    private static @Nullable UUID killerOf(PlayerBodyEntity body) {
-        if (!GameWorldComponent.KEY.get(body.getWorld()).isPlayerDead(body.getPlayerUuid())
-                || FeigningVictims.isFakeBody(body) || SparkTraitsApi.isFakeDeathBody(body)
-                || !GameRecordManager.hasActiveMatch()) return null;
-        var match = GameRecordManager.getCurrentMatch();
-        if (match == null || !match.getDimensionId().equals(body.getWorld().getRegistryKey().getValue())) return null;
-        var events = match.getEvents();
-        for (int index = events.size() - 1; index >= 0; index--) {
-            var event = events.get(index);
-            if (event.worldTick() < body.getDeathGameTime()) break;
-            if (event.worldTick() != body.getDeathGameTime() || !GameRecordTypes.DEATH.equals(event.type())) continue;
-            NbtCompound data = event.data();
-            if (data.containsUuid("target") && body.getPlayerUuid().equals(data.getUuid("target"))
-                    // The reason the death was recorded with: Remilia may have changed the one the corpse shows.
-                    // 用死亡被记录时的死因比对：蕾米莉亚可能已改掉尸体显示的死因。
-                    && RemiliaDeathCauseService.recordedReason(body).toString().equals(data.getString("death_reason"))
-                    && data.containsUuid("actor")) {
-                return data.getUuid("actor");
-            }
-        }
-        return null;
     }
 
     private static void clear(ServerPlayerEntity player) {

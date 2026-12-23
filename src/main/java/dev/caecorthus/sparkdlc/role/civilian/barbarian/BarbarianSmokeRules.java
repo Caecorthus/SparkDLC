@@ -5,6 +5,8 @@
  */
 package dev.caecorthus.sparkdlc.role.civilian.barbarian;
 
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
+
 /**
  * Pure rules of Smoke Breath (烟雾吐息): the request's gate, the ball's lifetime bookkeeping and who it blinds. The
  * numbers are in {@link BarbarianRules}. Safe on both sides.
@@ -38,13 +40,19 @@ public final class BarbarianSmokeRules {
     public static Verdict verdict(boolean barbarian, boolean roundActive, boolean aliveParticipant, boolean swallowed,
                                   boolean stunned, boolean roleSkillBlocked, boolean ready, boolean feared,
                                   boolean hasCoins) {
-        if (!barbarian || !roundActive || !aliveParticipant || swallowed || stunned || roleSkillBlocked) {
+        ActiveSkillGate gate = ActiveSkillGate.of(barbarian, roundActive, aliveParticipant, swallowed,
+                stunned, roleSkillBlocked, ready, feared);
+        return verdict(gate, hasCoins);
+    }
+
+    static Verdict verdict(ActiveSkillGate gate, boolean hasCoins) {
+        if (!gate.eligible()) {
             return Verdict.REFUSE;
         }
-        if (!ready) {
+        if (!gate.ready()) {
             return Verdict.COOLING_DOWN;
         }
-        if (feared) {
+        if (gate.feared()) {
             return Verdict.FEARED;
         }
         return hasCoins ? Verdict.USE : Verdict.NO_COINS;

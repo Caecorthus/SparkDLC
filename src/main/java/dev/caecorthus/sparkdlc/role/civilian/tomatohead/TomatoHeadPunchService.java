@@ -7,18 +7,17 @@ package dev.caecorthus.sparkdlc.role.civilian.tomatohead;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.event.RoundStateReset;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHurt;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoRules;
 import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.event.Event;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -83,8 +82,7 @@ public final class TomatoHeadPunchService {
         AttackEntityCallback.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, PUNCH_PHASE);
         AttackEntityCallback.EVENT.register(PUNCH_PHASE, (attacker, world, hand, entity, hitResult) ->
                 punch(attacker, world, entity) ? ActionResult.SUCCESS : ActionResult.PASS);
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> NEXT_PUNCH.clear());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> NEXT_PUNCH.clear());
+        RoundStateReset.registerEndAndStop(NEXT_PUNCH::clear);
     }
 
     /**

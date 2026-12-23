@@ -6,11 +6,10 @@ import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
-import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaGrappleService;
+import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssSuppression;
 import dev.doctor4t.wathe.api.Role;
@@ -18,10 +17,8 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.server.network.ServerPlayerEntity;
-import java.util.Optional;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -166,13 +163,7 @@ public final class SpecterRules {
         GameWorldComponent game = GameWorldComponent.KEY.get(caster.getWorld());
         return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                 && isSpecter(game.getRole(caster))
-                && GameFunctions.isPlayerPlayingAndAlive(caster)
-                && !caster.isSpectator()
-                && !GameFunctions.isPlayerSpectatingOrCreative(caster)
-                && !NoellesTaotieSeekerBridge.isSwallowed(caster)
-                && !NinjaGrappleService.isHeld(caster)
-                && !NoellesSilenceBridge.isSilenced(caster)
-                && !SparkTraitsApi.isRoleSkillBlocked(caster);
+                && AbilityLocks.passesHoldAndSilenceGate(caster);
     }
 
     /**
@@ -185,13 +176,7 @@ public final class SpecterRules {
     public static boolean mayPlaceGhostTrigger(ServerPlayerEntity user) {
         GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
         return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
-                && GameFunctions.isPlayerPlayingAndAlive(user)
-                && !user.isSpectator()
-                && !GameFunctions.isPlayerSpectatingOrCreative(user)
-                && !NoellesTaotieSeekerBridge.isSwallowed(user)
-                && !NinjaGrappleService.isHeld(user)
-                && !NoellesSilenceBridge.isSilenced(user)
-                && !SparkTraitsApi.isRoleSkillBlocked(user);
+                && AbilityLocks.passesHoldAndSilenceGate(user);
     }
 
     /**
@@ -339,24 +324,7 @@ public final class SpecterRules {
      * 跳过该玩家，因此 HUD 从不点名它。
      */
     public static @Nullable PlayerEntity findMarkTarget(PlayerEntity caster) {
-        Vec3d start = caster.getEyePos();
-        Vec3d end = start.add(caster.getRotationVec(1.0F).multiply(MARK_RANGE));
-        PlayerEntity nearest = null;
-        double nearestSquared = MARK_RANGE * MARK_RANGE;
-        for (PlayerEntity target : caster.getWorld().getPlayers()) {
-            if (!isMarkable(caster, target) || !caster.canSee(target) || !DirectSkillTargeting.allows(caster, target)) {
-                continue;
-            }
-            Optional<Vec3d> hit = PlayerHitVolumes.raycast(target, start, end, target.getTargetingMargin());
-            if (hit.isEmpty()) {
-                continue;
-            }
-            double hitSquared = hit.get().squaredDistanceTo(start);
-            if (hitSquared <= nearestSquared) {
-                nearestSquared = hitSquared;
-                nearest = target;
-            }
-        }
-        return nearest;
+        return DirectSkillTargeting.nearestOnRay(caster, MARK_RANGE, (viewer, target) -> isMarkable(viewer, target)
+                && viewer.canSee(target) && DirectSkillTargeting.allows(viewer, target));
     }
 }

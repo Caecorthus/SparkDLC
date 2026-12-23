@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.killer.bomber;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.cooldown.api.AdminCooldownClear;
 import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyWorldComponent;
@@ -20,6 +21,7 @@ import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetDeathCauseGroup;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneCombatService;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneRules;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneService;
+import dev.caecorthus.sparkdlc.role.killer.hunter.DoubleBarrelShotgunItem;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceTrait;
@@ -420,6 +422,39 @@ public final class BomberSidegradeGameTest implements FabricGameTest {
             check(bomberShop.getBalance() - before == CARRIER_BOUNTY + TEAMMATE_KILL_SHARE,
                     "the Bomber gets the carrier bounty for another killer's drone kill, as before: "
                             + (bomberShop.getBalance() - before));
+        } finally {
+            stage.close();
+        }
+        test.complete();
+    }
+
+    /** A drone ahead of a centre-ray victim absorbs the whole spread. / 中心射线上的玩家被前方无人机挡住时，整枪被吸收。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aDroneOnTheCentreRayTakesTheWholeShot(TestContext test) throws ReflectiveOperationException {
+        Stage stage = new Stage(test);
+        try {
+            ServerPlayerEntity shooter = stage.add(WatheRoles.KILLER, 3, 1);
+            ServerPlayerEntity target = stage.add(WatheRoles.CIVILIAN, 3, 5);
+            ServerPlayerEntity owner = stage.add(Noellesroles.BOMBER, 6, 1);
+            stage.add(WatheRoles.CIVILIAN, 6, 5);
+            DroneEntity drone = SparkDlcEntities.grenadeDrone().create(stage.world);
+            check(drone != null, "the grenade drone is made");
+            drone.initPlaced(owner.getUuid(), stage.startDroneRound(), DroneRules.CHARGE_MAX, false);
+            drone.setPosition(shooter.getEyePos().add(0.0, -drone.getHeight() / 2.0, 2.0));
+            check(stage.world.spawnEntity(drone), "the drone is between shooter and target");
+
+            ItemStack gun = new ItemStack(SparkDlcItems.doubleBarrelShotgun());
+            shooter.setStackInHand(Hand.MAIN_HAND, gun);
+            ItemStack shells = new ItemStack(SparkDlcItems.doubleBarrelShell(), 2);
+            check(DoubleBarrelShotgunItem.tryReload(shooter, gun, shells), "the first shell loads");
+            check(DoubleBarrelShotgunItem.tryReload(shooter, gun, shells), "the second shell loads");
+            gun.getItem().use(stage.world, shooter, Hand.MAIN_HAND);
+            check(drone.isRemoved(), "the first shot destroys the drone");
+            check(!stage.game.isPlayerDead(target.getUuid()), "the other pellets do not hit through the drone");
+
+            shooter.getItemCooldownManager().remove(gun.getItem());
+            gun.getItem().use(stage.world, shooter, Hand.MAIN_HAND);
+            check(stage.game.isPlayerDead(target.getUuid()), "the same spread without a drone kills the player");
         } finally {
             stage.close();
         }

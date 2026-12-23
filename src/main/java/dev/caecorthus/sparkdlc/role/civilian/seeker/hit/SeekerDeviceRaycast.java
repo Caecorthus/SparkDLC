@@ -1,21 +1,23 @@
 package dev.caecorthus.sparkdlc.role.civilian.seeker.hit;
 
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
+import dev.caecorthus.sparkdlc.role.WeaponRay;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerStatusComponent;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceService;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -59,7 +61,7 @@ public final class SeekerDeviceRaycast {
         }
         Vec3d start = shooter.getEyePos();
         Vec3d look = shooter.getRotationVec(0.0F);
-        double limit = referenceDistance(start, look, original, range);
+        double limit = WeaponRay.referenceDistance(start, look, original, range);
         if (!(limit > 0.0)) {
             return original;
         }
@@ -73,7 +75,7 @@ public final class SeekerDeviceRaycast {
         if (!hasDeviceNear(world, start, unclipped, eligible)) {
             return original;
         }
-        Vec3d end = clipToBlocks(world, start, unclipped, shooter);
+        Vec3d end = WeaponRay.clipToBlocks(world, start, unclipped, shooter);
         // Strictly nearer than the original hit: on a tie the player (or block) keeps the shot.
         // 必须严格近于原命中点：距离相同时仍由玩家（或方块）承受这一枪。
         DeviceHit hit = nearestDevice(world, start, end, limit * limit, eligible);
@@ -100,11 +102,8 @@ public final class SeekerDeviceRaycast {
         if (shooter == null) {
             return null;
         }
-        Vec3d clipped = clipToBlocks(shooter.getWorld(), start, end, shooter);
-        double targetDistance = playerTarget == null
-                ? Double.POSITIVE_INFINITY
-                : targetDistanceSquared(start, clipped, playerTarget);
-        return nearestDevice(shooter.getWorld(), start, clipped, targetDistance, eligible);
+        WeaponRay ray = WeaponRay.clipped(shooter, start, end, playerTarget);
+        return nearestDevice(shooter.getWorld(), start, ray.end(), ray.beatSquared(), eligible);
     }
 
     /**
@@ -120,12 +119,8 @@ public final class SeekerDeviceRaycast {
         Box search = new Box(start, end).expand(SEARCH_PADDING);
         var devices = world.getEntitiesByClass(SeekerDeviceEntity.class, search,
                 device -> device.isAlive() && !device.isRemoved() && eligible.test(device));
-        SeekerDeviceEntity device = nearest(start, end, devices, SeekerDeviceRaycast::targetBox, beatDistanceSquared);
-        if (device == null) {
-            return null;
-        }
-        Vec3d point = entryPoint(start, end, targetBox(device)).orElse(start);
-        return new DeviceHit(device, point, start.squaredDistanceTo(point));
+        return new WeaponRay(start, end, beatDistanceSquared).nearest(devices, SeekerDeviceRaycast::targetBox,
+                DeviceHit::new);
     }
 
     /**
@@ -139,72 +134,48 @@ public final class SeekerDeviceRaycast {
     }
 
     /**
-     * Pure pick: the candidate whose box entry along {@code start → end} is nearest and strictly nearer than
-     * {@code beatDistanceSquared}; a box containing {@code start} is at distance 0.
-     * 纯选择：沿线段进入箱体最早、且严格近于 {@code beatDistanceSquared} 的候选；包含起点的箱体距离为 0。
+     * Squared ray entry of the nearest Seeker device {@code attacker} may break on {@code start → end}, using the
+     * device rays' own filter (not the attacker's own device, {@link SeekerDamageRules#mayBreak} with the owner as
+     * proxy) and margin-grown box; positive infinity when none. A device the attacker may not break is transparent to
+     * its server rays, so it shields neither puppet nor crow.
+     * {@code start → end} 上 {@code attacker} 可打坏的最近搜寻者设备的射线入射平方距离，沿用设备射线自身的过滤（非攻击者
+     * 自己的设备，以拥有者为代理的 {@link SeekerDamageRules#mayBreak}）与扩大余量后的箱体；没有时为正无穷。攻击者不能打坏的
+     * 设备对其服务端射线透明，因此也挡不住皮套或乌鸦。
      */
-    @Nullable
-    static <T> T nearest(Vec3d start, Vec3d end, Iterable<? extends T> candidates, Function<? super T, Box> boxOf,
-                         double beatDistanceSquared) {
-        T selected = null;
-        double closest = beatDistanceSquared;
-        for (T candidate : candidates) {
-            double distance = entryDistanceSquared(start, end, boxOf.apply(candidate));
-            if (distance >= 0.0 && deviceWins(distance, closest)) {
-                closest = distance;
-                selected = candidate;
+    public static double breakableDeviceSquared(ServerPlayerEntity attacker, Vec3d start, Vec3d end) {
+        World world = attacker.getWorld();
+        List<SeekerDeviceEntity> devices = world.getEntitiesByClass(SeekerDeviceEntity.class,
+                new Box(start, end).expand(SEARCH_PADDING), device -> device.isAlive() && !device.isRemoved());
+        if (devices.isEmpty()) {
+            return Double.POSITIVE_INFINITY;
+        }
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        double nearest = Double.POSITIVE_INFINITY;
+        for (SeekerDeviceEntity device : devices) {
+            double distance = WeaponRay.entryDistanceSquared(start, end, targetBox(device));
+            if (distance >= 0.0 && distance < nearest && !isOwnDevice(attacker, device)
+                    && SeekerDamageRules.mayBreak(attacker, SeekerDeviceService.findOwner(device), game)) {
+                nearest = distance;
             }
         }
-        return selected;
-    }
-
-    /** Squared distance from {@code start} to where the segment enters {@code box}; -1 on a miss. / 未命中返回 -1。 */
-    static double entryDistanceSquared(Vec3d start, Vec3d end, Box box) {
-        return entryPoint(start, end, box).map(start::squaredDistanceTo).orElse(-1.0);
-    }
-
-    static Optional<Vec3d> entryPoint(Vec3d start, Vec3d end, Box box) {
-        if (box.contains(start)) {
-            return Optional.of(start);
-        }
-        return box.raycast(start, end);
+        return nearest;
     }
 
     /**
-     * Distance to a player target: where the ray enters its box, or (a lenient server pick such as the taser's grown
-     * box) its closest point. / 玩家目标的距离：射线进入其箱体处；若未相交（如电击枪扩大箱体的宽松选择）则取最近点。
-     */
-    static double targetDistanceSquared(Vec3d start, Vec3d end, Box targetBox) {
-        double entry = entryDistanceSquared(start, end, targetBox);
-        return entry >= 0.0 ? entry : SeekerDamageRules.squaredDistanceToBox(start, targetBox);
-    }
-
-    /**
-     * {@link #targetDistanceSquared(Vec3d, Vec3d, Box)} on what {@code target} is hit through: a player's hit volumes
+     * Distance on what {@code target} is hit through: a player's hit volumes
      * ({@link PlayerHitVolumes}: its vanilla box, or with health mode on its body-part boxes, owner 2026-12-03), so a
      * device is weighed against the part the shot really meets; any other entity's own box.
-     * 对 {@code target} 被命中所依据的体积调用 {@link #targetDistanceSquared(Vec3d, Vec3d, Box)}：玩家为其命中体积
+     * 对 {@code target} 被命中所依据的体积调用 {@link WeaponRay#targetDistanceSquared(Vec3d, Vec3d, Box)}：玩家为其命中体积
      * （{@link PlayerHitVolumes}：原版碰撞箱；健康模式开启时为其身体部位箱体，所有者 2026-12-03），因此设备与射击真正碰到的
      * 部位相比较；其他实体为其自身箱体。
      */
     public static double targetDistanceSquared(Vec3d start, Vec3d end, Entity target) {
-        if (!(target instanceof PlayerEntity player)) {
-            return targetDistanceSquared(start, end, target.getBoundingBox());
-        }
-        double entry = PlayerHitVolumes.entrySquared(player, start, end, 0.0);
-        return entry >= 0.0 ? entry : PlayerHitVolumes.squaredDistanceTo(player, start, 0.0);
+        return WeaponRay.targetDistanceSquared(start, end, target);
     }
 
     /** The device box grown by its own small targeting margin. / 按设备自身小余量扩大的箱体。 */
     static Box targetBox(SeekerDeviceEntity device) {
         return device.getBoundingBox().expand(Math.max(0.0, device.targetingMargin()));
-    }
-
-    /** Cuts {@code end} at the first COLLIDER block. / 在第一个 COLLIDER 方块处截断终点。 */
-    static Vec3d clipToBlocks(World world, Vec3d start, Vec3d end, Entity context) {
-        HitResult block = world.raycast(new RaycastContext(start, end, RaycastContext.ShapeType.COLLIDER,
-                RaycastContext.FluidHandling.NONE, context));
-        return block.getType() == HitResult.Type.MISS ? end : block.getPos();
     }
 
     /**
@@ -231,42 +202,5 @@ public final class SeekerDeviceRaycast {
         int id = device.getId();
         SeekerStatusComponent component = SeekerStatusComponent.KEY.get(player);
         return id == component.carEntityId() || component.hasCamera(id);
-    }
-
-    /**
-     * Reference distance of the original target: the player box entry for an entity hit (Wathe's EntityHitResult
-     * carries the feet position), otherwise the hit/miss position; {@code range} when neither is usable. A player's
-     * box is its hit volumes ({@link PlayerHitVolumes}: with health mode on its body-part boxes, which Wathe's pick
-     * found it by), any other entity's its own box.
-     * 原目标的参考距离：命中实体时取其箱体入射点（Wathe 的 EntityHitResult 位置为脚下），否则取命中/未命中位置；
-     * 两者都不可用时取 {@code range}。玩家的箱体为其命中体积（{@link PlayerHitVolumes}：健康模式开启时为其身体部位箱体，
-     * Wathe 的选取正是据此找到它），其他实体为其自身箱体。
-     */
-    private static double referenceDistance(Vec3d start, Vec3d look, HitResult original, double range) {
-        if (original instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof PlayerEntity player) {
-            double reach = Math.max(range, Math.sqrt(PlayerHitVolumes.squaredDistanceTo(player, start, 0.0)) + 2.0);
-            double entry = PlayerHitVolumes.entrySquared(player, start, start.add(look.multiply(reach)), 0.0);
-            if (entry >= 0.0) {
-                return Math.sqrt(entry);
-            }
-            return Math.sqrt(PlayerHitVolumes.squaredDistanceTo(player, start, 0.0));
-        }
-        if (original instanceof EntityHitResult entityHit) {
-            Box box = entityHit.getEntity().getBoundingBox();
-            double reach = Math.max(range, Math.sqrt(SeekerDamageRules.squaredDistanceToBox(start, box)) + 2.0);
-            double entry = entryDistanceSquared(start, start.add(look.multiply(reach)), box);
-            if (entry >= 0.0) {
-                return Math.sqrt(entry);
-            }
-            return Math.sqrt(SeekerDamageRules.squaredDistanceToBox(start, box));
-        }
-        Vec3d position = original.getPos();
-        if (position != null) {
-            double distance = start.distanceTo(position);
-            if (Double.isFinite(distance) && distance > 0.0) {
-                return distance;
-            }
-        }
-        return range;
     }
 }

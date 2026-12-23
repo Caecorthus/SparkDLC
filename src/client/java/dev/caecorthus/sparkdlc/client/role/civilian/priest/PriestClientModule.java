@@ -1,11 +1,11 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.priest;
 
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.civilian.priest.PriestHeavenStateS2CPacket;
 import dev.caecorthus.sparkdlc.role.civilian.priest.PriestRules;
 import dev.doctor4t.wathe.api.Role;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
@@ -40,8 +40,7 @@ public final class PriestClientModule {
         initialized = true;
         ClientPlayNetworking.registerGlobalReceiver(PriestHeavenStateS2CPacket.ID,
                 (payload, context) -> PriestHeavenClient.accept(context.client(), payload));
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> PriestHeavenClient.reset());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> PriestHeavenClient.reset());
+        ClientPlaySessions.registerInlineReset(client -> PriestHeavenClient.reset());
         ClientTickEvents.END_CLIENT_TICK.register(PriestHeavenClient::tick);
         PriestHeavenShader.registerLifecycle();
         HudRenderCallback.EVENT.register((context, tickCounter) -> {

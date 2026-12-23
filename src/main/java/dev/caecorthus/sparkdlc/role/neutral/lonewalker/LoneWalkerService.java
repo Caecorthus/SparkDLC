@@ -1,18 +1,14 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
-import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesShieldLayersCompat;
 import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.role.RoleWinPhase;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
-import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRuntime;
-import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanWinService;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
-import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendWinService;
-import dev.caecorthus.sparkdlc.role.neutral.koko.KokoWinService;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -23,7 +19,6 @@ import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
-import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffect;
@@ -65,7 +60,7 @@ public final class LoneWalkerService {
      * 暂停其他一切胜利），可可与犯罪推理者的单人胜利之后（无人阻止它们），默认阶段之前——杀手、乘客与各阵营胜利在默认阶段结算
      * （Wathe、NoellesRoles、{@code round.end.FactionWinService}）。
      */
-    public static final Identifier WIN_PHASE = SparkDLC.id("lone_walker_win");
+    public static final Identifier WIN_PHASE = RoleWinPhase.LONE_WALKER.id();
     /** The same priority as the other role-wide instincts. / 与其他整局本能相同的优先级。 */
     private static final int INSTINCT_PRIORITY = 90;
     /** The traits that put their holder on another side. / 会让持有者改换阵营的词条。 */
@@ -86,12 +81,7 @@ public final class LoneWalkerService {
         // 那里的开关同时是难民词条的开关（RefugeeTrait）。
         RoleListCategories.assign(LoneWalkerRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
         ServerTickEvents.END_WORLD_TICK.register(LoneWalkerService::refreshBuffs);
-        CheckWinCondition.EVENT.addPhaseOrdering(FiendWinService.PHASE, WIN_PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(FerrymanWinService.PHASE, WIN_PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(KokoWinService.PHASE, WIN_PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(CriminalReasonerRuntime.WIN_PHASE, WIN_PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(WIN_PHASE, Event.DEFAULT_PHASE);
-        CheckWinCondition.EVENT.register(WIN_PHASE, LoneWalkerService::checkWin);
+        RoleWinPhase.LONE_WALKER.register(LoneWalkerService::checkWin);
         // An observer of finished kills (listed as bookkeeping in damage-parity.gradle): it never answers an attack.
         // 已完成击杀的观察者（在 damage-parity.gradle 中列为 bookkeeping）：从不应答攻击。
         KillPlayer.AFTER.register(LoneWalkerService::afterKill);

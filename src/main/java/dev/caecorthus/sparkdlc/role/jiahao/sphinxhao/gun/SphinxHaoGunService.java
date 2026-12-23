@@ -7,24 +7,17 @@ import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
+import dev.caecorthus.sparkdlc.item.gun.GunEyeRay;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
-import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertTaserTargeting;
-import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
-import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
-import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KidnapperControlComponent;
-import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
-import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPuppetHits;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoParticipation;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoPlayerComponent;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.caecorthus.sparkdlc.util.RoundParticipants;
-import dev.caecorthus.sparkdlc.util.hitscan.HitscanLagRules;
-import dev.caecorthus.sparkdlc.util.hitscan.PlayerHitboxHistory;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;
@@ -38,21 +31,15 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * Server half of the 「“手”枪」 (owner spec 2026-11-17): load, dry click and the fist shot. The shot is a
  * server-authoritative hitscan along the shooter's aim (vanilla already applied the use packet's rotation): the Taser's
  * eye ray of {@link SphinxHaoRules#GUN_RANGE} cut at the first block, nearest eligible player against lag-compensated
  * volumes, then nearest wins against Raven Form crows, Magician puppets and the Seeker / Partygoer / drone seam
- * ({@link #resolve}). A hit (a crow's owner included) is ONE non-forced {@code killPlayer} with
+ * ({@link GunEyeRay#sphinxHaoFist}). A hit (a crow's owner included) is ONE non-forced {@code killPlayer} with
  * {@link SparkDlcDeathReasons#SPHINX_HAO_FIST}, so every shield, veto and trait interception applies; in health mode
  * it is a hit on the body part the ray strikes, and that kill runs only if the hit leaves the pool lethal
  * ({@link #strike}). The shooter then gets the KILL, WOUNDED or NO_KILL effects ({@link SphinxHaoGunRules#effects});
@@ -62,7 +49,7 @@ import java.util.List;
  * is never bound to a role): load, dry click and shot never read the shooter's role.
  * 「“手”枪」的服务端部分（所有者规格 2026-11-17）：装填、空响与拳头射击。射击是沿射手瞄准方向（原版已应用使用数据包的朝向）的
  * 服务端权威即时射线：与电击枪相同的眼睛射线，长 {@link SphinxHaoRules#GUN_RANGE}、在第一个方块处截断，对延迟补偿后的体积
- * 选取最近的合格玩家，然后与化鸦乌鸦、魔术师皮套及搜寻者 / 派对客 / 无人机接缝比较最近者（{@link #resolve}）。命中（含乌鸦的主人）
+ * 选取最近的合格玩家，然后与化鸦乌鸦、魔术师皮套及搜寻者 / 派对客 / 无人机接缝比较最近者（{@link GunEyeRay#sphinxHaoFist}）。命中（含乌鸦的主人）
  * 即一次以 {@link SparkDlcDeathReasons#SPHINX_HAO_FIST}
  * 进行的非强制 {@code killPlayer}，因此所有护盾、否决与词条拦截都生效；血量模式下它是对射线击中的身体部位的一击，只有这一击
  * 让血量池进入致死状态才执行该击杀（{@link #strike}）。随后射手获得击杀、负伤或未击杀效果
@@ -157,15 +144,9 @@ public final class SphinxHaoGunService {
         shooter.getInventory().markDirty();
 
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
-        Vec3d start = shooter.getEyePos();
-        Vec3d rayEnd = rayEnd(shooter, start);
-        // Players the shooter may not affect are filtered before the nearest pick, so they are transparent; the shooter
-        // aimed at its delayed client view, so the server tests rewound volumes.
-        // 射手无法影响的玩家在选取最近者之前就被过滤，因此对射线透明；射手瞄准的是客户端的延迟画面，因此服务端检测回溯后的体积。
-        ServerPlayerEntity picked = ControlExpertTaserTargeting.findTarget(shooter, SphinxHaoRules.GUN_RANGE,
-                world.getPlayers(), candidate -> isEligible(shooter, candidate, game),
-                candidate -> PlayerHitboxHistory.hitVolumes(shooter, candidate, SphinxHaoGunRules.HIT_MARGIN));
-        Hit hit = resolve(shooter, gun, picked, start, rayEnd);
+        GunEyeRay hit = GunEyeRay.sphinxHaoFist(shooter, gun, candidate -> isEligible(shooter, candidate, game));
+        Vec3d start = hit.start();
+        Vec3d rayEnd = hit.end();
         ServerPlayerEntity target = hit.victim();
         Vec3d stop = hit.stop();
 
@@ -182,75 +163,6 @@ public final class SphinxHaoGunService {
         SphinxHaoGunRules.Outcome outcome = target == null
                 ? SphinxHaoGunRules.Outcome.NO_KILL : strike(shooter, target, game, start, rayEnd, hit.outright());
         reward(shooter, outcome);
-    }
-
-    /**
-     * What the fist met and where it stopped. {@code victim} is the player to kill (a crow's owner included), null for a
-     * miss or an absorbed shot; {@code struck} picks the arrival thump (a player, a crow or a puppet); {@code outright}
-     * is true when the victim was reached through a Raven Form crow, whose owner the fist kills outright, also in
-     * health mode, as the knife does (a stand-in keeps its outcome on the pool).
-     * 拳头碰到了什么、停在哪里。{@code victim} 为要击杀的玩家（含乌鸦的主人），未命中或被吸收时为 null；{@code struck} 决定到达
-     * 时的击打声（玩家、乌鸦或皮套）；受害者是经由化鸦乌鸦命中时 {@code outright} 为 true，拳头直接击杀其主人，血量模式下亦然，
-     * 与小刀一致（替身在血量池上保持其结果）。
-     */
-    record Hit(@Nullable ServerPlayerEntity victim, Vec3d stop, boolean struck, boolean outright) {
-        Hit(@Nullable ServerPlayerEntity victim, Vec3d stop, boolean struck) {
-            this(victim, stop, struck, false);
-        }
-    }
-
-    /**
-     * Nearest wins along the one rewound eye ray, in the Hunter shotgun's centre-ray order (the other single-ray lethal
-     * gun): a Raven Form crow nearer than the picked player, every puppet and every breakable device is hit and its
-     * owner becomes the victim (USEC / Hunter substitution, so the outcome is that owner's real kill); else a Magician
-     * puppet nearer than the player and every device ends (the shot is a NO_KILL, the Magician is paid); else the Seeker
-     * seam, which asks Partygoers and Bomber drones too: a nearer breakable Seeker device breaks, a Partygoer dies or a
-     * Bomber drone breaks, and null comes back (NO_KILL). Read-only queries first, then exactly one write.
-     * 沿唯一一条回溯眼睛射线的最近者命中，顺序与猎人猎枪中心射线（另一把单射线致命枪械）一致：比所选玩家、所有皮套与所有可打坏
-     * 设备都更近的化鸦乌鸦被命中，其主人成为受害者（USEC / 猎枪的替身机制，因此结果就是对该主人的真实击杀）；否则比玩家与所有设备
-     * 都更近的魔术师皮套被结束（这一枪算未击杀，魔术师获得报酬）；否则进入搜寻者接缝，它同时询问派对客与轰炸者无人机：更近且可
-     * 打坏的搜寻者设备被打坏、派对客死亡或轰炸者无人机被击毁，并返回 null（未击杀）。先做只读查询，然后恰好一次写入。
-     */
-    private static Hit resolve(ServerPlayerEntity shooter, ItemStack gun, @Nullable ServerPlayerEntity picked,
-                               Vec3d start, Vec3d rayEnd) {
-        BlackRavenCrowHits.ShotgunHit crow = BlackRavenCrowHits.onSphinxHaoFistFired(shooter, picked, start, rayEnd,
-                SphinxHaoGunRules.HIT_MARGIN);
-        if (crow != null) {
-            return new Hit(crow.owner(), along(start, rayEnd, Math.sqrt(crow.entryDistanceSquared())), true, true);
-        }
-        MagicianPlaybackEntity puppet = MagicianPuppetHits.sphinxHaoFistPuppetOnRay(shooter, picked, start, rayEnd);
-        if (puppet != null) {
-            Vec3d stop = entryPoint(start, rayEnd, List.of(puppet.getBoundingBox()), puppet.getBoundingBox().getCenter());
-            MagicianPuppetHits.endSphinxHaoFistPuppet(shooter, gun, puppet);
-            return new Hit(null, stop, true);
-        }
-        SeekerDeviceEntity device = SeekerDeviceHits.sphinxHaoFistAbsorber(shooter, picked, SphinxHaoRules.GUN_RANGE);
-        Vec3d deviceStop = device == null ? null
-                : entryPoint(start, rayEnd, List.of(device.getBoundingBox()), device.getBoundingBox().getCenter());
-        // Once per shot, full range: the seam also asks Partygoers and Bomber drones (cut at the first block); null
-        // means a device, a Partygoer or a drone took the fist.
-        // 每发一次、满射程：该接缝同时询问派对客与轰炸者无人机（在第一个方块处截断）；返回 null 表示设备、派对客或无人机
-        // 吃下了拳头。
-        ServerPlayerEntity target = SeekerDeviceHits.onSphinxHaoFistFired(shooter, picked, SphinxHaoRules.GUN_RANGE);
-        if (target != null) {
-            return new Hit(target, impactPoint(shooter, target, start, rayEnd), true);
-        }
-        // A broken device stops the fist at its box; a Partygoer or drone absorber has no position, so the ray's end.
-        // 被打坏的设备让拳头停在其箱体处；派对客或无人机吸收者在此没有位置信息，因此停在射线终点。
-        boolean deviceTook = device != null && device.isRemoved();
-        return new Hit(null, deviceTook ? deviceStop : rayEnd, false);
-    }
-
-    private static Vec3d along(Vec3d start, Vec3d end, double distance) {
-        Vec3d ray = end.subtract(start);
-        double length = ray.length();
-        return length > 0.0 ? start.add(ray.multiply(Math.min(distance, length) / length)) : start;
-    }
-
-    /** Where {@code start -> end} enters {@code volumes}, else {@code fallback}. / 射线进入体积之处，否则为备用点。 */
-    private static Vec3d entryPoint(Vec3d start, Vec3d end, List<Box> volumes, Vec3d fallback) {
-        double squared = HitscanLagRules.entryDistanceSquared(start, end, volumes);
-        return squared >= 0.0 ? along(start, end, Math.sqrt(squared)) : fallback;
     }
 
     /**
@@ -343,22 +255,5 @@ public final class SphinxHaoGunService {
     /** Pure Vendetta isolation: a Vendetta pair only reaches each other. / 纯复仇者隔离：复仇配对只能互相影响。 */
     static boolean vendettaAllows(boolean shooterVendetta, boolean targetVendetta, boolean exactPair) {
         return !(shooterVendetta || targetVendetta) || exactPair;
-    }
-
-    /** The eye ray's end: the first collider block, else the full range. / 眼睛射线终点：第一个碰撞方块，否则为满射程。 */
-    private static Vec3d rayEnd(ServerPlayerEntity shooter, Vec3d start) {
-        Vec3d end = start.add(shooter.getRotationVec(1.0F).multiply(SphinxHaoRules.GUN_RANGE));
-        BlockHitResult block = shooter.getWorld().raycast(new RaycastContext(
-                start, end, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, shooter));
-        return block.getType() == HitResult.Type.MISS ? end : block.getPos();
-    }
-
-    /**
-     * Where the ray entered the victim's rewound volumes (what the shooter saw), else the victim's chest.
-     * 射线进入受害者回溯体积之处（射手所见），否则为受害者胸口。
-     */
-    private static Vec3d impactPoint(ServerPlayerEntity shooter, ServerPlayerEntity victim, Vec3d start, Vec3d end) {
-        return entryPoint(start, end, PlayerHitboxHistory.hitVolumes(shooter, victim, SphinxHaoGunRules.HIT_MARGIN),
-                victim.getBoundingBox().getCenter());
     }
 }

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.natsume;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -359,7 +360,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
 
     /** Ticks until hypnosis is ready at world time {@code now}; 0 when ready. / 在世界时间 now 时距催眠就绪的刻数，就绪为 0。 */
     public int cooldownRemainingTicks(long now) {
-        return (int) Math.clamp(cooldownReadyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(cooldownReadyTick, now);
     }
 
     /**
@@ -378,7 +379,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
 
     /** Ticks until Book Fangs is ready at world time {@code now}; 0 when ready. / 距书页尖牙就绪的刻数，就绪为 0。 */
     public int fangsCooldownRemainingTicks(long now) {
-        return (int) Math.clamp(fangsCooldownReadyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(fangsCooldownReadyTick, now);
     }
 
     /**

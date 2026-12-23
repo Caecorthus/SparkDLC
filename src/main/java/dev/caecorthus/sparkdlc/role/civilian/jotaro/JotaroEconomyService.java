@@ -2,17 +2,16 @@ package dev.caecorthus.sparkdlc.role.civilian.jotaro;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.economy.RolePassiveIncome;
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.CanSeeMoney;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.TaskComplete;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
-import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -49,12 +48,7 @@ public final class JotaroEconomyService {
         registered = true;
         TaskComplete.EVENT.register((player, task) -> onTaskComplete(player));
         CanSeeMoney.EVENT.register(JotaroEconomyService::canSeeMoney);
-        GameEvents.ON_FINISH_INITIALIZE.addPhaseOrdering(Event.DEFAULT_PHASE, FINISH_INITIALIZE_PHASE);
-        GameEvents.ON_FINISH_INITIALIZE.register(FINISH_INITIALIZE_PHASE, (world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                initializeBalances(serverWorld, game);
-            }
-        });
+        ServerRoundStart.registerAfterDefault(FINISH_INITIALIZE_PHASE, JotaroEconomyService::initializeBalances);
         ServerTickEvents.END_WORLD_TICK.register(world -> RolePassiveIncome.tick(world,
                 JotaroRules.PASSIVE_INCOME_INTERVAL_TICKS, JotaroRules::isJotaro,
                 JotaroRules.PASSIVE_INCOME, JotaroRules.PASSIVE_INCOME_NO_CAP));

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.planner;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
@@ -75,7 +76,7 @@ public final class PlannerComponent implements AutoSyncedComponent {
 
     /** Ticks until the recommendation is ready at world time {@code now}; 0 when ready. / 距推荐就绪的刻数，就绪为 0。 */
     public int skillCooldownRemaining(long now) {
-        return (int) Math.clamp(skillReadyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(skillReadyTick, now);
     }
 
     /** Server only (also the forced-cooldown store's setter). / 仅服务端（亦为强制冷却存储的写入口）。 */

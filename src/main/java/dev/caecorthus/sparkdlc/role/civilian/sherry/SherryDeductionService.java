@@ -2,12 +2,9 @@ package dev.caecorthus.sparkdlc.role.civilian.sherry;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesHiddenBodiesBridge;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCorpseComponent;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.sherry.net.OpenSherryDeductionS2CPacket;
-import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaGrappleService;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -177,13 +174,7 @@ public final class SherryDeductionService {
     static boolean mayAct(ServerPlayerEntity player) {
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
         return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
-                && GameFunctions.isPlayerPlayingAndAlive(player)
-                && !player.isSpectator()
-                && !GameFunctions.isPlayerSpectatingOrCreative(player)
-                && !NoellesTaotieSeekerBridge.isSwallowed(player)
-                && !NinjaGrappleService.isHeld(player)
-                && !NoellesSilenceBridge.isSilenced(player)
-                && !SparkTraitsApi.isRoleSkillBlocked(player);
+                && AbilityLocks.passesHoldAndSilenceGate(player);
     }
 
     /**

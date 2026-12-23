@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.neutral.cat;
 
+import dev.caecorthus.sparkdlc.event.RoundStateReset;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.SparkDLC;
@@ -18,7 +19,6 @@ import dev.caecorthus.sparkdlc.util.GroundAnchor;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.api.event.TaskComplete;
@@ -29,7 +29,6 @@ import dev.doctor4t.wathe.cca.ScoreboardRoleSelectorComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.util.ShopUtils;
 import net.fabricmc.fabric.api.event.Event;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.MinecraftServer;
@@ -118,9 +117,7 @@ public final class SchrodingersCatService {
             ServerPlayerEntity player = handler.getPlayer();
             server.execute(() -> onDisconnect(player));
         });
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> SPECTRES.clear());
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> SPECTRES.clear());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> SPECTRES.clear());
+        RoundStateReset.registerBothEdgesAndStop(SPECTRES::clear);
     }
 
     public static boolean isCatRole(@Nullable Role role) {

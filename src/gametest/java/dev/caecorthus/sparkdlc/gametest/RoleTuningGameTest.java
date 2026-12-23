@@ -7,25 +7,37 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskRewards;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
 import dev.caecorthus.sparkdlc.item.tofana.TofanaProtectionService;
 import dev.caecorthus.sparkdlc.item.tofana.TofanaRules;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskKind;
 import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
+import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.mightyforce.MightyForceAbility;
+import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.swiftstep.SwiftStepAbility;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStatusComponent;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveRules;
 import dev.caecorthus.sparkdlc.role.civilian.judge.PoliceSlotAssignmentService;
+import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelRules;
+import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent;
+import dev.caecorthus.sparkdlc.role.civilian.medium.MediumBlessingService;
+import dev.caecorthus.sparkdlc.role.civilian.medium.MediumPlayerComponent;
+import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
+import dev.caecorthus.sparkdlc.role.civilian.medium.MediumSeanceComponent;
+import dev.caecorthus.sparkdlc.role.civilian.medium.MediumSkillService;
+import dev.caecorthus.sparkdlc.role.civilian.medium.MediumWindowKind;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigChaseMusicS2CPacket;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodChaseRuntime;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodRules;
-import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodSkillService;
 import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerRecommendService;
 import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerRules;
+import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetRules;
+import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoTargeting;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellEchoPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerBuffs;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerEchoRuntime;
@@ -35,6 +47,7 @@ import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerRules;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBell;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenMatch;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.disguise.BlackRavenDisguiseComponent;
+import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorRules;
 import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
 import dev.caecorthus.sparkdlc.role.killer.music.PsychoMusicTrack;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeComponent;
@@ -43,7 +56,10 @@ import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeService;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeTasks;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaSecondSkill;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostFormComponent;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.factor.WitchFactorWorldComponent;
+import dev.caecorthus.sparkdlc.skill.WitchSkillUseService;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillUseContext;
 import dev.caecorthus.sparkdlc.skill.mana.WitchManaRules;
@@ -54,6 +70,7 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
+import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -74,6 +91,7 @@ import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -83,6 +101,8 @@ import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
+import net.minecraft.scoreboard.Scoreboard;
+import net.minecraft.scoreboard.Team;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ChunkFilter;
@@ -100,12 +120,14 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.level.ServerWorldProperties;
+import org.agmas.noellesroles.ModItems;
 import org.agmas.noellesroles.Noellesroles;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -401,6 +423,71 @@ public final class RoleTuningGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void knightDuelRestoresEachSideOnceOnTakenOverDeath(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity knight = round.add(SparkDlcRoles.knight(), 0);
+            ServerPlayerEntity target = round.add(WatheRoles.KILLER, 1);
+            KnightDuelWorldComponent duel = KnightDuelWorldComponent.KEY.get(round.world);
+            Scoreboard board = round.world.getScoreboard();
+            Set<Team> savedTeams = Set.copyOf(board.getTeams());
+            try {
+                Team original = board.addTeam("tuning_knight");
+                board.addScoreHolderToTeam(knight.getNameForScoreboard(), original);
+                PlayerShopComponent.KEY.get(knight).setBalance(KnightDuelRules.COST);
+                knight.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 3 * 20));
+                target.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 2 * 20));
+                knight.setStackInHand(Hand.MAIN_HAND, WatheItems.REVOLVER.getDefaultStack());
+                target.setStackInHand(Hand.MAIN_HAND, WatheItems.REVOLVER.getDefaultStack());
+                knight.getItemCooldownManager().set(WatheItems.REVOLVER, 2 * 20);
+
+                KnightDuelService.requestDuel(knight, target.getUuid());
+                test.assertTrue(duel.isKnight(knight.getUuid()) && duel.isTarget(target.getUuid()), "duel started");
+                // Fabric's FakePlayer.getScoreboardTeam always returns null. / Fabric 假玩家的队伍查询总是返回 null。
+                Team knightTeam = board.getScoreHolderTeam(knight.getNameForScoreboard());
+                Team targetTeam = board.getScoreHolderTeam(target.getNameForScoreboard());
+                test.assertTrue(knightTeam != null && knightTeam != original && targetTeam != null
+                        && knightTeam != targetTeam, "separate glow teams");
+                for (ServerPlayerEntity player : List.of(knight, target)) {
+                    test.assertTrue(player.hasStatusEffect(StatusEffects.GLOWING), "both duelists glow");
+                    test.assertEquals(KnightDuelRules.DUEL_TICKS,
+                            ForcedCooldowns.itemRemainingTicks(player, WatheItems.REVOLVER), "both revolvers are sealed");
+                    // Round.advance moves only the world clock. / Round.advance 只推进世界时钟。
+                    player.getItemCooldownManager().update();
+                }
+                round.advance(1);
+                KnightDuelService.endForTakenOverDeath(target);
+                test.assertFalse(duel.active(), "a takeover ends the duel without a kill event");
+                test.assertTrue(board.getScoreHolderTeam(knight.getNameForScoreboard()) == original
+                        && board.getScoreHolderTeam(target.getNameForScoreboard()) == null,
+                        "only the Knight had a team");
+                StatusEffectInstance speed = knight.getStatusEffect(StatusEffects.SPEED);
+                StatusEffectInstance glow = target.getStatusEffect(StatusEffects.GLOWING);
+                test.assertTrue(speed != null && speed.getAmplifier() == 0 && speed.getDuration() == 3 * 20 - 1
+                        && !target.hasStatusEffect(StatusEffects.SPEED), "only the Knight resumes Speed I");
+                test.assertTrue(glow != null && glow.getDuration() == 2 * 20 - 1
+                        && !knight.hasStatusEffect(StatusEffects.GLOWING), "only the target keeps its earlier glow");
+                test.assertEquals(2 * 20 - 1, ForcedCooldowns.itemRemainingTicks(knight, WatheItems.REVOLVER),
+                        "the Knight's original cooldown kept running");
+                test.assertEquals(0, ForcedCooldowns.itemRemainingTicks(target, WatheItems.REVOLVER), "target ready again");
+
+                knight.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 20));
+                KnightDuelService.endForTakenOverDeath(target);
+                test.assertTrue(knight.hasStatusEffect(StatusEffects.GLOWING), "duplicate end leaves a new glow alone");
+            } finally {
+                if (duel.active()) {
+                    KnightDuelService.endForTakenOverDeath(knight);
+                }
+                for (Team team : List.copyOf(board.getTeams())) {
+                    if (!savedTeams.contains(team)) {
+                        board.removeTeam(team);
+                    }
+                }
+            }
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void knightInterferenceAndImpostorDetective(TestContext test) throws ReflectiveOperationException {
         try (Round round = new Round(test)) {
             duel(test, round, WatheRoles.CIVILIAN, true);
@@ -647,6 +734,178 @@ public final class RoleTuningGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void selectionVetoCanSkipOrBlockTheFrontPlayer(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity caster = round.add(SparkDlcRoles.specter(), 0);
+            ServerPlayerEntity front = round.add(SparkDlcRoles.sackGhost(), 1);
+            ServerPlayerEntity back = round.add(WatheRoles.CIVILIAN, 2);
+            // LivingEntity.getRotationVec(1) uses the head yaw. / 生物实体的视线读取头部朝向。
+            caster.setHeadYaw(-90.0F);
+            caster.setPitch(0.0F);
+            test.assertTrue(SpecterRules.findMarkTarget(caster) == front, "nearest eligible player");
+            SackGhostFormComponent form = SackGhostFormComponent.KEY.get(front);
+            try {
+                form.set(SackGhostFormComponent.SHADE);
+                test.assertTrue(SpecterRules.findMarkTarget(caster) == back, "mark skips a shade");
+                test.assertTrue(DominatorRules.findAimedPlayer(caster) == back, "domination skips a shade");
+                test.assertTrue(SphinxHaoTargeting.findInfectTarget(caster) == front,
+                        "infection checks the veto after aiming and cannot retarget behind the shade");
+            } finally {
+                form.clear();
+            }
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void mediumOnlyPaysWhenOpeningAVote(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity caster = round.add(SparkDlcRoles.medium(), 0);
+            MediumPlayerComponent skills = MediumPlayerComponent.KEY.get(caster);
+            MediumSeanceComponent window = MediumSeanceComponent.KEY.get(round.world);
+            NbtCompound saved = new NbtCompound();
+            window.writeToNbt(saved, round.world.getRegistryManager());
+            try {
+                skills.clear();
+                PlayerShopComponent shop = PlayerShopComponent.KEY.get(caster);
+                int tier = MediumRules.currentTier(round.game);
+                int price = MediumRules.seancePrice(tier);
+                int blessing = MediumRules.blessingPrice(tier);
+                shop.setBalance(price + blessing);
+                MediumSkillService.submit(caster, "  ");
+                test.assertFalse(window.isActive(), "a blank question cannot start a vote");
+                test.assertEquals(price + blessing, shop.getBalance(), "invalid input is free");
+                MediumSkillService.submit(caster, "Safe?");
+                test.assertTrue(window.isActive() && window.getKind() == MediumWindowKind.QUESTION, "question opened");
+                test.assertEquals(MediumRules.seanceCooldownAfterUse(tier), skills.getSeanceCooldownTicks(), "seance");
+                test.assertEquals(MediumRules.blessingCooldownAfterUse(tier), skills.getBlessingCooldownTicks(), "blessing");
+                skills.clear();
+                MediumBlessingService.use(caster);
+                test.assertEquals(blessing, shop.getBalance(), "another skill cannot buy over an open vote");
+                window.clear();
+                MediumBlessingService.use(caster);
+                test.assertTrue(window.isActive() && window.getKind() == MediumWindowKind.BLESSING, "blessing opened");
+                test.assertEquals(0, shop.getBalance(), "each vote charged its own price once");
+            } finally {
+                window.clear();
+                window.readFromNbt(saved, round.world.getRegistryManager());
+            }
+        }
+        test.complete();
+    }
+
+    /**
+     * A flat sparkdlc:player save on the last tick of Mighty Force. Reuse one client copy so omitted clears leak.
+     * 巨力最后一刻的 sparkdlc:player 扁平存档。复用同一份客户端状态，避免漏清的私有数据被新实例掩盖。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void savedWitchWindowStaysPrivateAndTheNextLockSurvivesReset(TestContext test)
+            throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity owner = round.add(SparkDlcRoles.apprenticeWitch(), 0);
+            ServerPlayerEntity other = round.add(WatheRoles.CIVILIAN, 1);
+            WitchPlayerComponent state = WitchPlayerComponent.KEY.get(owner);
+            NbtCompound saved = new NbtCompound();
+            saved.putString("ActiveSkill", "sparkdlc:mighty_force");
+            saved.putString("ForcedSkill", "sparkdlc:swift_step");
+            saved.putBoolean("ManaEnabled", true);
+            saved.putInt("Mana", 73);
+            saved.putInt("CooldownTicks", 37);
+            saved.putInt("MightyForceTicks", 1);
+            saved.putInt("DeferredCooldownTicks", 45 * 20);
+            state.readFromNbt(saved, round.world.getRegistryManager());
+
+            WitchPlayerComponent view = new WitchPlayerComponent(owner);
+            test.assertTrue(state.shouldSyncWith(owner), "the owner receives the skill");
+            syncWitchView(state, view, owner);
+            test.assertEquals(MightyForceAbility.ID, view.getActiveSkillId(), "the current skill, not the next lock");
+            test.assertTrue(view.getForcedSkillId() == null, "even the owner's packet omits the admin lock");
+            test.assertEquals(1, view.getActiveSkillWindowTicks(), "last tick of Mighty Force");
+            test.assertEquals(45 * 20, view.getDeferredCooldownTicks(), "the owner sees the pending cooldown");
+
+            other.changeGameMode(GameMode.CREATIVE);
+            test.assertTrue(state.shouldSyncWith(other), "creative observers receive shared information");
+            syncWitchView(state, view, other);
+            test.assertTrue(view.getMana() == 73 && view.getCooldownTicks() == 37, "mana and running cooldown");
+            test.assertTrue(!view.hasActiveMightyForce() && !view.hasDeferredCooldown(), "owner-only timers vanish");
+
+            other.changeGameMode(GameMode.SURVIVAL);
+            test.assertFalse(state.shouldSyncWith(other), "another participant receives nothing");
+            other.changeGameMode(GameMode.SPECTATOR);
+            test.assertFalse(state.shouldSyncWith(other), "a living spectator is still a participant");
+            syncWitchView(state, view, other);
+            test.assertTrue(!view.hasSkill() && !view.hasManaSystem() && view.getMana() == 0
+                    && view.getCooldownTicks() == 0, "even a direct write clears the observer's previous data");
+            round.game.markPlayerDead(other.getUuid());
+            test.assertTrue(state.shouldSyncWith(other), "an eliminated spectator can observe");
+            syncWitchView(state, view, other);
+            test.assertTrue(view.getMana() == 73 && !view.hasActiveMightyForce() && !view.hasDeferredCooldown(),
+                    "death reveals mana but not the owner's timers");
+
+            state.serverTick();
+            test.assertTrue(!state.hasActiveMightyForce() && !state.hasDeferredCooldown(), "the window settled");
+            test.assertEquals(45 * 20 - 1, state.getCooldownTicks(), "the deferred cooldown starts before countdown");
+            state.clear();
+            NbtCompound next = new NbtCompound();
+            state.writeToNbt(next, round.world.getRegistryManager());
+            test.assertEquals(SwiftStepAbility.ID, state.getForcedSkillId(), "reset keeps the next draw locked");
+            NbtCompound lock = new NbtCompound();
+            lock.putString("ForcedSkill", "sparkdlc:swift_step");
+            test.assertEquals(lock, next, "only the next lock is saved after reset");
+        }
+        test.complete();
+    }
+
+    private static void syncWitchView(WitchPlayerComponent state, WitchPlayerComponent view, ServerPlayerEntity viewer) {
+        var buf = new RegistryByteBuf(Unpooled.buffer(), viewer.getWorld().getRegistryManager());
+        try {
+            state.writeSyncPacket(buf, viewer);
+            view.applySyncPacket(buf);
+        } finally {
+            buf.release();
+        }
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void swiftStepOnlyStartsTheSharedCooldownOnTheLastCharge(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity caster = round.add(SparkDlcRoles.apprenticeWitch(), 0);
+            WitchPlayerComponent skill = WitchPlayerComponent.KEY.get(caster);
+            skill.setActiveSkill(SwiftStepAbility.ID);
+            skill.setCooldownTicks(0);
+            skill.setMana(SwiftStepAbility.MANA_COST - 1);
+            test.assertFalse(WitchSkillUseService.use(caster, Optional.empty()), "insufficient mana");
+            test.assertEquals(SwiftStepAbility.MANA_COST - 1, skill.getMana(), "no partial debit");
+            skill.setMana(3 * SwiftStepAbility.MANA_COST);
+            test.assertTrue(WitchSkillUseService.use(caster, Optional.empty()), "first charge");
+            test.assertEquals(0, skill.getCooldownTicks(), "second charge is immediately available");
+            test.assertTrue(WitchSkillUseService.use(caster, Optional.empty()), "second charge");
+            test.assertEquals(SwiftStepAbility.RECHARGE_TICKS, skill.getCooldownTicks(), "wait for the next charge");
+            test.assertFalse(WitchSkillUseService.use(caster, Optional.empty()), "no third charge");
+            test.assertEquals(SwiftStepAbility.MANA_COST, skill.getMana(), "only successful uses cost mana");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void prophecyUsesTheDedicatedCooldownOnlyOnCommit(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity caster = round.add(SparkDlcRoles.prophet(), 0);
+            WitchPlayerComponent skill = WitchPlayerComponent.KEY.get(caster);
+            skill.setActiveSkill(ProphetRules.PROPHECY_ID);
+            skill.setCooldownTicks(0);
+            test.assertFalse(WitchSkillUseService.checkDedicatedSkillReady(caster, SwiftStepAbility.ID), "wrong skill");
+            test.assertFalse(WitchSkillUseService.use(caster, Optional.empty()), "generic use cannot cast Prophecy");
+            test.assertTrue(WitchSkillUseService.checkDedicatedSkillReady(caster, ProphetRules.PROPHECY_ID), "ready");
+            test.assertEquals(0, skill.getCooldownTicks(), "checking readiness is free");
+            WitchSkillUseService.startDedicatedSkillCooldown(caster, ProphetRules.PROPHECY_ID);
+            test.assertEquals(ProphetRules.PROPHECY_COOLDOWN_TICKS, skill.getCooldownTicks(), "registered duration");
+            test.assertFalse(WitchSkillUseService.checkDedicatedSkillReady(caster, ProphetRules.PROPHECY_ID), "cooling");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void pigChaseMusicReachesTheWholeMap(TestContext test) throws ReflectiveOperationException {
         try (Round round = new Round(test)) {
             var listener = round.add(WatheRoles.CIVILIAN, 512);
@@ -654,10 +913,18 @@ public final class RoleTuningGameTest implements FabricGameTest {
             var caster = round.add(SparkDlcRoles.pigGod(), 0);
             var self = new ChaseListener(caster);
             var component = WitchPlayerComponent.KEY.get(caster);
-            PlayerShopComponent.KEY.get(caster).setBalance(PigGodRules.COIN_COST);
-            var use = new WitchSkillUseContext(round.world, round.game, caster, SparkDlcRoles.pigGod(),
-                    WitchSkillRegistry.get(PigGodRules.PIG_CHASE_ID), null);
-            test.assertTrue(PigGodSkillService.use(use).accepted() && component.isPigChaseActive(), "chase started");
+            component.setActiveSkill(PigGodRules.PIG_CHASE_ID);
+            component.setCooldownTicks(0);
+            PlayerShopComponent shop = PlayerShopComponent.KEY.get(caster);
+            shop.setBalance(PigGodRules.COIN_COST - 1);
+            test.assertFalse(WitchSkillUseService.use(caster, Optional.empty()), "one coin short");
+            test.assertEquals(PigGodRules.COIN_COST - 1, shop.getBalance(), "a refusal costs nothing");
+            shop.setBalance(PigGodRules.COIN_COST);
+            test.assertTrue(WitchSkillUseService.use(caster, Optional.empty()) && component.isPigChaseActive(),
+                    "chase started");
+            test.assertEquals(0, shop.getBalance(), "charged once");
+            test.assertEquals(0, component.getCooldownTicks(), "the chase window runs first");
+            test.assertEquals(PigGodRules.COOLDOWN_TICKS, component.getDeferredCooldownTicks(), "cooldown armed");
             var start = new PigChaseMusicS2CPacket(caster.getId(), PigGodRules.CHASE_TICKS);
             test.assertEquals(List.of(start), self.heard, "the caster hears the start exactly once");
             test.assertEquals(List.of(start), remote.heard, "a listener beyond tracking range hears the start");
@@ -768,6 +1035,71 @@ public final class RoleTuningGameTest implements FabricGameTest {
         var handle = type.getDeclaredMethod(method, parameters);
         handle.setAccessible(true);
         handle.invoke(receiver, args);
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void changingRolesKeepsTheDemonHunterPistolAndItsBullets(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity player = round.add(Noellesroles.DEMON_HUNTER, 0);
+            RoleAssigned.EVENT.invoker().assignRole(player, Noellesroles.DEMON_HUNTER);
+            var inventory = player.getInventory();
+            var pistol = inventory.getStack(0);
+            test.assertTrue(pistol.isOf(ModItems.DEMON_HUNTER_PISTOL) && pistol.getOrDefault(ModItems.BULLETS, -1) == 0,
+                    "a Demon Hunter starts with an empty pistol");
+            pistol.set(ModItems.BULLETS, 2);
+
+            round.game.addRole(player, WatheRoles.CIVILIAN);
+            RoleAssigned.EVENT.invoker().assignRole(player, WatheRoles.CIVILIAN);
+            test.assertTrue(inventory.getStack(0) == pistol && !pistol.isEmpty()
+                    && pistol.getOrDefault(ModItems.BULLETS, -1) == 2,
+                    "leaving the role keeps the loaded pistol in its slot");
+
+            var handler = player.currentScreenHandler;
+            handler.setCursorStack(inventory.removeStack(0));
+            round.game.addRole(player, Noellesroles.DEMON_HUNTER);
+            RoleAssigned.EVENT.invoker().assignRole(player, Noellesroles.DEMON_HUNTER);
+            test.assertEquals(0, inventory.count(ModItems.DEMON_HUNTER_PISTOL),
+                    "no duplicate while holding the pistol on the cursor");
+            round.game.addRole(player, WatheRoles.CIVILIAN);
+            RoleAssigned.EVENT.invoker().assignRole(player, WatheRoles.CIVILIAN);
+            test.assertTrue(handler.getCursorStack() == pistol && !pistol.isEmpty()
+                    && pistol.getOrDefault(ModItems.BULLETS, -1) == 2,
+                    "leaving the role also keeps the loaded pistol on the cursor");
+
+            inventory.setStack(0, handler.getCursorStack());
+            handler.setCursorStack(net.minecraft.item.ItemStack.EMPTY);
+            ResetPlayer.EVENT.invoker().onReset(player);
+            test.assertEquals(0, inventory.count(ModItems.DEMON_HUNTER_PISTOL), "round reset still removes the pistol");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void plannerReassignmentEndsThePreviousUseBeforeRestartingTheTimer(TestContext test)
+            throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity planner = round.add(SparkDlcRoles.plannerMaster(), 0);
+            PlannerComponent state = PlannerComponent.KEY.get(planner);
+            PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(planner);
+            PlayerMoodComponent.EatTask task = new PlayerMoodComponent.EatTask();
+            mood.tasks.put(PlayerMoodComponent.Task.EAT, task);
+            state.setRecommendation(task, round.world.getTime() + 100L);
+            state.setSkillReadyTick(round.world.getTime() + 1L);
+
+            RoleAssigned.EVENT.invoker().assignRole(planner, SparkDlcRoles.plannerMaster());
+            test.assertTrue(!state.hasRecommendation() && !mood.tasks.containsKey(PlayerMoodComponent.Task.EAT),
+                    "same-role assignment removes the previously recommended task");
+            test.assertEquals(PlannerRules.INITIAL_COOLDOWN_TICKS, state.skillCooldownRemaining(round.world.getTime()),
+                    "a fresh assignment starts the full opening cooldown");
+            ResetPlayer.EVENT.invoker().onReset(planner);
+            test.assertEquals(0L, state.skillReadyTick(), "reset alone never starts another cooldown");
+
+            state.setSkillReadyTick(round.world.getTime() + 100L);
+            round.game.addRole(planner, WatheRoles.CIVILIAN);
+            RoleAssigned.EVENT.invoker().assignRole(planner, WatheRoles.CIVILIAN);
+            test.assertEquals(0L, state.skillReadyTick(), "leaving the role only clears the old timer");
+        }
+        test.complete();
     }
 
     /**

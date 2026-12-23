@@ -34,13 +34,7 @@ public final class KnightDuelWorldComponent implements AutoSyncedComponent, Serv
     private UUID knight;
     private UUID target;
     private long endTick;
-    private final Map<UUID, StatusEffectInstance> previousGlowing = new HashMap<>();
-    private final Map<UUID, StatusEffectInstance> previousSpeed = new HashMap<>();
-    /** Pre-duel NoellesRoles no-collision effect per duelist. / 每名决斗者决斗前的 NoellesRoles 无碰撞效果。 */
-    private final Map<UUID, StatusEffectInstance> previousNoCollision = new HashMap<>();
-    private final Map<UUID, String> previousTeams = new HashMap<>();
-    /** Per duelist: sealed item -> world tick its pre-duel cooldown would have ended. / 每名决斗者：被封印物品 -> 其决斗前冷却本应结束的世界刻。 */
-    private final Map<UUID, Map<Item, Long>> sealedItems = new HashMap<>();
+    private final Map<UUID, Duelist> restorations = new HashMap<>();
 
     public KnightDuelWorldComponent(World world) {
         this.world = world;
@@ -91,31 +85,60 @@ public final class KnightDuelWorldComponent implements AutoSyncedComponent, Serv
         knight = null;
         target = null;
         endTick = 0;
-        previousGlowing.clear();
-        previousSpeed.clear();
-        previousNoCollision.clear();
-        previousTeams.clear();
-        sealedItems.clear();
+        restorations.clear();
     }
 
-    Map<UUID, StatusEffectInstance> previousGlowing() {
-        return previousGlowing;
+    /** A duel loaded from NBT has only the pair and clock. / 从 NBT 恢复的决斗只有双方和计时。 */
+    Duelist restoration(UUID id) {
+        return restorations.computeIfAbsent(id, Duelist::new);
     }
 
-    Map<UUID, StatusEffectInstance> previousSpeed() {
-        return previousSpeed;
+    void discardSeals() {
+        for (Duelist duelist : restorations.values()) {
+            duelist.sealedItems.clear();
+        }
     }
 
-    Map<UUID, StatusEffectInstance> previousNoCollision() {
-        return previousNoCollision;
+    /**
+     * Hand both snapshots to cleanup before any restoration can re-enter the duel hooks.
+     * 在恢复操作可能重入决斗钩子前，将双方快照移交给收尾流程。
+     */
+    EndSnapshot detach() {
+        EndSnapshot ended = new EndSnapshot(restoration(knight), restoration(target), remainingTicks(), world.getTime());
+        clearState();
+        sync();
+        return ended;
     }
 
-    Map<UUID, String> previousTeams() {
-        return previousTeams;
+    record EndSnapshot(Duelist knight, Duelist target, int sealFloorTicks, long now) {
+        // Every re-raise targets the duel's end, so the time still left is the seal's own floor on each sealed item.
+        // 每次重新抬高都以决斗结束为目标，因此尚余的决斗时间就是封印施加在每件被封印物品上的下限。
+        int elapsedTicks() {
+            return KnightDuelRules.DUEL_TICKS - sealFloorTicks;
+        }
     }
 
-    Map<UUID, Map<Item, Long>> sealedItems() {
-        return sealedItems;
+    static final class Duelist {
+        final UUID id;
+        @Nullable String previousTeam;
+        @Nullable StatusEffectInstance previousGlowing;
+        @Nullable StatusEffectInstance previousSpeed;
+        /** Pre-duel NoellesRoles no-collision effect. / 决斗前的 NoellesRoles 无碰撞效果。 */
+        @Nullable StatusEffectInstance previousNoCollision;
+        /** Sealed item -> world tick its pre-duel cooldown would have ended. / 被封印物品 -> 其决斗前冷却本应结束的世界刻。 */
+        private final Map<Item, Long> sealedItems = new HashMap<>();
+
+        private Duelist(UUID id) {
+            this.id = id;
+        }
+
+        void seal(ServerPlayerEntity player, int ticks, long now) {
+            KnightDuelSeal.seal(player, sealedItems, ticks, now);
+        }
+
+        void restoreSeal(ServerPlayerEntity player, EndSnapshot ended) {
+            KnightDuelSeal.restore(player, sealedItems, ended.now(), ended.sealFloorTicks());
+        }
     }
 
     public void sync() {

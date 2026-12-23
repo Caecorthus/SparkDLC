@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.client;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.role.neutral.dualfaced.DualFacedClient;
-import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcParticles;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
@@ -17,15 +16,11 @@ import dev.caecorthus.sparkdlc.client.block.ShiningNeonPillarClient;
 import dev.caecorthus.sparkdlc.client.block.vending.VendingMachineClient;
 import dev.caecorthus.sparkdlc.client.config.SparkDlcConfigManager;
 import dev.caecorthus.sparkdlc.client.creative.NoellesCreativeEntries;
-import dev.caecorthus.sparkdlc.client.economy.KillerTeamEconomyClientHooks;
 import dev.caecorthus.sparkdlc.client.economy.RoleEconomyClientHooks;
 import dev.caecorthus.sparkdlc.client.guidebook.GuidebookClientState;
 import dev.caecorthus.sparkdlc.client.guidebook.GuidebookInventoryButton;
 import dev.caecorthus.sparkdlc.client.guidebook.GuidebookResources;
-import dev.caecorthus.sparkdlc.client.hooks.DeathRayClientHooks;
-import dev.caecorthus.sparkdlc.client.hooks.GrandWitchFearClientHooks;
 import dev.caecorthus.sparkdlc.client.hooks.HunterTrapClientHooks;
-import dev.caecorthus.sparkdlc.client.hooks.KidnapperThrowClientHooks;
 import dev.caecorthus.sparkdlc.client.hooks.OrthopedistClientHooks;
 import dev.caecorthus.sparkdlc.client.hooks.ProphetCorpseHighlightClientHooks;
 import dev.caecorthus.sparkdlc.client.hooks.AbilityKeyBridge;
@@ -45,6 +40,7 @@ import dev.caecorthus.sparkdlc.client.item.PerfumerItemsClient;
 import dev.caecorthus.sparkdlc.client.item.m16a4.M16A4Client;
 import dev.caecorthus.sparkdlc.client.item.m1903a4.M1903A4Client;
 import dev.caecorthus.sparkdlc.client.legacy.LegacyClientNames;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.client.net.SparkDlcClientPackets;
 import dev.caecorthus.sparkdlc.client.net.version.SparkDlcClientVersionHandshake;
 import dev.caecorthus.sparkdlc.client.ponder.PonderSupport;
@@ -56,13 +52,12 @@ import dev.caecorthus.sparkdlc.client.render.entity.BananaPeelRenderer;
 import dev.caecorthus.sparkdlc.client.render.entity.HunterTrapEntityRenderer;
 import dev.caecorthus.sparkdlc.client.render.entity.NinjaGrapplingHookEntityRenderer;
 import dev.caecorthus.sparkdlc.client.replay.ReplayClient;
+import dev.caecorthus.sparkdlc.client.role.RoleClientLifecycle;
 import dev.caecorthus.sparkdlc.client.role.civilian.apprentice.ApprenticeClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.athlete.AthleteClient;
-import dev.caecorthus.sparkdlc.client.role.civilian.athlete.AthleteDashClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.attendant.flashlight.FlashlightLights;
 import dev.caecorthus.sparkdlc.client.role.civilian.attendant.flashlight.FlashlightRenderer;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindClient;
-import dev.caecorthus.sparkdlc.client.role.civilian.blind.kit.BlindKitClientWiring;
 import dev.caecorthus.sparkdlc.client.role.civilian.bodyguard.BodyguardClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.controlexpert.ControlExpertStatusHud;
 import dev.caecorthus.sparkdlc.client.role.civilian.controlexpert.ControlExpertStunClient;
@@ -70,7 +65,6 @@ import dev.caecorthus.sparkdlc.client.role.civilian.coroner.CoronerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.demonhunter.DemonHunterSniffClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.discoverer.DiscovererClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.maidsakuya.MaidSakuyaClientModule;
-import dev.caecorthus.sparkdlc.client.role.civilian.emma.EmmaClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.engineer.EngineerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.fisher.FisherClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.hanna.HannaClient;
@@ -79,30 +73,22 @@ import dev.caecorthus.sparkdlc.client.role.civilian.junker.JunkerClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.knight.KnightDuelClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.knight.KnightSwordClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.medium.MediumClientModule;
-import dev.caecorthus.sparkdlc.client.role.civilian.medium.MediumVoteClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.noa.NoaClient;
-import dev.caecorthus.sparkdlc.client.role.civilian.noa.NoaPaintClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.perfumer.PerfumerClientHooks;
-import dev.caecorthus.sparkdlc.client.role.civilian.planner.PlannerClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.professor.ProfessorSerumClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.prophet.ProphetClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.recruit.RecruitClientPresentation;
 import dev.caecorthus.sparkdlc.client.role.civilian.savior.SaviorClient;
-import dev.caecorthus.sparkdlc.client.role.civilian.savior.SaviorDomainClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.SeekerClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.sherry.SherryClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.spiritualist.SpiritPossessionClient;
-import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotDivinationClientState;
-import dev.caecorthus.sparkdlc.client.role.civilian.timekeeper.TimekeeperWatchClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.undercover.UndercoverClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.usec.UsecClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.vendetta.VendettaKnifeModelLoadingPlugin;
 import dev.caecorthus.sparkdlc.client.role.civilian.waiter.WaiterTaskRevealClientHooks;
 import dev.caecorthus.sparkdlc.client.role.jiahao.corruptcop.CorruptCopClientHooks;
-import dev.caecorthus.sparkdlc.client.role.jiahao.corruptcop.CorruptCopMusicController;
 import dev.caecorthus.sparkdlc.client.role.jiahao.insider.InsiderClient;
 import dev.caecorthus.sparkdlc.client.role.jiahao.sphinxhao.SphinxHaoClient;
-import dev.caecorthus.sparkdlc.client.role.killer.assassin.AssassinGuessSources;
 import dev.caecorthus.sparkdlc.client.role.killer.bandit.BanditRevolverClient;
 import dev.caecorthus.sparkdlc.client.role.killer.bellringer.BellRingerClient;
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.BlackRavenClientModule;
@@ -113,36 +99,29 @@ import dev.caecorthus.sparkdlc.client.role.killer.bomber.TimedBombMarkerClientSt
 import dev.caecorthus.sparkdlc.client.role.killer.hiro.HiroClientModule;
 import dev.caecorthus.sparkdlc.client.role.killer.hunter.DoubleBarrelMuzzleClient;
 import dev.caecorthus.sparkdlc.client.role.killer.hunter.HunterTrapDismantleHud;
-import dev.caecorthus.sparkdlc.client.role.killer.magician.MagicianKeyRepeatGuard;
 import dev.caecorthus.sparkdlc.client.role.killer.magician.MagicianPlaybackEntityRenderer;
-import dev.caecorthus.sparkdlc.client.role.killer.magician.MagicianPuppetStandIn;
 import dev.caecorthus.sparkdlc.client.role.killer.morphling.MorphlingClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.ninja.NinjaGrappleClientPull;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartyBalloonClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartyAnimalSelfBuzzClient;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartygoerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartygoerInstinctClientHooks;
-import dev.caecorthus.sparkdlc.client.role.killer.saboteur.SaboteurClientAbilityRules;
 import dev.caecorthus.sparkdlc.client.role.killer.specter.SpecterClientModule;
 import dev.caecorthus.sparkdlc.client.role.killer.timestealer.TimeStealerClient;
 import dev.caecorthus.sparkdlc.client.role.killer.witchmaiden.MiniWitherClient;
 import dev.caecorthus.sparkdlc.client.role.killer.witchmaiden.WitchMaidenClientModule;
 import dev.caecorthus.sparkdlc.client.role.neutral.criminalreasoner.CriminalReasonerClientModule;
 import dev.caecorthus.sparkdlc.client.role.neutral.ferryman.FerrymanClient;
-import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashClient;
 import dev.caecorthus.sparkdlc.client.role.neutral.jester.JesterMomentGrayscaleLifecycle;
 import dev.caecorthus.sparkdlc.client.role.neutral.koko.KokoClient;
 import dev.caecorthus.sparkdlc.client.role.neutral.pathogen.PathogenClientHooks;
-import dev.caecorthus.sparkdlc.client.role.neutral.shadowjester.ShadowJesterShowdownMusicController;
 import dev.caecorthus.sparkdlc.client.role.neutral.stowaway.StowawaySensesClient;
 import dev.caecorthus.sparkdlc.client.role.neutral.stowaway.StowawaySkillsClient;
-import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayRules;
 import dev.caecorthus.sparkdlc.client.role.neutral.taotie.TaotieHeadClientHooks;
 import dev.caecorthus.sparkdlc.client.role.neutral.vulture.SkateboardClient;
 import dev.caecorthus.sparkdlc.client.role.neutral.vulture.VultureSuperCurseClientHooks;
 import dev.caecorthus.sparkdlc.client.role.witch.abysslistener.AbyssListenerClient;
 import dev.caecorthus.sparkdlc.client.role.witch.bewitched.BewitchedClientPresentation;
-import dev.caecorthus.sparkdlc.client.role.witch.curser.CurserClientHooks;
 import dev.caecorthus.sparkdlc.client.role.witch.grandwitch.GrandWitchClientModule;
 import dev.caecorthus.sparkdlc.client.role.witch.potiongunner.PotionGunnerClient;
 import dev.caecorthus.sparkdlc.client.role.witch.potiongunner.PotionShellEntityRenderer;
@@ -151,15 +130,12 @@ import dev.caecorthus.sparkdlc.client.round.RevivalOfferClient;
 import dev.caecorthus.sparkdlc.client.round.mapreset.MapResetHud;
 import dev.caecorthus.sparkdlc.client.hud.rolecard.RoleCardHud;
 import dev.caecorthus.sparkdlc.client.hud.rolecard.RoleCardState;
-import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
 import dev.caecorthus.sparkdlc.client.sabotage.SabotageClient;
 import dev.caecorthus.sparkdlc.client.sabotage.linesight.BlackoutLineSightWiring;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
-import dev.caecorthus.sparkdlc.client.role.neutral.rivalblades.RivalBladesSkillKeys;
 import dev.caecorthus.sparkdlc.client.tablet.TabletChatNotifier;
 import dev.caecorthus.sparkdlc.client.tablet.TabletClientHighlights;
 import dev.caecorthus.sparkdlc.client.tablet.TabletHeldHud;
-import dev.caecorthus.sparkdlc.client.tablet.screen.TabletClientState;
 import dev.caecorthus.sparkdlc.client.trait.audio.DepressionRageLoopController;
 import dev.caecorthus.sparkdlc.client.trait.audio.FinalMomentMusicController;
 import dev.caecorthus.sparkdlc.client.trait.hud.DepressionHud;
@@ -167,55 +143,15 @@ import dev.caecorthus.sparkdlc.client.trait.instinct.InstinctViewerContext;
 import dev.caecorthus.sparkdlc.client.trait.killer.BluePoisonMarkerClientStore;
 import dev.caecorthus.sparkdlc.client.trait.killer.NewKillerTraitsClient;
 import dev.caecorthus.sparkdlc.client.world.LoadedEntities;
-import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
 import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy;
 import dev.caecorthus.sparkdlc.faction.vision.FactionCohortRules;
 import dev.caecorthus.sparkdlc.faction.vision.FactionInstinctRules;
-import dev.caecorthus.sparkdlc.item.TimekeeperWatchItem;
-import dev.caecorthus.sparkdlc.net.UseWitchSkillC2SPacket;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
-import dev.caecorthus.sparkdlc.role.civilian.athlete.AthleteRules;
-import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertEntities;
-import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererRules;
-import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelRules;
-import dev.caecorthus.sparkdlc.role.civilian.guardianangel.UseGuardianAngelSkillC2SPacket;
-import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
-import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeRules;
-import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerRules;
-import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
-import dev.caecorthus.sparkdlc.role.civilian.medium.UseMediumSkillC2SPacket;
-import dev.caecorthus.sparkdlc.role.civilian.noa.NoaRules;
-import dev.caecorthus.sparkdlc.role.civilian.orthopedist.UseOrthopedistSkillC2SPacket;
-import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerRules;
 import dev.caecorthus.sparkdlc.role.civilian.saint.flash.HolyFlashEntities;
-import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorPlayerComponent;
-import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
-import dev.caecorthus.sparkdlc.role.civilian.savior.UseSaviorSkillC2SPacket;
-import dev.caecorthus.sparkdlc.role.civilian.sherry.SherryRules;
-import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperConstants;
-import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchComponent;
-import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchMode;
-import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
-import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorPlayerComponent;
-import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorRules;
-import dev.caecorthus.sparkdlc.role.killer.dominator.UseDominatorSkillC2SPacket;
-import dev.caecorthus.sparkdlc.role.killer.hiro.HiroRules;
-import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnComponent;
-import dev.caecorthus.sparkdlc.role.killer.hiro.returning.UseHiroSkillC2SPacket;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterEntities;
-import dev.caecorthus.sparkdlc.role.killer.magician.UseMagicianAbilityC2SPacket;
-import dev.caecorthus.sparkdlc.role.killer.saboteur.SaboteurRole;
-import dev.caecorthus.sparkdlc.role.killer.saboteur.UseSaboteurSkillC2SPacket;
-import dev.caecorthus.sparkdlc.role.killer.specter.SpecterPlayerComponent;
-import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
-import dev.caecorthus.sparkdlc.role.killer.specter.UseSpecterSkillC2SPacket;
-import dev.caecorthus.sparkdlc.role.killer.witchmaiden.WitchMaidenRules;
-import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRules;
-import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
-import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithParticipationRules;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionGunnerEntities;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
@@ -228,12 +164,10 @@ import dev.doctor4t.wathe.api.event.GetInstinctHighlight;
 import dev.doctor4t.wathe.api.event.ShouldAllowSuppressedKey;
 import dev.doctor4t.wathe.api.event.ShouldShowCohort;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.client.particle.PoisonParticle;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientLoginConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -242,7 +176,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.render.entity.FlyingItemEntityRenderer;
-import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.text.Text;
 import org.slf4j.Logger;
@@ -250,7 +183,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Client entrypoint of SparkDLC, and the whole client start-up of the mod: {@link #onInitializeClient} is the list of
- * steps, each step is a method below that names what it registers.
+ * steps, each named for what it registers.
  *
  * <p><b>The order of the steps and of the calls inside them is behaviour, not layout</b>, for the reasons given on
  * {@link dev.caecorthus.sparkdlc.SparkDLC}. On the client the order-sensitive registrations are the instinct
@@ -261,8 +194,7 @@ import org.slf4j.LoggerFactory;
  * and replay, the kits of the Wathe and NoellesRoles roles, traits, and the mod's own roles), and
  * {@code ./gradlew runClientAudit -PstartupOrderDump=<dir>} writes it down so that two builds can be compared.</p>
  *
- * SparkDLC 的客户端入口，也是本模组客户端的全部启动流程：{@link #onInitializeClient} 是步骤清单，每个步骤是下方的一个方法，
- * 方法名说明它注册的内容。
+ * SparkDLC 的客户端入口，也是本模组客户端的全部启动流程：{@link #onInitializeClient} 是步骤清单，各步骤以注册内容命名。
  *
  * <p><b>步骤之间以及步骤内部调用的顺序属于行为，而不是排版</b>，原因见 {@link dev.caecorthus.sparkdlc.SparkDLC}。
  * 客户端上对顺序敏感的注册有：本能高亮、同伙、聊天与被压制按键的监听器，HUD 图层（按注册顺序绘制），JOIN 与 DISCONNECT 时的
@@ -277,7 +209,6 @@ public final class SparkDLCClient implements ClientModInitializer {
 
     private static SparkDlcConfigManager configManager;
     /** The world Wathe's muzzle map was last cleared for. 上次为之清空 Wathe 枪口表的世界。 */
-    private static ClientWorld muzzleWorld;
 
     @Override
     public void onInitializeClient() {
@@ -295,13 +226,13 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 保存，因此这一行没有需要保持的顺序。
         SparkDlcClientPackets.register();
         registerRoleKitClient();
-        registerRoleKitTicksAndSessionResets();
+        RoleClientLifecycle.registerKitTicksAndResets();
         registerTraitClient();
         registerOwnRoleClient();
         registerWraithChatAndJumpRules();
-        registerOwnRoleSessionResets();
+        RoleClientLifecycle.registerSessionResets();
         registerOwnRoleWorldHooks();
-        registerSharedAbilityKey();
+        RoleClientLifecycle.registerSharedAbilityKey();
         registerWitchCohortAndPoisonVision();
         registerLateRoleHubs();
         registerBladeClient();
@@ -409,7 +340,7 @@ public final class SparkDLCClient implements ClientModInitializer {
             GuidebookClientState.disconnect();
             AchievementClientState.disconnect();
         }));
-        ClientTickEvents.END_CLIENT_TICK.register(SparkDLCClient::forgetMuzzles);
+        ClientTickEvents.END_CLIENT_TICK.register(RoleClientLifecycle::forgetMuzzles);
         // Round-start role card: timer on the client tick, the card on the HUD, gone on disconnect (client thread).
         // Registered last in this step, so every earlier listener keeps its place.
         // 开局身份卡：计时器在客户端刻上推进，卡片画在 HUD 上，断开连接时清除（在客户端线程上）。放在本步骤最后注册，
@@ -535,53 +466,6 @@ public final class SparkDLCClient implements ClientModInitializer {
     }
 
     /**
-     * End-of-tick listeners, the Dying Watch tooltip and the session resets of those kits.
-     * 这些套件的 tick 结束监听器、濒死怀表提示与会话重置。
-     */
-    private static void registerRoleKitTicksAndSessionResets() {
-        ClientTickEvents.END_CLIENT_TICK.register(CorruptCopMusicController::tick);
-        ClientTickEvents.END_CLIENT_TICK.register(client ->
-                KillerTeamEconomyClientHooks.tick(client.world));
-        ClientTickEvents.END_CLIENT_TICK.register(ShadowJesterShowdownMusicController::tick);
-        ClientTickEvents.END_CLIENT_TICK.register(TimekeeperWatchClientHooks::tick);
-        // Assassin: the ability key opens the hit list during a cooldown too (NoellesRoles only opens it when ready).
-        // 刺客：冷却期间按技能键也能打开刺杀名单（NoellesRoles 只在可猜测时打开）。
-        ClientTickEvents.END_CLIENT_TICK.register(AssassinGuessSources::tickAbilityKey);
-        ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> {
-            if (!stack.isOf(SparkDlcItems.dyingWatch())) {
-                return;
-            }
-
-            TimekeeperWatchMode mode = TimekeeperWatchItem.getMode(stack);
-            int cost = mode == TimekeeperWatchMode.ITEM_REFRESH
-                    ? TimekeeperConstants.ITEM_REFRESH_COST_COINS
-                    : TimekeeperConstants.ABILITY_REFRESH_COST_COINS;
-            int cooldownTicks = 0;
-            if (MinecraftClient.getInstance().player != null) {
-                var watch = TimekeeperWatchComponent.KEY.get(MinecraftClient.getInstance().player);
-                cooldownTicks = mode == TimekeeperWatchMode.ITEM_REFRESH
-                        ? watch.getItemRefreshCooldownTicks()
-                        : watch.getAbilityRefreshCooldownTicks();
-            }
-            Text cooldown = cooldownTicks > 0
-                    ? Text.translatable("item.sparkdlc.dying_watch.cooldown", (cooldownTicks + 19) / 20)
-                    : Text.translatable("item.sparkdlc.dying_watch.cooldown.ready");
-            var style = net.minecraft.text.Style.EMPTY.withColor(0xADD8E6).withItalic(false);
-            int insertAt = Math.min(1, lines.size());
-            lines.add(insertAt, Text.translatable("item.sparkdlc.dying_watch.cost", cost).setStyle(style));
-            lines.add(insertAt + 1, cooldown.copy().setStyle(style));
-        });
-
-        // Fabric may fire DISCONNECT on the Netty thread (channelInactive), racing the client thread that still ticks and
-        // applies queued packets, so the reset runs on the client thread. JOIN (client thread, before any play packet)
-        // repeats it in case MinecraftClient.disconnect dropped the queued task.
-        // Fabric 可能在 Netty 线程（channelInactive）上触发 DISCONNECT，与仍在 tick 并执行排队数据包的客户端线程竞争，因此重置在
-        // 客户端线程上执行。JOIN（客户端线程、任何游戏数据包之前）再重置一次，以防排队的任务被 MinecraftClient.disconnect 丢弃。
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(SparkDLCClient::resetRoleKitSessionState));
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> resetRoleKitSessionState());
-    }
-
-    /**
      * Owner-inventory adapter, killer-trait client, blue-poison particles, session resets (with the
      * confirmed-server flag's login and JOIN edges), the Final Moment highlight and the trait tick.
      * 所有者背包适配器、杀手词条客户端、蓝毒粒子、会话重置（含已确认服务端标记的登录与 JOIN 节点）、终局时刻高亮与词条 tick。
@@ -602,23 +486,12 @@ public final class SparkDLCClient implements ClientModInitializer {
          * 代理切换后端同样会触发 JOIN 开始新的 play 会话，但不会触发 DISCONNECT：会话级状态不能跨过它保留。
          * JOIN 在客户端线程执行。强制近战冷却快照由 NewKillerTraitsClient 自己的 JOIN 监听清理。
          */
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
-            BluePoisonMarkerClientStore.clear();
-            FinalMomentMusicController.reset(client);
-            SparkDlcServerConnection.beginPlaySession();
-            dev.caecorthus.sparkdlc.client.trait.gui.OwnerInventoryClientAdapter.resetNativeCard();
-            InstinctViewerContext.clear();
-        });
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> resetTraitSession(client, true));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             // The volatile flag is safe to drop from the network thread; features gated on it go dark at once.
             // volatile 标记可以在网络线程上直接清除；依赖它的功能随即停用。
             SparkDlcServerConnection.reset();
-            runSessionCleanup(client, handler, () -> {
-                BluePoisonMarkerClientStore.clear();
-                FinalMomentMusicController.reset(client);
-                dev.caecorthus.sparkdlc.client.trait.gui.OwnerInventoryClientAdapter.resetNativeCard();
-                InstinctViewerContext.clear();
-            });
+            ClientPlaySessions.runSessionCleanup(client, handler, () -> resetTraitSession(client, false));
         });
         registerFinalMomentHighlight();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -629,6 +502,16 @@ public final class SparkDLCClient implements ClientModInitializer {
                 DepressionHud.tick();
             }
         });
+    }
+
+    private static void resetTraitSession(MinecraftClient client, boolean joining) {
+        BluePoisonMarkerClientStore.clear();
+        FinalMomentMusicController.reset(client);
+        if (joining) {
+            SparkDlcServerConnection.beginPlaySession();
+        }
+        dev.caecorthus.sparkdlc.client.trait.gui.OwnerInventoryClientAdapter.resetNativeCard();
+        InstinctViewerContext.clear();
     }
 
     /**
@@ -917,32 +800,6 @@ public final class SparkDLCClient implements ClientModInitializer {
         });
     }
 
-    /** Session state of the mod's own roles, dropped on every connection edge. / 本模组自有职业的会话状态，在每个连接节点清除。 */
-    private static void registerOwnRoleSessionResets() {
-        // Reset on every connection lifecycle edge so failed login attempts cannot leak confirmed state. The
-        // confirmed-server flag itself is dropped on login INIT and play DISCONNECT by the trait session listeners
-        // above, which run earlier on the same edge, and no listener in between can confirm a server; so only login
-        // DISCONNECT, which has no such listener, drops it here.
-        // 在每个连接生命周期节点清理状态，避免失败的登录尝试残留已确认标记。已确认标记本身在登录 INIT 与 play DISCONNECT 上
-        // 由上方词条会话监听器清除，它们在同一节点上更早执行，且其间没有任何监听器能确认服务端；因此只有没有这类监听器的
-        // 登录 DISCONNECT 在这里清除它。
-        ClientLoginConnectionEvents.INIT.register((handler, client) -> resetConnectionClientState());
-        ClientLoginConnectionEvents.DISCONNECT.register((handler, client) -> resetConnectionState());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> resetConnectionClientState());
-        // A proxy backend switch goes play -> configuration -> play on one connection: no DISCONNECT and no login INIT
-        // fire, only another JOIN, so the previous backend's session state is dropped here too. Play-phase state of the
-        // new session only arrives after JOIN, so nothing of it can be wiped. The confirmed-server flag is NOT reset
-        // here: on a direct connection it was set by this same connection's login query and must survive its own JOIN.
-        // Its JOIN edge is SparkDlcServerConnection.beginPlaySession() in the trait session listener above, which keeps
-        // exactly that confirmation and drops one left by a previous backend.
-        // 代理切换后端时，同一连接经历 play -> configuration -> play：既不触发 DISCONNECT 也不触发登录 INIT，只会再次 JOIN，
-        // 因此在这里同样丢弃上一个后端的会话状态。新会话的 play 阶段状态只会在 JOIN 之后到达，所以不会被误清。已确认服务端
-        // 标记不在此重置：直连时它由同一连接的登录查询设置，必须在自己的 JOIN 之后保留。它的 JOIN 节点是上方词条会话监听器中的
-        // SparkDlcServerConnection.beginPlaySession()：恰好保留这种确认，并丢弃上一个后端留下的确认。
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> resetOwnRoleSessionState());
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> releaseClosedWorldPlayers());
-    }
-
     /**
      * Instinct suppression, Hunter traps, the double-barrel muzzle, the Ninja grapple pull, Orthopedist and Prophet
      * hooks and the ceremonial-sword music. 本能压制、猎人陷阱、双管猎枪枪口、忍者钩爪牵引、正骨师与预言家钩子，以及仪式剑配乐。
@@ -957,280 +814,6 @@ public final class SparkDLCClient implements ClientModInitializer {
         OrthopedistClientHooks.register();
         ProphetCorpseHighlightClientHooks.register();
         registerGrandWitchCeremonialSwordBgm();
-    }
-
-    /**
-     * The end-of-tick listener of the mod's own roles. It also owns the shared ability key: one press goes to the
-     * first branch that claims it, so the order of the branches is the priority between roles.
-     * 本模组自有职业的 tick 结束监听器。它同时负责共享技能键：一次按下交给第一个认领它的分支，因此分支顺序就是职业之间的优先级。
-     */
-    private static void registerSharedAbilityKey() {
-        // Role Skill 2 of the Rival Blades (its G key is the duel branch below). / 对立双刃的职业技能 2（其 G 键见下方决斗分支）。
-        RivalBladesSkillKeys.register();
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            TarotDivinationClientState.tick(client);
-            JudgeClientModule.tick(client);
-            ProphetClientModule.tick(client);
-            SecondaryAbilityController.tick(client);
-            if (!SparkDlcServerConnection.isConfirmedServer()) {
-                AbilityKeyBridge.reset();
-                DeathRayClientHooks.reset();
-                KidnapperThrowClientHooks.reset();
-                return;
-            }
-            KidnapperThrowClientHooks.tick(client);
-            GrandWitchFearClientHooks.tick();
-            DeathRayClientHooks.tick(client);
-            dev.caecorthus.sparkdlc.client.gui.OwnerInventoryPresenter.tick(client);
-            MagicianKeyRepeatGuard.observe(AbilityKeyBridge.isHeld());
-            if (client.player != null
-                    && client.getNetworkHandler() != null
-                    && AbilityKeyBridge.wasPressed()) {
-                var role = GameWorldComponent.KEY.get(client.player.getWorld()).getRole(client.player);
-                boolean exactSaboteurRole = role != null
-                        && SaboteurRole.ID.equals(role.identifier());
-                if (MediumVoteClient.ownsAbilityKey(client)) {
-                    // Ahead of every role branch: during a live Medium vote window (a 通灵 question or 幽灵的加护) a
-                    // dead round member's press opens that window's vote screen, whatever role they held (the dead
-                    // have no other use for the key). The server re-checks every vote.
-                    // 位于所有职业分支之前：通灵师投票窗口（通灵提问或幽灵的加护）进行期间，本局死者的按下打开该窗口的
-                    // 投票界面，无论其原职业为何（死者的技能键别无他用）。每一票都由服务端重新校验。
-                    MediumVoteClient.onAbilityKey(client);
-                } else if (KnightDuelClient.ownsAbilityKey(client.player, role)) {
-                    // Checked first: either duelist's press does nothing (any role, owner 2026-10-30; the server also
-                    // drops their G-skill payloads), and a Knight's press opens the duel target panel.
-                    // 最先判定：任一决斗者的按下无效（任何职业，所有者 2026-10-30；服务端也会丢弃其 G 键技能包），
-                    // 骑士的按下打开决斗目标面板。
-                    KnightDuelClient.onAbilityKey(client);
-                } else if (RivalBladesSkillKeys.ownsAbilityKey(client.player)) {
-                    // By the duel row, not the role: a duellist dodges, a winner (a Killer now included) uses 「角争」.
-                    // 按决斗行而非职业：决斗者闪避，胜者（包括已成为杀手者）使用「角争」。
-                    RivalBladesSkillKeys.onAbilityKey(client.player);
-                } else if (role != null && role.identifier().equals(dev.caecorthus.sparkdlc.SparkDlcRoles.MAGICIAN_ID)) {
-                    // Real role only; the server re-checks the role and every skill lock before advancing the stage.
-                    // Key-repeat presses while the key stays held are dropped (one stage step per physical press).
-                    // 仅限真实职业；服务端会再次检查职业与所有技能锁后才推进阶段。按住不放时的重复按下被丢弃（每次物理按键只推进一步）。
-                    if (MagicianKeyRepeatGuard.accept() && ClientPlayNetworking.canSend(UseMagicianAbilityC2SPacket.ID)) {
-                        ClientPlayNetworking.send(new UseMagicianAbilityC2SPacket(UseMagicianAbilityC2SPacket.ADVANCE));
-                    }
-                } else if (StowawayRules.isStowaway(role)) {
-                    StowawaySkillsClient.press(client, false);
-                } else if (DualFacedClient.ownsKey(role)) {
-                    DualFacedClient.press();
-                } else if (dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKe.isRole(role)) {
-                    dev.caecorthus.sparkdlc.client.role.civilian.xiake.XiaKeClient.request();
-                } else if (JudgeRules.isJudge(role)) {
-                    JudgeClientModule.requestSelection(client);
-                } else if (CriminalReasonerRules.isReasoner(role)) {
-                    // Real role only; the module drops a dead, spectating or swallowed Reasoner's press. The key opens
-                    // his own reasoning menu. / 仅限真实职业；死亡、旁观或被吞下的推理学家的按键由模块丢弃。该键打开推理菜单。
-                    CriminalReasonerClientModule.requestSelection(client);
-                } else if (JunkerRules.isRagpicker(role)) {
-                    // Real role only; a dead or swallowed Ragpicker's press is dropped here, not sent as a witch skill.
-                    // 仅限真实职业；死亡或被吞下的拾荒者的按键在此被丢弃，不会作为魔女技能发送。
-                    JunkerClientModule.onAbilityKey(client);
-                } else if (ProphetClientModule.ownsAbilityKey(client.player, role)) {
-                    // Prophecy opens its own session instead of sending the generic skill packet.
-                    // 预言打开自有会话，而不是发送通用技能包。
-                    ProphetClientModule.requestProphecy(client);
-                } else if (EmmaClientModule.isEmma(client.player)) {
-                    EmmaClientModule.use(client.player);
-                } else if (exactSaboteurRole) {
-                    if (SaboteurClientAbilityRules.shouldSend(
-                            true,
-                            true,
-                            WraithClientState.isPromoted(client.player),
-                            ClientPlayNetworking.canSend(UseSaboteurSkillC2SPacket.ID)
-                    )) {
-                        ClientPlayNetworking.send(new UseSaboteurSkillC2SPacket());
-                    }
-                } else if (DominatorRules.isDominator(role)) {
-                    // Real role only. Sends nothing while the press cannot do anything: dead, in spectator mode or
-                    // swallowed (the shared side-neutral caster gate), no uses left, or on cooldown. The server re-checks
-                    // all of this plus its own gates, so this only saves a doomed request.
-                    // 仅限真实职业。按键无效时不发送：死亡、旁观模式或被吞下（两端共用的施放者门槛）、次数为 0 或冷却中。
-                    // 服务端会再次检查这些以及其自身门槛，此处只是省掉注定被拒的请求。
-                    DominatorPlayerComponent dominator = DominatorPlayerComponent.KEY.get(client.player);
-                    if (DominatorRules.isActiveCaster(client.player)
-                            && dominator.getRemainingUses() > 0
-                            && !dominator.isOnCooldown()
-                            && ClientPlayNetworking.canSend(UseDominatorSkillC2SPacket.ID)) {
-                        ClientPlayNetworking.send(new UseDominatorSkillC2SPacket());
-                    }
-                } else if (SpecterRules.isSpecter(role)) {
-                    // The server owns the full validation; the synced cooldown only trims obviously dead presses.
-                    // 完整校验在服务端；本地同步的冷却只用来过滤明显无效的按键。
-                    if (!SpecterPlayerComponent.KEY.get(client.player).isOnCooldown()
-                            && ClientPlayNetworking.canSend(UseSpecterSkillC2SPacket.ID)) {
-                        ClientPlayNetworking.send(new UseSpecterSkillC2SPacket());
-                    }
-                } else if (HiroRules.isHiro(role)) {
-                    // 二阶堂希罗 死亡回归, real role only: an empty request. The server owns the full validation (mana,
-                    // window, gates); the synced cooldown only trims obviously dead presses, as for the Specter.
-                    // 二阶堂希罗的死亡回归，仅限真实职业：空请求。完整校验（魔力、窗口、门槛）在服务端；与幽魂一样，本地同步的冷却
-                    // 只用来过滤明显无效的按键。
-                    if (!HiroReturnComponent.KEY.get(client.player).isOnCooldown()
-                            && ClientPlayNetworking.canSend(UseHiroSkillC2SPacket.ID)) {
-                        ClientPlayNetworking.send(new UseHiroSkillC2SPacket());
-                    }
-                } else if (role != null && role.identifier().equals(dev.caecorthus.sparkdlc.SparkDlcRoles.CURSER_ID)) {
-                    if (CurserClientHooks.canUse(client.player)) {
-                        CurserClientHooks.use();
-                    }
-                } else if (GuardianAngelRules.isGuardianAngel(role)) {
-                    ClientPlayNetworking.send(new UseGuardianAngelSkillC2SPacket());
-                } else if (GameWorldComponent.KEY.get(client.player.getWorld())
-                        .isRole(client.player, dev.caecorthus.sparkdlc.SparkDlcRoles.orthopedist())) {
-                    // Widened by the Black Raven acting overlay; getRole stays raw. / 黑羽鸦扮演覆盖层会放宽此判定；getRole 仍为真实身份。
-                    ClientPlayNetworking.send(new UseOrthopedistSkillC2SPacket());
-                } else if (SaviorRules.isSavior(role)) {
-                    // Client-side guard is presentation only; the server re-checks role, round, cooldown and the active domain.
-                    // 客户端门槛仅用于表现；服务端会重新校验职业、回合、冷却与领域是否已展开。
-                    SaviorPlayerComponent savior = SaviorPlayerComponent.KEY.get(client.player);
-                    if (savior.getCooldownTicks() <= 0
-                            && savior.getDomainTicks() <= 0
-                            && ClientPlayNetworking.canSend(UseSaviorSkillC2SPacket.ID)) {
-                        ClientPlayNetworking.send(new UseSaviorSkillC2SPacket());
-                    }
-                } else if (MaidSakuyaRules.isMaidSakuya(role)) {
-                    // The time stop (2026-12-08), real role only (getRole stays raw), right after the Savior as in the
-                    // police registration order (the Magic Apprentice between them has no branch: its wand owns the key
-                    // through ApprenticeWandAbilityKeyMixin). An empty request; the server owns the cooldown, a running
-                    // time stop and every lock. Every other branch is another exact role, a duelist or a dead voter.
-                    // 时停（2026-12-08），仅真实职业（getRole 始终是真实身份），与警察注册顺序一致紧随救世主（两者之间的魔法学徒
-                    // 没有分支：其法杖经 ApprenticeWandAbilityKeyMixin 占用按键）。空请求；冷却、是否已在时停与所有锁都在服务端。
-                    // 其他每个分支都是另一个确切职业、决斗者或已死亡的投票者。
-                    MaidSakuyaClientModule.onAbilityKey(client);
-                } else if (BlindRules.isBlind(role)) {
-                    // Real role only (the Blind is never a disguise target). / 仅真实职业（盲人不可被伪装）。
-                    BlindKitClientWiring.onAbilityKey(client);
-                } else if (FiendParticipation.isMomentFiend(client.player)) {
-                    // Real role plus the synced moment owner; Dash exists only during the moment. The server decides use.
-                    // 真实职业加同步的时刻拥有者；疾驰只在时刻中存在，是否生效由服务端决定。
-                    FiendDashClient.onAbilityKey(client);
-                } else if (FerrymanClient.isLocalFerryman(client) || FerrymanClient.isActiveLocalSaint(client.player)) {
-                    // Same request for both raw roles; the server decides the cost and the effect on the attacker.
-                    // 卡戎与圣徒按真实职业发送同一请求，消耗及对攻击者的效果由服务端判定。
-                    FerrymanClient.onAbilityKey(client);
-                } else if (AthleteRules.isAthlete(role)) {
-                    // Real role only (the Athlete is never a disguise target); the server decides use.
-                    // 仅真实职业（运动员不可被伪装）；是否生效由服务端决定。
-                    AthleteDashClient.onAbilityKey(client);
-                } else if (DiscovererRules.isDiscoverer(role)) {
-                    // Night Vision (PR #12), real role only (getRole stays raw), right after the Athlete as in the
-                    // role registration order: an empty request; the server owns the light test, the cooldown and
-                    // every lock. Every branch above is another exact role, a duelist or a dead voter, so no other
-                    // role's press comes here; a Discoverer has no witch skill, so the last branch loses nothing.
-                    // 夜视（PR #12），仅真实职业（getRole 始终是真实身份），与职业注册顺序一致紧随运动员之后：空请求；亮度判定、
-                    // 冷却与所有锁都在服务端。上方每个分支都是另一个确切职业、决斗者或已死亡的投票者，因此其他职业的按键不会到这里；
-                    // 探索者没有魔女技能，末尾的分支也不受影响。
-                    DiscovererClientModule.onAbilityKey(client);
-                } else if (SphinxHaoRules.isSphinxHao(role)) {
-                    // 嘉豪病毒, real role only (getRole stays raw): an empty request; the synced cooldown only trims
-                    // obviously refused presses (with a local hint), the server decides use.
-                    // 嘉豪病毒，仅真实职业（getRole 始终是真实身份）：空请求；同步的冷却只过滤明显被拒的按键（并给出本地提示），
-                    // 是否生效由服务端决定。
-                    SphinxHaoClient.onAbilityKey(client);
-                } else if (role != null
-                        && dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules.ROLE_ID
-                                .equals(role.identifier())) {
-                    // 夏目安安 (PR #194, fork order: right before Noa): hypnosis on the player under her crosshair.
-                    // 夏目安安（PR #194，fork 中的顺序：紧挨诺亚之前）：对准星下的玩家施放催眠。
-                    dev.caecorthus.sparkdlc.client.role.killer.natsume.NatsumeClientModule.onAbilityKey(client);
-                } else if (dev.caecorthus.sparkdlc.role.killer.commander.CommanderRole.isCommander(role)) {
-                    dev.caecorthus.sparkdlc.client.role.killer.commander.CommanderClient.requestMenu();
-                } else if (NoaRules.isNoa(role)) {
-                    // Real role only (getRole stays raw, so a Black Raven acting as Noa keeps its own key); the server
-                    // decides use. / 仅真实职业（getRole 始终是真实身份，扮演诺亚的黑羽鸦保留自己的按键）；是否生效由服务端决定。
-                    NoaPaintClient.onAbilityKey(client);
-                } else if (PlannerRules.isPlanner(role)) {
-                    // 规划大师 recommendation, real role only (getRole stays raw, so a Black Raven acting as the planner
-                    // keeps its own key): sends the aimed player's UUID, or her own; the server decides use.
-                    // 规划大师的推荐，仅真实职业（getRole 始终是真实身份，扮演规划大师的黑羽鸦保留自己的按键）：发送准星下
-                    // 玩家的 UUID，没有目标时为她自己的；是否生效由服务端决定。
-                    PlannerClient.onAbilityKey(client);
-                } else if (MediumRules.isMedium(role)) {
-                    // 通灵 (the shared ability key): empty request, the server owns every check and opens the box.
-                    // 幽灵的加护 is on the Role Skill 2 key (MediumClientModule) and 招魂 in the inventory drawer.
-                    // 通灵（共享技能键）：空请求，全部校验在服务端，并由服务端打开提问框。幽灵的加护在“职业技能 2”键上
-                    // （MediumClientModule），招魂在背包抽屉中。
-                    if (ClientPlayNetworking.canSend(UseMediumSkillC2SPacket.ID)) {
-                        ClientPlayNetworking.send(new UseMediumSkillC2SPacket());
-                    }
-                } else if (KokoRules.isKoko(role)) {
-                    // Go live (the shared ability key), real role only (getRole stays raw): empty request, the server
-                    // decides use. / 开播（共享技能键），仅真实职业（getRole 始终是真实身份）：空请求，是否生效由服务端决定。
-                    KokoClient.onAbilityKey(client);
-                } else if (HannaRules.isHanna(role)) {
-                    // Real role only (getRole stays raw, so a Black Raven acting as Hanna keeps its own key); the server
-                    // decides use. / 仅真实职业（getRole 始终是真实身份，扮演汉娜的黑羽鸦保留自己的按键）；是否生效由服务端决定。
-                    HannaClient.onAbilityKey(client);
-                } else if (SherryRules.isSherry(role)) {
-                    // 推演 (the shared ability key), real role only: empty request, the server checks the corpse,
-                    // cooldown and coins and answers with the candidate panel.
-                    // 推演（共享技能键），仅限真实职业：空请求，服务端检查尸体、冷却与金币后以候选面板应答。
-                    SherryClient.onAbilityKey(client);
-                } else if (dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules.isSackGhost(role)) {
-                    // The Sack Ghost's draw (the shared ability key), real role only: empty request, the server
-                    // checks the cooldown and the art cap.
-                    // 布袋鬼的抽取（共享技能键），仅限真实职业：空请求，冷却与诡物上限由服务端检查。
-                    dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostClientModule.onAbilityKey(client);
-                } else if (dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules.isBarbarian(role)) {
-                    // Smoke Breath (2026-12-09, the shared ability key), real role only (getRole stays raw): an empty
-                    // request; the server owns the cooldown, the coins and every lock.
-                    // 烟雾吐息（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
-                    dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianClientModule.onAbilityKey(client);
-                } else if (dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules.isTomatoHead(role)) {
-                    // 变成西红柿 (2026-12-09, the shared ability key), real role only (getRole stays raw): an empty
-                    // request; the server owns the cooldown, the coins and every lock.
-                    // 变成西红柿（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
-                    dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.onAbilityKey(client);
-                } else if (dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules.isJotaro(role)) {
-                    // Jotaro's Role Skill 1 (2026-12-09, the shared ability key), real role only (getRole stays raw);
-                    // the server decides use. / 承太郎的职业技能一（2026-12-09，共享技能键），仅真实职业（getRole 始终是
-                    // 真实身份）；是否生效由服务端决定。
-                    dev.caecorthus.sparkdlc.client.role.civilian.jotaro.JotaroClientModule.onAbilityKey(client);
-                } else if (dev.caecorthus.sparkdlc.role.killer.dio.DioRules.isDio(role)) {
-                    // Dio's Role Skill 1 (2026-12-09, the shared ability key), real role only (getRole stays raw); the
-                    // server decides use. / 迪奥的职业技能一（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）；
-                    // 是否生效由服务端决定。
-                    dev.caecorthus.sparkdlc.client.role.killer.dio.DioClientModule.onAbilityKey(client);
-                } else if (dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule
-                        .ownsAbilityKey(client, role)) {
-                    // The chant screen again (2026-12-09, the shared ability key), real role only (getRole stays
-                    // raw) and only while the lines are being typed; in every other phase the press falls through.
-                    // Nothing is sent: the screen sends each typed line and the server checks it.
-                    // 重新打开咏诵界面（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份），且仅在逐句打台词期间；其他阶段
-                    // 这次按下继续向下判定。不发送任何请求：界面发送每一句打出的台词，由服务端校验。
-                    dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule.onAbilityKey(client);
-                } else if (dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules.isConductor(role)) {
-                    // The Conductor's door control (owner 2026-12-09), real role only: the shared key asks to force
-                    // every door open (Role Skill 2 asks to shut them). NoellesRoles gives its Conductor no use of
-                    // this key. / 列车长的车门控制（所有者 2026-12-09），仅真实职业：共享技能键请求强行打开所有门（职业技能 2
-                    // 请求关上）。NoellesRoles 没有给列车长的这个键安排任何用途。
-                    dev.caecorthus.sparkdlc.client.role.civilian.conductor.ConductorClientModule.onAbilityKey(client);
-                } else if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageRules.isDecreeMage(role)) {
-                    // 颁布律令 (2026-12-09, the shared ability key), real role only (getRole stays raw): opens the word
-                    // list and sends nothing; confirming a word there sends the cast, which the server decides.
-                    // 颁布律令（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：打开词库，不发送任何东西；在其中确认词语
-                    // 才发送施放请求，由服务端判定。
-                    dev.caecorthus.sparkdlc.client.role.civilian.decreemage.DecreeMageClientModule.onAbilityKey(client);
-                } else if (dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperRules.isSniperRole(role)) {
-                    // Lying prone and standing up (owner 2026-12-16, the shared ability key), real role only (getRole
-                    // stays raw): an empty request; the server owns every lock. The toggle has no cooldown, so key-repeat
-                    // presses while the key stays held are dropped by the guard the Magician's stage key uses (one
-                    // toggle per physical press).
-                    // 趴下与站起（所有者 2026-12-16，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；所有锁都在服务端。
-                    // 该切换没有冷却，因此按住不放时的重复按下由魔术师阶段键所用的同一守卫丢弃（每次物理按键只切换一次）。
-                    if (MagicianKeyRepeatGuard.accept()) {
-                        dev.caecorthus.sparkdlc.client.role.jiahao.sniper.SniperClientModule.onAbilityKey(client);
-                    }
-                } else if (!WitchMaidenRules.isWitchMaiden(role)
-                        && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
-                    ClientPlayNetworking.send(new UseWitchSkillC2SPacket());
-                }
-            }
-        });
     }
 
     /** Grand Witch cohort hiding and hidden-poison vision. / 大魔女同伙隐藏与隐藏毒药可见性。 */
@@ -1349,24 +932,6 @@ public final class SparkDLCClient implements ClientModInitializer {
         }
     }
 
-    /**
-     * Wathe keeps the muzzle of every gun-holding player it draws in a static map and forgets one only when that player
-     * fires, so a world left behind would stay referenced through its players. The map is cleared on the client thread
-     * whenever the client's world changes: a disconnect, a server switch (a proxy's reconfiguration fires no disconnect)
-     * or a new dimension, whose players are all new entities.
-     * Wathe 把所绘制的每个持枪玩家的枪口位置记在静态表中，只有该玩家开枪时才移除，因此离开的世界会通过其玩家一直被引用。
-     * 客户端世界一旦改变就在客户端线程上清空该表：断开连接、切换服务器（代理的重新配置不会触发断开事件）或进入新维度时，
-     * 其中的玩家都会是新实体。
-     */
-    private static void forgetMuzzles(MinecraftClient client) {
-        if (client.world != muzzleWorld) {
-            muzzleWorld = client.world;
-            if (WatheClient.particleMap != null) {
-                WatheClient.particleMap.clear();
-            }
-        }
-    }
-
     private static GetInstinctHighlight.HighlightResult toWatheHighlight(
             FactionInstinctPolicy.InstinctResult result
     ) {
@@ -1400,18 +965,6 @@ public final class SparkDLCClient implements ClientModInitializer {
         return GetInstinctHighlight.HighlightResult.withKeybind(color);
     }
 
-    /** Per-connection client state that must not outlive its server (client thread only). / 不得跨服务器保留的单连接客户端状态（仅客户端线程）。 */
-    private static void resetRoleKitSessionState() {
-        BlackoutSightClient.reset();
-        KillerTeamEconomyClientHooks.reset();
-        ShadowJesterShowdownMusicController.reset();
-        TimedBombMarkerClientStore.clear();
-        // A stale snapshot would otherwise drive tablet outlines on the next server.
-        // 否则过期快照会在下一个服务器上继续驱动平板描边。
-        TabletClientState.reset();
-        TabletHeldHud.reset();
-    }
-
     /**
      * Runs a DISCONNECT cleanup on the client thread. Fabric can fire DISCONNECT from the Netty thread
      * ({@code channelInactive}), where closing render resources throws and plain client caches are raced; listeners
@@ -1423,16 +976,12 @@ public final class SparkDLCClient implements ClientModInitializer {
      * 因此各监听保持注册顺序。若清理执行时更新的 play 会话已经加入，则跳过，因为该会话的 JOIN 监听已重置同样的状态。
      */
     public static void runSessionCleanup(MinecraftClient client, ClientPlayNetworkHandler disconnected, Runnable cleanup) {
-        client.execute(() -> {
-            if (shouldRunSessionCleanup(client.getNetworkHandler(), disconnected)) {
-                cleanup.run();
-            }
-        });
+        ClientPlaySessions.runSessionCleanup(client, disconnected, cleanup);
     }
 
     /** Pure rule: clean up unless a different, newer play handler is already current. 纯规则：除非已有更新的 play 处理器，否则执行清理。 */
     public static boolean shouldRunSessionCleanup(Object currentHandler, Object disconnectedHandler) {
-        return currentHandler == null || currentHandler == disconnectedHandler;
+        return ClientPlaySessions.shouldRunSessionCleanup(currentHandler, disconnectedHandler);
     }
 
     private static void registerFinalMomentHighlight() {
@@ -1535,89 +1084,5 @@ public final class SparkDLCClient implements ClientModInitializer {
                         && WitchWorldComponent.KEY.get(player.getWorld()).hasGrandWitchCeremonialSwordBgm(),
                 20
         ));
-    }
-
-    /**
-     * Connection edges (login INIT, login DISCONNECT, play DISCONNECT; on login INIT and play DISCONNECT only the
-     * client-thread part runs, because the trait session listeners already dropped the flag earlier on that edge).
-     * These fire on the server-connector or Netty thread. The confirmed flag is volatile and is the point of the early
-     * reset, so it is cleared at once; everything else is client-thread state (two of the resets close a screen, which
-     * grabs the cursor through GLFW), so it is handed to the client thread. Tasks run in order, so the reset still
-     * precedes every play packet of a new session.
-     * 连接生命周期节点（登录 INIT、登录 DISCONNECT、play DISCONNECT；在登录 INIT 与 play DISCONNECT 上只执行客户端线程部分，
-     * 因为词条会话监听器已在同一节点上更早清除了标记）。这些事件在连接线程或 Netty 线程触发。已确认标记是 volatile 的，
-     * 且提前重置正是为了它，因此立即清除；其余都是客户端线程状态（其中两个重置会关闭界面，进而通过 GLFW 抓取光标），因此
-     * 交给客户端线程执行。任务按顺序执行，所以重置仍先于新会话的任何 play 数据包。
-     */
-    private static void resetConnectionState() {
-        SparkDlcServerConnection.reset();
-        resetConnectionClientState();
-    }
-
-    /**
-     * The client-thread part of {@link #resetConnectionState}, for the edges whose flag reset already ran.
-     * {@link #resetConnectionState} 的客户端线程部分，用于标记已被清除的节点。
-     */
-    private static void resetConnectionClientState() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (!client.isOnThread()) {
-            client.execute(SparkDLCClient::resetClientThreadState);
-            return;
-        }
-        resetClientThreadState();
-    }
-
-    private static void resetClientThreadState() {
-        resetOwnRoleSessionState();
-        releaseClosedWorldPlayers();
-    }
-
-    /** Client thread: per-session state of the shared modules; never the confirmed flag. / 客户端线程：共享模块的逐会话状态；绝不包含已确认标记。 */
-    private static void resetOwnRoleSessionState() {
-        dev.caecorthus.sparkdlc.client.gui.OwnerInventoryPresenter.reset();
-        AbilityKeyBridge.reset();
-        SecondaryAbilityController.reset();
-        KidnapperThrowClientHooks.reset();
-        DoubleBarrelMuzzleClient.reset();
-        WitchMaidenClientModule.clear();
-        TarotDivinationClientState.clear();
-        CriminalReasonerClientModule.clear();
-        JudgeClientModule.clear();
-        ProphetClientModule.clear();
-        SeekerClientModule.reset();
-        StowawaySensesClient.reset();
-        BlindClient.reset();
-        SaviorDomainClient.reset();
-    }
-
-    /**
-     * Connection edges (login, disconnect, join): drops client-side player references that would otherwise keep a
-     * closed ClientWorld alive, namely the Magician stand-in copies, the Savior client caches (lightsaber hums and
-     * held-stack state, pistol muzzle positions; {@code SaviorClient.releaseClosedWorld}) and Wathe's muzzle-position map
-     * ({@code WatheClient.particleMap}, keyed by player and never cleared by Wathe). Wathe only reads and writes that
-     * map on the client thread (held-item render, muzzle packet task) and never iterates it, so all of them are cleared
-     * there; calls from another thread (login events run on the network thread) are deferred to it.
-     * 连接生命周期节点（登录、断开、加入）：丢弃否则会让已关闭 ClientWorld 一直存活的客户端玩家引用，即魔术师替身副本、
-     * 救世主客户端缓存（光剑嗡鸣与手持物品状态、手枪枪口位置；{@code SaviorClient.releaseClosedWorld}）与 Wathe 的枪口位置表
-     * （{@code WatheClient.particleMap}，以玩家为键且 Wathe 从不清空）。Wathe 只在客户端线程（手持物品渲染、枪口数据包任务）
-     * 读写该表且从不遍历它，因此它们都在该线程清理；来自其他线程的调用（登录事件在网络线程触发）会推迟到该线程。
-     */
-    private static void releaseClosedWorldPlayers() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (!client.isOnThread()) {
-            client.execute(SparkDLCClient::releaseClosedWorldPlayers);
-            return;
-        }
-        MagicianPuppetStandIn.reset();
-        SaviorClient.releaseClosedWorld();
-        // forgetMuzzles clears the same map at the end of the tick the world changed; neither covers the other (a
-        // dimension change fires no connection edge, and a JOIN's muzzle packets can run before that tick ends), so
-        // both stay.
-        // forgetMuzzles 在世界改变的那一 tick 结束时清空同一张表；两者互不覆盖（切换维度不触发连接节点，而 JOIN 之后的枪口
-        // 数据包可能在该 tick 结束前执行），因此都保留。
-        var muzzles = WatheClient.particleMap;
-        if (muzzles != null) {
-            muzzles.clear();
-        }
     }
 }

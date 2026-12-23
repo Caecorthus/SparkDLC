@@ -6,6 +6,8 @@
 package dev.caecorthus.sparkdlc.role.civilian.maidsakuya;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
+import dev.caecorthus.sparkdlc.role.TimeStopSkill;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -69,6 +71,9 @@ public final class MaidSakuyaRules {
     public static final int TIME_STOP_COOLDOWN_TICKS = 240 * 20;
     /** Title announced to everyone; formatted gold and bold. / 向所有人播报的标题；金色加粗。 */
     public static final String TIME_STOP_TITLE_KEY = "title.sparkdlc.maid_sakuya.timestopper";
+    static final TimeStopSkill TIME_STOP = new TimeStopSkill(MaidSakuyaRules::isMaidSakuya, TIME_STOP_TICKS,
+            TIME_STOP_COOLDOWN_TICKS, TIME_STOP_TITLE_KEY,
+            "message.sparkdlc.maid_sakuya.time_stop.cooldown", "message.sparkdlc.maid_sakuya.time_stop.busy");
 
     private MaidSakuyaRules() {
     }
@@ -116,13 +121,14 @@ public final class MaidSakuyaRules {
     public static TimeStopVerdict timeStopVerdict(boolean maidSakuya, boolean roundActive, boolean playingAndAlive,
                                                   boolean swallowed, boolean stunned, boolean roleSkillBlocked,
                                                   boolean ready, boolean feared) {
-        if (!maidSakuya || !roundActive || !playingAndAlive || swallowed || stunned || roleSkillBlocked) {
-            return TimeStopVerdict.REFUSE;
-        }
-        if (!ready) {
-            return TimeStopVerdict.COOLING_DOWN;
-        }
-        return feared ? TimeStopVerdict.FEARED : TimeStopVerdict.TRY_START;
+        ActiveSkillGate gate = ActiveSkillGate.of(maidSakuya, roundActive, playingAndAlive, swallowed, stunned,
+                roleSkillBlocked, ready, feared);
+        return switch (TimeStopSkill.verdict(gate)) {
+            case REFUSE -> TimeStopVerdict.REFUSE;
+            case COOLING_DOWN -> TimeStopVerdict.COOLING_DOWN;
+            case FEARED -> TimeStopVerdict.FEARED;
+            case TRY_START -> TimeStopVerdict.TRY_START;
+        };
     }
 
     /**
@@ -132,7 +138,7 @@ public final class MaidSakuyaRules {
      * 绝不早于强制冷却设定的就绪刻。
      */
     public static long readyTickAfterStart(boolean started, long now, long currentReadyTick) {
-        return started ? Math.max(currentReadyTick, now + TIME_STOP_COOLDOWN_TICKS) : currentReadyTick;
+        return TIME_STOP.readyTickAfterStart(started, now, currentReadyTick);
     }
 
     /**

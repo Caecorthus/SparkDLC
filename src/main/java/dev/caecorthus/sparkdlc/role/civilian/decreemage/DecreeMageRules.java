@@ -6,6 +6,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.decreemage;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -77,13 +78,19 @@ public final class DecreeMageRules {
     public static Verdict verdict(boolean decreeMage, boolean roundActive, boolean aliveParticipant, boolean swallowed,
                                   boolean stunned, boolean roleSkillBlocked, boolean ready, boolean feared,
                                   boolean knownDecree, boolean unused, boolean hasCoins) {
-        if (!decreeMage || !roundActive || !aliveParticipant || swallowed || stunned || roleSkillBlocked) {
+        ActiveSkillGate gate = ActiveSkillGate.of(decreeMage, roundActive, aliveParticipant, swallowed,
+                stunned, roleSkillBlocked, ready, feared);
+        return verdict(gate, knownDecree, unused, hasCoins);
+    }
+
+    static Verdict verdict(ActiveSkillGate gate, boolean knownDecree, boolean unused, boolean hasCoins) {
+        if (!gate.eligible()) {
             return Verdict.REFUSE;
         }
-        if (!ready) {
+        if (!gate.ready()) {
             return Verdict.COOLING_DOWN;
         }
-        if (feared) {
+        if (gate.feared()) {
             return Verdict.FEARED;
         }
         if (!knownDecree) {

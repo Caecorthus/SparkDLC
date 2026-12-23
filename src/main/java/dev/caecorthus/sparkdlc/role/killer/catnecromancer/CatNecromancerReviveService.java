@@ -7,6 +7,7 @@ package dev.caecorthus.sparkdlc.role.killer.catnecromancer;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
 import dev.caecorthus.sparkdlc.role.BodyRevival;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
@@ -22,8 +23,6 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.PsychoType;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
-import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
@@ -122,8 +121,7 @@ public final class CatNecromancerReviveService {
                 onUseEntity(player, world, hand, entity, hit));
         // Every role assignment and every Wathe reset starts from "ready": no opening cooldown (StarRailExpress sets
         // none). / 每次身份分配与每次 Wathe 重置都回到“就绪”：没有开局冷却（StarRailExpress 未设置）。
-        RoleAssigned.EVENT.register((player, role) -> CatNecromancerComponent.KEY.get(player).clear());
-        ResetPlayer.EVENT.register(player -> CatNecromancerComponent.KEY.get(player).clear());
+        PlayerRoundReset.registerAssignmentAndReset(player -> CatNecromancerComponent.KEY.get(player).clear());
         KillPlayer.AFTER.register(CatNecromancerReviveService::afterKill);
         GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> clearPool(world));
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> clearPool(world));

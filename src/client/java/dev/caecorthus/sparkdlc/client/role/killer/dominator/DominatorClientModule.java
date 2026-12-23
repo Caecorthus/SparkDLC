@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.dominator;
 
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.client.role.civilian.emma.EmmaVisibleName;
 import dev.caecorthus.sparkdlc.client.hud.DominatorHudRenderer;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
@@ -7,11 +8,11 @@ import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotS2CPacket;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorRules;
+import dev.caecorthus.sparkdlc.role.killer.dominator.UseDominatorSkillC2SPacket;
 import dev.doctor4t.wathe.api.event.GetInstinctHighlight;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
@@ -56,10 +57,22 @@ public final class DominatorClientModule {
         ClientPlayNetworking.registerGlobalReceiver(DominatorForcedShotS2CPacket.ID, (payload, context) ->
                 context.client().execute(() -> DominatorForcedShotClientState.lock(payload.lockTicks())));
         ClientTickEvents.END_CLIENT_TICK.register(client -> DominatorForcedShotClientState.tick());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> DominatorForcedShotClientState.reset());
-        // Also on JOIN: a proxy backend switch re-joins without a disconnect, and play state only arrives after JOIN.
-        // JOIN 时同样重置：代理切换后端时不会断线而是重新加入，而 play 阶段的状态只会在 JOIN 之后到达。
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> DominatorForcedShotClientState.reset());
+        ClientPlaySessions.registerInlineReset(client -> DominatorForcedShotClientState.reset());
+    }
+
+    public static void onAbilityKey(MinecraftClient client) {
+        // Real role only. Sends nothing while the press cannot do anything: dead, in spectator mode or
+        // swallowed (the shared side-neutral caster gate), no uses left, or on cooldown. The server re-checks
+        // all of this plus its own gates, so this only saves a doomed request.
+        // 仅限真实职业。按键无效时不发送：死亡、旁观模式或被吞下（两端共用的施放者门槛）、次数为 0 或冷却中。
+        // 服务端会再次检查这些以及其自身门槛，此处只是省掉注定被拒的请求。
+        DominatorPlayerComponent dominator = DominatorPlayerComponent.KEY.get(client.player);
+        if (DominatorRules.isActiveCaster(client.player)
+                && dominator.getRemainingUses() > 0
+                && !dominator.isOnCooldown()
+                && ClientPlayNetworking.canSend(UseDominatorSkillC2SPacket.ID)) {
+            ClientPlayNetworking.send(new UseDominatorSkillC2SPacket());
+        }
     }
 
     /**

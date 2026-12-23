@@ -5,14 +5,10 @@
  */
 package dev.caecorthus.sparkdlc.role.civilian.decreemage;
 
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
-import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.TickTime;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
@@ -55,22 +51,14 @@ public final class DecreeMageCastService {
         }
         ServerWorld world = player.getServerWorld();
         long now = world.getTime();
-        GameWorldComponent game = GameWorldComponent.KEY.get(world);
         DecreeMageComponent state = DecreeMageComponent.KEY.get(player);
         PlayerShopComponent shop = PlayerShopComponent.KEY.get(player);
         Decree decree = Decree.byId(decreeId);
         int cooldown = state.cooldownRemaining(now);
+        // Includes a 禁止释放技能 domain around the mage, its own too (the hub's role-skill block).
+        // 包括法师周围的“禁止释放技能”领域，自己的也算（注册中心登记的职业技能封锁）。
         DecreeMageRules.Verdict verdict = DecreeMageRules.verdict(
-                DecreeMageRules.isDecreeMage(game.getRole(player)),
-                game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
-                GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator(),
-                NoellesTaotieSeekerBridge.isSwallowed(player),
-                ControlExpertStun.isStunned(player),
-                // Includes a 禁止释放技能 domain around the mage, its own too (the hub's role-skill block).
-                // 包括法师周围的“禁止释放技能”领域，自己的也算（注册中心登记的职业技能封锁）。
-                SparkTraitsApi.isRoleSkillBlocked(player),
-                cooldown <= 0,
-                GrandWitchFearService.isPlayerFeared(player),
+                ActiveSkillGate.check(player, DecreeMageRules::isDecreeMage, cooldown <= 0),
                 decree != null,
                 decree != null && !state.isUsed(decree),
                 decree != null && shop.getBalance() >= decree.cost());

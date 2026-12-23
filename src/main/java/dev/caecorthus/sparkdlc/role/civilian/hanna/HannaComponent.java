@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.hanna;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -81,7 +82,7 @@ public final class HannaComponent implements AutoSyncedComponent, ClientTickingC
 
     /** Ticks until the float is ready at world time {@code now}; 0 when ready. / 距浮游就绪的刻数，就绪为 0。 */
     public int floatCooldownRemaining(long now) {
-        return (int) Math.clamp(floatReadyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(floatReadyTick, now);
     }
 
     /** Server only (also the forced-cooldown store's setter): moves the ready tick. / 仅服务端（亦为强制冷却存储的写入口）。 */

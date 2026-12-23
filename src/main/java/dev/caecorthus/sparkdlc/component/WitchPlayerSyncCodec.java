@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.component;
 
-import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRules;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.network.RegistryByteBuf;
@@ -40,22 +39,15 @@ final class WitchPlayerSyncCodec {
         buf.writeVarInt(visible ? component.cooldownTicks : 0);
         buf.writeBoolean(visible && component.manaEnabled);
         buf.writeVarInt(visible && component.manaEnabled ? component.mana : 0);
-        buf.writeVarInt(visible ? component.ceremonialSwordTicks : 0);
-        buf.writeVarInt(visible ? component.grandWitchCeremonialSwordTasks : 0);
-        buf.writeVarInt(ownerVisible ? component.mightyForceTicks : 0);
-        buf.writeVarInt(ownerVisible ? component.swiftStepTicks : 0);
-        buf.writeVarInt(ownerVisible ? component.murderSenseTicks : 0);
-        buf.writeVarInt(ownerVisible ? component.healingTicks : 0);
-        buf.writeVarInt(ownerVisible ? component.clairvoyanceSelfTicks : 0);
-        buf.writeVarInt(ownerVisible ? component.clairvoyanceOthersTicks : 0);
+        component.sword.writeSync(buf, visible);
+        // The remaining slots are owner-only, even for a recipient allowed to inspect mana.
+        // 后续字段仅本人可见，即使接收者可以查看魔力也不例外。
+        component.apprentice.writeSync(buf, ownerVisible);
         buf.writeVarInt(ownerVisible ? component.deferredCooldownTicks : 0);
-        buf.writeVarInt(ownerVisible ? component.pigChaseFreezeTicks : 0);
-        buf.writeVarInt(ownerVisible ? component.pigChaseQueuedTicks : 0);
-        buf.writeVarInt(ownerVisible ? component.pigChaseTicks : 0);
-        buf.writeVarInt(ownerVisible ? component.deathRayTicks : 0);
-        buf.writeVarInt(ownerVisible ? component.deathRayCharges : 0);
+        component.chase.writeSync(buf, ownerVisible);
+        component.deathRay.writeSync(buf, ownerVisible);
         component.getSaintState().writeSync(buf, ownerVisible);
-        buf.writeVarInt(ownerVisible ? component.ninjaParryTicks : 0);
+        component.parry.writeSync(buf, ownerVisible);
     }
 
     static void read(WitchPlayerComponent component, RegistryByteBuf buf) {
@@ -65,28 +57,13 @@ final class WitchPlayerSyncCodec {
         int syncedMana = Math.max(0, buf.readVarInt());
         component.mana = component.manaEnabled ? syncedMana : 0;
         component.manaRegenerationTicks = 0;
-        component.ceremonialSwordTicks = Math.max(0, buf.readVarInt());
-        if (component.ceremonialSwordTicks == 0) {
-            component.ceremonialSwordSlot = -1;
-        }
-        component.grandWitchCeremonialSwordTasks =
-                GrandWitchRules.clampCeremonialSwordTaskProgress(buf.readVarInt());
-        component.mightyForceTicks = Math.max(0, buf.readVarInt());
-        component.swiftStepTicks = Math.max(0, buf.readVarInt());
-        component.murderSenseTicks = Math.max(0, buf.readVarInt());
-        component.healingTicks = Math.max(0, buf.readVarInt());
-        component.healingPulseTicks = 0;
-        component.clairvoyanceSelfTicks = Math.max(0, buf.readVarInt());
-        component.clairvoyanceOthersTicks = Math.max(0, buf.readVarInt());
+        component.sword.readSync(buf);
+        component.apprentice.readSync(buf);
         component.deferredCooldownTicks = Math.max(0, buf.readVarInt());
-        component.pigChaseFreezeTicks = Math.max(0, buf.readVarInt());
-        component.pigChaseQueuedTicks = Math.max(0, buf.readVarInt());
-        component.pigChaseTicks = Math.max(0, buf.readVarInt());
-        component.pigChaseOwnsPsycho = false;
-        component.deathRayTicks = Math.max(0, buf.readVarInt());
-        component.deathRayCharges = Math.max(0, buf.readVarInt());
+        component.chase.readSync(buf);
+        component.deathRay.readSync(buf);
         component.getSaintState().readSync(buf);
-        component.ninjaParryTicks = Math.max(0, buf.readVarInt());
+        component.parry.readSync(buf);
     }
 
     private static void writeOptionalIdentifier(RegistryByteBuf buf, @Nullable Identifier id) {

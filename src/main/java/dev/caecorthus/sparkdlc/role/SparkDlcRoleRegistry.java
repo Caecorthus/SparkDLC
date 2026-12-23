@@ -863,30 +863,31 @@ public final class SparkDlcRoleRegistry {
         SparkFactionApi.registerThirdFactionLineup(SparkDlcFactions.JIAHAO, JiahaoThirdFactionLineup::rolesToDeal);
     }
 
+    // Wathe assigns indices in this order, not by faction. / Wathe 按此顺序分配下标，不按阵营分组。
     private static void registerOwnRoles() {
-        emma = SparkFactionApi.registerRole(FactionRoleDefinition.builder(EMMA_ID, FactionIds.CIVILIAN)
-                .color(EmmaRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
-        grandWitch = SparkFactionApi.registerRole(FactionRoleDefinition.builder(GRAND_WITCH_ID, SparkDlcFactions.WITCH)
-                .color(0xEADEF6)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
+        emma = SparkFactionApi.registerRole(civilian(EMMA_ID, EmmaRules.COLOR).build());
+        registerWitchBlock();
+        registerWraithPromotions();
+        registerPigGodThroughFiend();
+        registerVigilanteVariantsFromUsec();
+        registerRivalBladesThroughDio();
+        registerStowawayThroughSpecter();
+        registerMediumAndCharon();
+        registerManaRolesFromHanna();
+        registerCriminalReasonerThroughCommander();
+        registerStarRailCivilians();
+        registerInsider();
+    }
+
+    private static void registerWitchBlock() {
+        grandWitch = SparkFactionApi.registerRole(witch(GRAND_WITCH_ID, 0xEADEF6)
                 // Never drawn by a Wathe pass: only the third-faction draw deals her (WitchThirdFactionLineup),
                 // and its own admin-tunable player minimum replaces the old 18-player condition (owner 2026-11-16).
                 // 从不由 Wathe 分配抽取：只由第三阵营抽取发放（WitchThirdFactionLineup），抽取自身可由管理员
                 // 调整的最低人数取代旧的 18 人条件（所有者 2026-11-16）。
                 .appearanceCondition(context -> false)
                 .build());
-        accomplice = SparkFactionApi.registerRole(FactionRoleDefinition.builder(ACCOMPLICE_ID, SparkDlcFactions.WITCH)
-                .color(0x6B338A)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
+        accomplice = SparkFactionApi.registerRole(witch(ACCOMPLICE_ID, 0x6B338A)
                 // Exclude natural selection; a Bewitched promotion (or an admin force) assigns this registered role.
                 // 排除自然抽选；魔化使晋升（或管理员强制指定）直接赋予这个已注册职业。
                 .appearanceCondition(context -> false)
@@ -900,11 +901,7 @@ public final class SparkDlcRoleRegistry {
         abyssListener = SparkFactionApi.registerRole(AbyssListenerRole.DEFINITION);
         // Special accomplice: never drawn naturally; only the Bewitched promotion pool (or an admin force) assigns it.
         // 特殊共犯：从不自然抽选；只由魔化使晋升池（或管理员强制指定）赋予。
-        potionGunner = SparkFactionApi.registerRole(FactionRoleDefinition.builder(POTION_GUNNER_ID, SparkDlcFactions.WITCH)
-                .color(PotionGunnerRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
+        potionGunner = SparkFactionApi.registerRole(witch(POTION_GUNNER_ID, PotionGunnerRules.COLOR)
                 .appearanceCondition(context -> false)
                 .build());
         riftwalker = SparkFactionApi.registerRole(RiftwalkerRole.DEFINITION);
@@ -914,71 +911,30 @@ public final class SparkDlcRoleRegistry {
         // 魔化使：在有大魔女的对局开局时由第三阵营抽取发放，完成两个任务后晋升；排在魔女职业块末尾、风灵之前（内应之后
         // 不得再注册）。不是魔女技能职业：不加入 isRegisteredSkillRole。
         bewitched = SparkFactionApi.registerRole(BewitchedRole.DEFINITION);
+    }
+
+    private static void registerWraithPromotions() {
         windSpirit = SparkFactionApi.registerRole(WindSpiritRole.DEFINITION);
         guardianAngel = SparkFactionApi.registerRole(GuardianAngelRole.DEFINITION);
         vendetta = SparkFactionApi.registerRole(VendettaRole.DEFINITION);
         saboteur = SparkFactionApi.registerRole(SaboteurRole.DEFINITION);
         curser = SparkFactionApi.registerRole(CurserRole.DEFINITION);
-        pigGod = SparkFactionApi.registerRole(FactionRoleDefinition.builder(PIG_GOD_ID, FactionIds.CIVILIAN)
-                .color(PigGodRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
-        saint = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SAINT_ID, FactionIds.CIVILIAN)
-                .color(SaintRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
-        orthopedist = SparkFactionApi.registerRole(FactionRoleDefinition.builder(ORTHOPEDIST_ID, FactionIds.CIVILIAN)
-                .color(OrthopedistRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
-        perfumer = SparkFactionApi.registerRole(FactionRoleDefinition.builder(PERFUMER_ID, FactionIds.CIVILIAN)
-                .color(PerfumerRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
-        prophet = SparkFactionApi.registerRole(FactionRoleDefinition.builder(PROPHET_ID, FactionIds.CIVILIAN)
-                .color(ProphetRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
-        tarotReader = SparkFactionApi.registerRole(FactionRoleDefinition.builder(TAROT_READER_ID, FactionIds.CIVILIAN)
-                .color(TarotReaderRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
+    }
+
+    private static void registerPigGodThroughFiend() {
+        pigGod = SparkFactionApi.registerRole(civilian(PIG_GOD_ID, PigGodRules.COLOR).build());
+        saint = SparkFactionApi.registerRole(civilian(SAINT_ID, SaintRules.COLOR).build());
+        orthopedist = SparkFactionApi.registerRole(civilian(ORTHOPEDIST_ID, OrthopedistRules.COLOR).build());
+        perfumer = SparkFactionApi.registerRole(civilian(PERFUMER_ID, PerfumerRules.ROLE_COLOR).build());
+        prophet = SparkFactionApi.registerRole(civilian(PROPHET_ID, ProphetRules.ROLE_COLOR).build());
+        tarotReader = SparkFactionApi.registerRole(civilian(TAROT_READER_ID, TarotReaderRules.COLOR)
                 .appearanceCondition(RoleAppearanceCondition.ALWAYS)
-                .nativeWatheFaction(Faction.CIVILIAN)
                 .build());
-        judge = SparkFactionApi.registerRole(FactionRoleDefinition.builder(JUDGE_ID, FactionIds.CIVILIAN)
-                .color(JudgeRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        judge = SparkFactionApi.registerRole(civilian(JUDGE_ID, JudgeRules.ROLE_COLOR).build());
         // Wathe's special-killer selector consumes each registered non-vanilla role candidate once,
         // so the default spawn group of one is also Ninja's one-per-round maximum.
         // Wathe 的特殊杀手分配器每局只消费一次非原版职业候选，默认单人组即为忍者每局至多一人。
-        ninja = SparkFactionApi.registerRole(FactionRoleDefinition.builder(NINJA_ID, FactionIds.KILLER)
-                .color(NinjaRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
-                .build());
+        ninja = SparkFactionApi.registerRole(killer(NINJA_ID, NinjaRules.COLOR).build());
         // Police variant since 2026-10-21 (plan v2 §3.1), changed in place so the registration order stays unchanged:
         // the Judge/Control Expert/Seeker civilian police profile with no appearance condition, so it is drawn only
         // through the shared Vigilante slots (PoliceSlotAssignmentService). It stays in isRegisteredSkillRole for
@@ -986,26 +942,9 @@ public final class SparkDlcRoleRegistry {
         // 自 2026-10-21 起为警察变体（计划 v2 §3.1），原地修改以保持注册顺序不变：与法官、控场专家、搜寻者相同的
         // 平民警察参数，无出现条件，只通过共享义警槽位抽取（PoliceSlotAssignmentService）。仍保留在
         // isRegisteredSkillRole 中，仅用于感知技能分发；魔女技能面板从不显示它（WitchSkillPresentationRules）。
-        blackRaven = SparkFactionApi.registerRole(FactionRoleDefinition.builder(BLACK_RAVEN_ID, FactionIds.CIVILIAN)
-                .color(BlackRavenRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
-        witchMaiden = SparkFactionApi.registerRole(FactionRoleDefinition.builder(WITCH_MAIDEN_ID, FactionIds.KILLER)
-                .color(WitchMaidenRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
-                .build());
-        hunter = SparkFactionApi.registerRole(FactionRoleDefinition.builder(HUNTER_ID, FactionIds.KILLER)
-                .color(HunterRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
+        blackRaven = SparkFactionApi.registerRole(civilian(BLACK_RAVEN_ID, BlackRavenRules.COLOR).build());
+        witchMaiden = SparkFactionApi.registerRole(killer(WITCH_MAIDEN_ID, WitchMaidenRules.COLOR).build());
+        hunter = SparkFactionApi.registerRole(killer(HUNTER_ID, HunterRules.COLOR)
                 .appearanceCondition(context -> HunterOrthopedistPairingRules.canRandomHunterAppear(
                         context.gameComponent().isRoleEnabled(orthopedist),
                         context.totalPlayerCount()
@@ -1013,102 +952,53 @@ public final class SparkDlcRoleRegistry {
                 .build());
         // Like Ninja, the default one-player spawn group makes this a one-per-round killer candidate.
         // 与忍者相同，默认单人分配组保证绑架者每局至多一人。
-        kidnapper = SparkFactionApi.registerRole(FactionRoleDefinition.builder(KIDNAPPER_ID, FactionIds.KILLER)
-                .color(KidnapperRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
-                .build());
+        kidnapper = SparkFactionApi.registerRole(killer(KIDNAPPER_ID, KidnapperRules.COLOR).build());
         // Appended last so existing role registration order stays unchanged; the default one-player spawn
         // group keeps the Bell Ringer to at most one per round, like Ninja and Kidnapper.
         // 追加在最后以保持既有职业注册顺序不变；与忍者、绑架者相同，默认单人分配组保证敲钟人每局至多一人。
         // Never drawn while a Sack Ghost is already in the round (owner 2026-12-12; the sackGhost field is read at draw
         // time, it registers later).
         // 本局已有布袋鬼时不抽取（所有者 2026-12-12；sackGhost 字段在抽取时才读取，它注册得更晚）。
-        bellRinger = SparkFactionApi.registerRole(FactionRoleDefinition.builder(BELL_RINGER_ID, FactionIds.KILLER)
-                .color(BellRingerRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
+        bellRinger = SparkFactionApi.registerRole(killer(BELL_RINGER_ID, BellRingerRules.COLOR)
                 .appearanceCondition(context -> !context.isRoleAssigned(sackGhost))
                 .build());
         // Appended last so existing registration order stays unchanged; Vigilante-equivalent civilian parameters.
         // 追加在最后以保持既有注册顺序不变；参数与义警等同的平民职业。
-        controlExpert = SparkFactionApi.registerRole(FactionRoleDefinition.builder(CONTROL_EXPERT_ID, FactionIds.CIVILIAN)
-                .color(ControlExpertRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        controlExpert = SparkFactionApi.registerRole(civilian(CONTROL_EXPERT_ID, ControlExpertRules.COLOR).build());
         // Appended last so existing registration order stays unchanged; Vigilante-equivalent civilian parameters.
         // It used to be drawn only when the tablet item existed (Q7); this mod registers the tablet itself, so that
         // condition was constant true and the role keeps Wathe's default (always).
         // 追加在最后以保持既有注册顺序不变；参数与义警等同的平民职业。它原先仅在平板物品存在时才会被抽到（Q7）；如今平板由本模组
         // 自己注册，该条件恒为真，职业沿用 Wathe 的默认条件（始终）。
-        seeker = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SEEKER_ID, FactionIds.CIVILIAN)
-                .color(SeekerRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        seeker = SparkFactionApi.registerRole(civilian(SEEKER_ID, SeekerRules.COLOR).build());
         // Appended last so existing registration order stays unchanged; the default one-player spawn group
         // keeps the Time Stealer to one killer slot and at most one per round, like the Bell Ringer.
         // 追加在最后以保持既有注册顺序不变；与敲钟人相同，默认单人分配组使窃时者只占一个杀手位且每局至多一人。
-        timeStealer = SparkFactionApi.registerRole(FactionRoleDefinition.builder(TIME_STEALER_ID, FactionIds.KILLER)
-                .color(TimeStealerRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
-                .build());
+        timeStealer = SparkFactionApi.registerRole(killer(TIME_STEALER_ID, TimeStealerRules.COLOR).build());
         // Merged from main (Huankings): registered after the Time Stealer so the Fisher, Blind, Fiend and Insider keep
         // their relative order (nothing may follow the Insider). An ordinary killer with the default one-player spawn group.
         // 合并自 main（Huankings）：注册在窃时者之后，使钓鱼佬、盲人、魔人与内应的相对顺序不变（内应之后不得再注册）。
         // 普通杀手职业，默认单人分配组。
-        magician = SparkFactionApi.registerRole(FactionRoleDefinition.builder(MAGICIAN_ID, FactionIds.KILLER)
-                .color(MagicianConstants.ROLE_COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
-                .build());
+        magician = SparkFactionApi.registerRole(killer(MAGICIAN_ID, MagicianConstants.ROLE_COLOR).build());
         // Appended last so existing registration order stays unchanged; an ordinary task-funded civilian.
         // 追加在最后以保持既有注册顺序不变；依靠任务赚钱的普通平民职业。
-        fisher = SparkFactionApi.registerRole(FactionRoleDefinition.builder(FISHER_ID, FactionIds.CIVILIAN)
-                .color(FisherRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        fisher = SparkFactionApi.registerRole(civilian(FISHER_ID, FisherRules.COLOR).build());
         // Registered between the Angler and the Fiend (nothing may follow the Insider); an ordinary task-funded
         // civilian drawn like the Angler, with no appearance condition (D7). Not police, never a Witch-skill role.
         // 注册在钓鱼佬与魔人之间（内应之后不得再注册）；与钓鱼佬一样按普通平民抽取、依靠任务赚钱，无出现条件（D7）。
         // 不是警察，也不是魔女技能职业。
-        blind = SparkFactionApi.registerRole(FactionRoleDefinition.builder(BLIND_ID, FactionIds.CIVILIAN)
-                .color(BlindRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        blind = SparkFactionApi.registerRole(civilian(BLIND_ID, BlindRules.COLOR).build());
         // Appended last so existing registration order stays unchanged; a Wathe-native neutral (FAKE mood, no tasks),
         // drawn only in rounds with 18+ players (the same population test as Wathe's own player-count condition).
         // Never a Witch-skill role: kept out of isRegisteredSkillRole.
         // 追加在最后以保持既有注册顺序不变；Wathe 原生中立（伪装情绪、无任务），仅在 18 人及以上对局中抽取
         // （与 Wathe 自带人数条件的判断相同）。不是魔女技能职业：不加入 isRegisteredSkillRole。
-        fiend = SparkFactionApi.registerRole(FactionRoleDefinition.builder(FIEND_ID, FactionIds.NEUTRAL)
-                .color(FiendRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.NEUTRAL)
+        fiend = SparkFactionApi.registerRole(neutral(FIEND_ID, FiendRules.COLOR)
                 .appearanceCondition(context -> context.getTotalPlayerCount() >= FiendRules.MIN_PLAYERS)
                 .build());
+    }
+
+    private static void registerVigilanteVariantsFromUsec() {
         // USEC (fifth police variant): registered right before the Insider, because nothing may follow the Insider
         // (InsiderRegistrationContractTest), so only the Insider's own index shifts; the assassin-guess tail is re-sorted.
         // Civilian police profile with a 20 s sprint cap (twice the Vigilante's) and no appearance condition (Q11): it is
@@ -1116,34 +1006,17 @@ public final class SparkDlcRoleRegistry {
         // USEC（第五个警察变体）：注册在内应之前，因为内应之后不得再注册职业（InsiderRegistrationContractTest），
         // 因此只有内应自身的下标偏移；刺客猜测尾部会重新排序。平民警察参数，冲刺上限 20 秒（义警的两倍），
         // 无出现条件（Q11）：只通过共享的义警槽位抽取。不是魔女技能职业：不加入 isRegisteredSkillRole。
-        usec = SparkFactionApi.registerRole(FactionRoleDefinition.builder(USEC_ID, FactionIds.CIVILIAN)
-                .color(UsecRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(UsecRules.MAX_SPRINT_TICKS)
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
+        usec = SparkFactionApi.registerRole(civilianWithSprint(USEC_ID, UsecRules.COLOR, UsecRules.MAX_SPRINT_TICKS)
                 .build());
         // Registered after USEC, before the Recruit and the Insider (nothing may follow the Insider): the Judge/Emma
         // parameter set with no appearance condition, so it is drawn only through the shared Vigilante slots.
         // Loadout, economy and the duel live in roles/civilian/knight.
         // 注册在 USEC 之后、新兵与内应之前（内应之后不得再注册）：与法官、艾玛相同的参数且无出现条件，只通过共享义警警位抽取。
         // 开局装备、经济与决斗位于 roles/civilian/knight。
-        knight = SparkFactionApi.registerRole(FactionRoleDefinition.builder(KNIGHT_ID, FactionIds.CIVILIAN)
-                .color(KnightRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        knight = SparkFactionApi.registerRole(civilian(KNIGHT_ID, KnightRules.ROLE_COLOR).build());
         // Vigilante-equivalent police variant; loadout and full sanity live in roles/civilian/savior.
         // 与义警等同的警察变体；开局装备与恒满理智位于 roles/civilian/savior。
-        savior = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SAVIOR_ID, FactionIds.CIVILIAN)
-                .color(SaviorRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        savior = SparkFactionApi.registerRole(civilian(SAVIOR_ID, SaviorRules.ROLE_COLOR).build());
         // The Magic Apprentice (owner 2026-12-08, a StarRailExpress crossover): registered right after the Savior and
         // before the Stowaway, the Recruit and the Insider (nothing may follow the Insider). The Savior's civilian police
         // profile with no appearance condition, so it is drawn only through the shared Vigilante slots. Never a
@@ -1152,13 +1025,7 @@ public final class SparkDlcRoleRegistry {
         // 魔法学徒（所有者 2026-12-08，StarRailExpress 联动）：紧随救世主注册，在偷渡客、新兵与内应之前（内应之后不得再注册）。
         // 与救世主相同的平民警察参数且无出现条件，只通过共享义警警位抽取。不是魔女技能职业：不加入 isRegisteredSkillRole。
         // 开局法杖、金币与法术商店位于 roles/civilian/magicapprentice。
-        magicApprentice = SparkFactionApi.registerRole(FactionRoleDefinition.builder(MAGIC_APPRENTICE_ID,
-                        FactionIds.CIVILIAN)
-                .color(MagicApprenticeRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
+        magicApprentice = SparkFactionApi.registerRole(civilian(MAGIC_APPRENTICE_ID, MagicApprenticeRules.ROLE_COLOR)
                 .build());
         // The Maid Sakuya (owner 2026-12-08, the second StarRailExpress crossover): registered right after the Magic
         // Apprentice and before the Stowaway, the Recruit and the Insider (nothing may follow the Insider). A civilian
@@ -1169,13 +1036,13 @@ public final class SparkDlcRoleRegistry {
         // 女仆长咲夜（所有者 2026-12-08，第二个 StarRailExpress 联动）：紧随魔法学徒注册，在偷渡客、新兵与内应之前（内应之后不得再
         // 注册）。平民警察参数且无出现条件，只通过共享义警警位抽取；沿用 StarRailExpress 的数值：真实情绪、两倍平民体力（20 秒）、
         // 能看到时间。不是魔女技能职业：不加入 isRegisteredSkillRole。左轮、金币、商店与时停位于 roles/civilian/maidsakuya。
-        maidSakuya = SparkFactionApi.registerRole(FactionRoleDefinition.builder(MAID_SAKUYA_ID, FactionIds.CIVILIAN)
-                .color(MaidSakuyaRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 20))
+        maidSakuya = SparkFactionApi.registerRole(civilianWithSprint(MAID_SAKUYA_ID, MaidSakuyaRules.ROLE_COLOR,
+                        GameConstants.getInTicks(0, 20))
                 .canSeeTime(true)
-                .nativeWatheFaction(Faction.CIVILIAN)
                 .build());
+    }
+
+    private static void registerRivalBladesThroughDio() {
         // 对立双刃 Rival Blades (owner 2026-12-08, the third StarRailExpress crossover): registered right after the Maid
         // Sakuya and before the Stowaway, the Recruit and the Insider (nothing may follow the Insider). A Wathe-native
         // neutral with StarRailExpress's numbers: FAKE mood, unlimited sprint, sees the time, drawn only with at least
@@ -1185,12 +1052,8 @@ public final class SparkDlcRoleRegistry {
         // 再注册）。Wathe 原生中立，沿用 StarRailExpress 的数值：伪装情绪、无限体力、能看到时间，至少 MIN_PLAYERS 人时才抽取。
         // Wathe 以一个中立名额发放两人一组（与双面怜人相同）；配对、决斗与胜利位于 roles/neutral/rivalblades。不是魔女技能职业：
         // 不加入 isRegisteredSkillRole。
-        rivalBlades = SparkFactionApi.registerRole(FactionRoleDefinition.builder(RIVAL_BLADES_ID, FactionIds.NEUTRAL)
-                .color(RivalBladesRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
+        rivalBlades = SparkFactionApi.registerRole(neutral(RIVAL_BLADES_ID, RivalBladesRules.COLOR)
                 .canSeeTime(true)
-                .nativeWatheFaction(Faction.NEUTRAL)
                 .appearanceCondition(context -> context.getTotalPlayerCount() >= RivalBladesRules.MIN_PLAYERS)
                 .build());
         rivalBlades.setSpawnGroupSize(RivalBladesRules.SPAWN_GROUP_SIZE);
@@ -1220,21 +1083,10 @@ public final class SparkDlcRoleRegistry {
         // 之后不得再注册）。Wathe 原生杀手，沿用 StarRailExpress 的数值：伪装情绪、无限体力、能看到时间。召唤师至少 MIN_PLAYERS
         // 人时才抽取；猫娘杀手从不发放（只能由召唤师复活得到）。复活、狂暴、商店与保护位于 roles/killer/catnecromancer 与
         // roles/killer/catkiller。不是魔女技能职业：不加入 isRegisteredSkillRole。
-        catNecromancer = SparkFactionApi.registerRole(FactionRoleDefinition.builder(CAT_NECROMANCER_ID,
-                        FactionIds.KILLER)
-                .color(CatNecromancerRules.ROLE_COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
+        catNecromancer = SparkFactionApi.registerRole(killer(CAT_NECROMANCER_ID, CatNecromancerRules.ROLE_COLOR)
                 .appearanceCondition(context -> context.getTotalPlayerCount() >= CatNecromancerRules.MIN_PLAYERS)
                 .build());
-        catKiller = SparkFactionApi.registerRole(FactionRoleDefinition.builder(CAT_KILLER_ID, FactionIds.KILLER)
-                .color(CatKillerRules.ROLE_COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
+        catKiller = SparkFactionApi.registerRole(killer(CAT_KILLER_ID, CatKillerRules.ROLE_COLOR)
                 .appearanceCondition(context -> false)
                 .build());
         // 蕾米莉亚 Remilia, 大小姐的仆从 Remilia's Servant and 恶魔之妹 the Devil's Sister (owner 2026-12-09, the sixth
@@ -1252,29 +1104,14 @@ public final class SparkDlcRoleRegistry {
         // 蕾米莉亚的击杀产生）。恶魔之妹是独自获胜的 Wathe 原生中立，至少 MIN_PLAYERS 人时才抽取。各自的服务位于
         // role/killer/remilia、role/killer/remiliaservant 与 role/neutral/furandoru。不是魔女技能职业：不加入
         // isRegisteredSkillRole。
-        remilia = SparkFactionApi.registerRole(FactionRoleDefinition.builder(REMILIA_ID, FactionIds.KILLER)
-                .color(RemiliaRules.ROLE_COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
+        remilia = SparkFactionApi.registerRole(killer(REMILIA_ID, RemiliaRules.ROLE_COLOR)
                 .appearanceCondition(context -> context.getTotalPlayerCount() >= RemiliaRules.MIN_PLAYERS)
                 .build());
-        remiliaServant = SparkFactionApi.registerRole(FactionRoleDefinition.builder(REMILIA_SERVANT_ID,
-                        FactionIds.KILLER)
-                .color(RemiliaServantRules.ROLE_COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
+        remiliaServant = SparkFactionApi.registerRole(killer(REMILIA_SERVANT_ID, RemiliaServantRules.ROLE_COLOR)
                 .appearanceCondition(context -> false)
                 .build());
-        furandoru = SparkFactionApi.registerRole(FactionRoleDefinition.builder(FURANDORU_ID, FactionIds.NEUTRAL)
-                .color(FurandoruRules.ROLE_COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
+        furandoru = SparkFactionApi.registerRole(neutral(FURANDORU_ID, FurandoruRules.ROLE_COLOR)
                 .canSeeTime(true)
-                .nativeWatheFaction(Faction.NEUTRAL)
                 .appearanceCondition(context -> context.getTotalPlayerCount() >= FurandoruRules.MIN_PLAYERS)
                 .build());
         // 布袋鬼 the Sack Ghost (owner 2026-12-09, a StarRailExpress crossover role: StarRailExpress's
@@ -1288,12 +1125,7 @@ public final class SparkDlcRoleRegistry {
         // 偷渡客之前，此前的职业在 WatheRoles.ROLES 中的位置都不变。伪装情绪、无限冲刺、可见时间的 Wathe 原生杀手，24 人起
         // 才抽取（所有者 2026-12-12），且绝不与幽魂或敲钟人同局（互斥在幽魂注册之后接上；出现条件在抽取时才读取 specter 字段，
         // 与迪奥读取 jotaro 相同）。规则与服务位于 role/killer/sackghost。不是魔女技能职业：不加入 isRegisteredSkillRole。
-        sackGhost = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SACK_GHOST_ID, FactionIds.KILLER)
-                .color(SackGhostRules.ROLE_COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
+        sackGhost = SparkFactionApi.registerRole(killer(SACK_GHOST_ID, SackGhostRules.ROLE_COLOR)
                 .appearanceCondition(context -> SackGhostRules.canRandomSackGhostAppear(
                         context.totalPlayerCount(),
                         context.isRoleAssigned(specter),
@@ -1319,37 +1151,24 @@ public final class SparkDlcRoleRegistry {
         // 迪奥是只占一个杀手位的普通特殊杀手（所有者：“不再占用两个杀手位”），只要人数还能给搭档留一个座位就可抽到，且仅在
         // 承太郎启用时抽取；伪装情绪、无限冲刺、可见时间。两者都不是魔女技能职业：不加入 isRegisteredSkillRole。规则与服务位于
         // role/civilian/jotaro 与 role/killer/dio。
-        jotaro = SparkFactionApi.registerRole(FactionRoleDefinition.builder(JOTARO_ID, FactionIds.CIVILIAN)
-                .color(JotaroRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
+        jotaro = SparkFactionApi.registerRole(civilian(JOTARO_ID, JotaroRules.ROLE_COLOR)
                 .appearanceCondition(context -> false)
                 .build());
-        dio = SparkFactionApi.registerRole(FactionRoleDefinition.builder(DIO_ID, FactionIds.KILLER)
-                .color(DioRules.ROLE_COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
+        dio = SparkFactionApi.registerRole(killer(DIO_ID, DioRules.ROLE_COLOR)
                 .appearanceCondition(context -> DioJotaroPairingRules.canRandomDioAppear(
                         context.gameComponent().isRoleEnabled(jotaro),
                         context.totalPlayerCount()
                 ))
                 .build());
+    }
+
+    private static void registerStowawayThroughSpecter() {
         // Registered before the Recruit and the Insider (nothing may follow the Insider). A Wathe-native neutral with
         // tasks and fake mood, available at every player count. It never blocks any win; at round end a living Stowaway
         // joins the winning team, and a dead one loses.
         // 注册在新兵与内应之前（内应之后不得再注册）。有任务、伪装情绪的 Wathe 原生中立职业，任何人数都可出现。它不阻止
         // 任何胜利；回合结束时活着的偷渡客加入获胜阵营，死亡的偷渡客判负。
-        stowaway = SparkFactionApi.registerRole(FactionRoleDefinition.builder(STOWAWAY_ID, FactionIds.NEUTRAL)
-                .color(StowawayRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.NEUTRAL)
-                .build());
+        stowaway = SparkFactionApi.registerRole(neutral(STOWAWAY_ID, StowawayRules.COLOR).build());
         // Registered after the Stowaway and before the Recruit, so before every later civilian and the Insider
         // (nothing may follow the Insider). A Wathe-native neutral with tasks, real mood and passenger stamina,
         // available at every player count (PR #182 profile). It never wins and never blocks a win; its first committed
@@ -1370,26 +1189,14 @@ public final class SparkDlcRoleRegistry {
         // Blind, never through a police slot. Its knife, gun and penalty rules live in roles/civilian/recruit.
         // 注册在运动员、探索者、诺亚与内应之前（内应之后不得再注册）：只做任务的普通平民（没有商店），与钓鱼佬、盲人一样
         // 由 Wathe 平民分配抽取，从不占用警位。刀、枪与惩罚规则位于 roles/civilian/recruit。
-        recruit = SparkFactionApi.registerRole(FactionRoleDefinition.builder(RECRUIT_ID, FactionIds.CIVILIAN)
-                .color(RecruitRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        recruit = SparkFactionApi.registerRole(civilian(RECRUIT_ID, RecruitRules.ROLE_COLOR).build());
         // Registered after the Recruit, before the Discoverer, Noa and the Insider (nothing may follow the Insider): an
         // ordinary task civilian drawn by Wathe's civilian assignment, never through a police slot, with unlimited
         // stamina (-1). Its dash lives in roles/civilian/athlete. Never a Witch-skill role: kept out of
         // isRegisteredSkillRole.
         // 注册在新兵之后、探索者、诺亚与内应之前（内应之后不得再注册）：由 Wathe 平民分配抽取、从不占用警位的普通任务平民，体力无限
         // （-1）。冲刺位于 roles/civilian/athlete。不是魔女技能职业：不加入 isRegisteredSkillRole。
-        athlete = SparkFactionApi.registerRole(FactionRoleDefinition.builder(ATHLETE_ID, FactionIds.CIVILIAN)
-                .color(AthleteRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(-1)
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        athlete = SparkFactionApi.registerRole(civilianWithSprint(ATHLETE_ID, AthleteRules.COLOR, -1).build());
         // Registered after the Athlete, before Noa and the Insider (nothing may follow the Insider): an ordinary task
         // civilian drawn by Wathe's civilian assignment, never through a police slot. The plain civilian 10 s cap: the
         // 25% slower sprint drain is DiscovererSprintDrainMixin, not a bigger cap. Passives and shop live in
@@ -1397,13 +1204,7 @@ public final class SparkDlcRoleRegistry {
         // 注册在运动员之后、诺亚与内应之前（内应之后不得再注册）：由 Wathe 平民分配抽取的普通任务平民，从不占用警位。
         // 冲刺上限为普通平民的 10 秒：疾跑消耗慢 25% 由 DiscovererSprintDrainMixin 实现，而不是加大上限。
         // 被动与商店位于 roles/civilian/discoverer。
-        discoverer = SparkFactionApi.registerRole(FactionRoleDefinition.builder(DISCOVERER_ID, FactionIds.CIVILIAN)
-                .color(DiscovererRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        discoverer = SparkFactionApi.registerRole(civilian(DISCOVERER_ID, DiscovererRules.COLOR).build());
         // Registered after the Discoverer, before the Ragpicker and the Insider (nothing may follow the Insider):
         // 城崎诺亚, a task civilian drawn by Wathe's civilian assignment, never through a police slot. REAL mood is
         // required: her sanity picks the painting table and a -100% breakdown still kills her. Her painting, coins, shop
@@ -1411,25 +1212,13 @@ public final class SparkDlcRoleRegistry {
         // 注册在探索者之后、拾荒者与内应之前（内应之后不得再注册）：城崎诺亚，由 Wathe 平民分配抽取、从不占用警位的任务平民。
         // 必须是真实理智：她的理智决定作画结果表，-100% 的精神崩溃照样会杀死她。作画、金币、商店与击杀规则位于
         // roles/civilian/noa。不是魔女技能职业：不加入 isRegisteredSkillRole。
-        noa = SparkFactionApi.registerRole(FactionRoleDefinition.builder(NOA_ID, FactionIds.CIVILIAN)
-                .color(NoaRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        noa = SparkFactionApi.registerRole(civilian(NOA_ID, NoaRules.COLOR).build());
         // Ragpicker (拾荒者, PR #184): registered after Noa and before the Dominator and the Insider, since nothing may
         // follow the Insider (InsiderRegistrationContractTest). An ordinary civilian (REAL mood, passenger stamina, no
         // appearance condition) drawn by Wathe's civilian pass; never a police variant and never a Witch-skill role.
         // 拾荒者（PR #184）：注册在诺亚之后、支配者与内应之前，因为内应之后不得再注册（InsiderRegistrationContractTest）。
         // 普通平民（真实情绪、乘客体力、无出现条件），由 Wathe 平民分配抽取；既不是警察变体，也不是魔女技能职业。
-        ragpicker = SparkFactionApi.registerRole(FactionRoleDefinition.builder(RAGPICKER_ID, FactionIds.CIVILIAN)
-                .color(JunkerRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        ragpicker = SparkFactionApi.registerRole(civilian(RAGPICKER_ID, JunkerRules.COLOR).build());
         // Dominator (支配者, PR #192): a killer with Wathe's Killer profile (FAKE mood, unlimited sprint, round clock)
         // whose shared ability key (G) marks a player through walls and then forces that player to fire one shot;
         // the runtime lives in roles/killer/dominator, mixin/dominator and client/dominator (CONTEXT.md). Registered
@@ -1440,13 +1229,7 @@ public final class SparkDlcRoleRegistry {
         // 玩家，随后强制该玩家开一枪；运行时位于 roles/killer/dominator、mixin/dominator 与 client/dominator（见 CONTEXT.md）。
         // 注册在拾荒者之后、会计与内应之前（内应之后不得再注册）。默认单人分配组使它只占一个杀手位、每局至多一人，与忍者
         // 相同。不是魔女技能职业，也不进入 gui.sparkdlc.skills 面板。
-        dominator = SparkFactionApi.registerRole(FactionRoleDefinition.builder(DOMINATOR_ID, FactionIds.KILLER)
-                .color(DominatorRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
-                .build());
+        dominator = SparkFactionApi.registerRole(killer(DOMINATOR_ID, DominatorRules.COLOR).build());
         // Accountant (会计, PR #195): registered after the Dominator, right before the Insider (nothing may follow the
         // Insider, InsiderRegistrationContractTest), so only the Insider's own index shifts. An ordinary task civilian
         // (REAL mood, passenger stamina, no clock, no appearance condition) drawn by Wathe's civilian pass; never a
@@ -1456,13 +1239,7 @@ public final class SparkDlcRoleRegistry {
         // 内应自身的下标改变。普通任务平民（真实情绪、乘客体力、不可见回合时间、无出现条件），由 Wathe 平民分配抽取；
         // 不是警察变体，不是魔女技能职业（不加入 isRegisteredSkillRole），也不进入 gui.sparkdlc.skills 面板。
         // 金币、商店与存折位于 roles/civilian/accountant。
-        accountant = SparkFactionApi.registerRole(FactionRoleDefinition.builder(ACCOUNTANT_ID, FactionIds.CIVILIAN)
-                .color(AccountantRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        accountant = SparkFactionApi.registerRole(civilian(ACCOUNTANT_ID, AccountantRules.COLOR).build());
         // 夏目安安 Natsume Anan (PR #194): killer hypnotist, registered with the author's fork parameters (KILLER,
         // REAL mood, round clock) except stamina, unlimited since PR #30 (it was the fork's 8 s sprint cap). It follows
         // the Accountant (as in the fork) and sits right before the Insider, since nothing may follow the Insider, so
@@ -1488,12 +1265,7 @@ public final class SparkDlcRoleRegistry {
         // 无出现条件），由 Wathe 平民分配抽取；不是警察变体（不在 PoliceRoles 与警察 VARIANT_IDS 池中），不是魔女技能职业
         // （不加入 isRegisteredSkillRole），也不进入 gui.sparkdlc.skills 面板。金币、商店、装备与烟雾位于
         // roles/civilian/bear。
-        bear = SparkFactionApi.registerRole(FactionRoleDefinition.builder(BEAR_ID, FactionIds.CIVILIAN)
-                .color(BearRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(UsecRules.MAX_SPRINT_TICKS)
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
+        bear = SparkFactionApi.registerRole(civilianWithSprint(BEAR_ID, BearRules.COLOR, UsecRules.MAX_SPRINT_TICKS)
                 .build());
         // Specter (PR #207): a killer (native Wathe KILLER, FAKE mood, unlimited sprint, round clock),
         // registered after BEAR and right before the Insider, which stays last; skills and state live in
@@ -1501,12 +1273,7 @@ public final class SparkDlcRoleRegistry {
         // 幽魂（PR #207）：杀手（原生 Wathe KILLER、虚假理智、无限体力、可见回合时间），注册在 BEAR 之后、
         // 内应之前，内应仍为最后一个；技能与状态位于 roles/killer/specter（见 CONTEXT.md）。不是魔女技能职业：不加入
         // isRegisteredSkillRole。
-        specter = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SPECTER_ID, FactionIds.KILLER)
-                .color(SpecterRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
+        specter = SparkFactionApi.registerRole(killer(SPECTER_ID, SpecterRules.COLOR)
                 .appearanceCondition(context -> !context.isRoleAssigned(sackGhost))
                 .build());
         // 布袋鬼 the Sack Ghost is mutually exclusive with the Specter and the Bell Ringer (owner 2026-12-12); the
@@ -1517,6 +1284,9 @@ public final class SparkDlcRoleRegistry {
         // （双向），双选模式 DualSelectOffers 读取同一集合；出现条件覆盖抽取前被强制指定的职业。
         sackGhost.addMutualExclusion(specter);
         sackGhost.addMutualExclusion(bellRinger);
+    }
+
+    private static void registerMediumAndCharon() {
         // Medium (通灵师, 2026-11-10): registered after the Specter, before the Charon and the Insider (nothing may follow
         // the Insider, InsiderRegistrationContractTest), so only the Insider's own index shifts. An ordinary task
         // civilian (REAL mood, passenger stamina, no round clock, no appearance condition) drawn by Wathe's civilian
@@ -1527,13 +1297,7 @@ public final class SparkDlcRoleRegistry {
         // 因此只有内应自身的下标改变。普通任务平民（真实情绪、乘客体力、不可见回合时间、无出现条件），由 Wathe 平民
         // 分配抽取；不是警察变体，不是魔女技能职业（不加入 isRegisteredSkillRole）。技能（共享技能键上的通灵、
         // 职业技能 2 上的幽灵的加护、背包界面里的招魂）与任务金币位于 roles/civilian/medium；信件/标题文本仍沿用 Wathe 平民措辞。
-        medium = SparkFactionApi.registerRole(FactionRoleDefinition.builder(MEDIUM_ID, FactionIds.CIVILIAN)
-                .color(MediumRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        medium = SparkFactionApi.registerRole(civilian(MEDIUM_ID, MediumRules.COLOR).build());
         // The Charon (PR #202) and its Lost Soul: registered after the Medium and right before the Insider, which stays
         // last (InsiderRegistrationContractTest), so only the Insider's own index shifts. A Wathe-native neutral with
         // the Fiend's stance (FAKE mood, no tasks, no round clock), drawn from MIN_PLAYERS up. The pardon, the ferry,
@@ -1543,24 +1307,17 @@ public final class SparkDlcRoleRegistry {
         // 因此只有内应自身的下标改变。原生 Wathe 中立，参数与魔人相同（虚假情绪、无任务、不可见回合时间），人数达到
         // MIN_PLAYERS 起才抽取。宽恕、摆渡、标记、假死与亡魂时刻位于 roles/neutral/ferryman。均不是魔女技能职业：不加入
         // isRegisteredSkillRole。
-        ferryman = SparkFactionApi.registerRole(FactionRoleDefinition.builder(FERRYMAN_ID, FactionIds.NEUTRAL)
-                .color(FerrymanRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.NEUTRAL)
+        ferryman = SparkFactionApi.registerRole(neutral(FERRYMAN_ID, FerrymanRules.COLOR)
                 .appearanceCondition(context -> context.getTotalPlayerCount() >= FerrymanRules.MIN_PLAYERS)
                 .build());
         // Lost Soul: never drawn on its own; the Soul Moment assigns it to the players whose bodies the Charon ferried.
         // 迷失的灵魂：从不单独抽取；亡魂时刻把它分配给卡戎摆渡过其遗体的玩家。
-        lostSoul = SparkFactionApi.registerRole(FactionRoleDefinition.builder(LOST_SOUL_ID, FactionIds.NEUTRAL)
-                .color(0x7FB2C9)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.NEUTRAL)
+        lostSoul = SparkFactionApi.registerRole(neutral(LOST_SOUL_ID, 0x7FB2C9)
                 .appearanceCondition(context -> false)
                 .build());
+    }
+
+    private static void registerManaRolesFromHanna() {
         // 远野汉娜 Tono Hanna (PR #212, reworked in review 2026-11-11): registered after the Lost Soul and before
         // 橘雪莉 (PR #206), 二阶堂希罗 and the Insider, which stays last (nothing may follow the Insider,
         // InsiderRegistrationContractTest), so only the later indices shift. An ordinary task civilian (REAL mood: the
@@ -1573,13 +1330,7 @@ public final class SparkDlcRoleRegistry {
         // 浮游惩罚扣的是真实理智；乘客体力、不可见回合时间、无出现条件），由 Wathe 平民分配抽取；不是警察变体。浮游、金币、
         // 商店与物品位于 roles/civilian/hanna。她使用共享魔力池（WitchManaRules），但不是魔女技能职业：不加入
         // isRegisteredSkillRole，因此既不会获得魔女技能，也不会出现魔女技能面板。
-        hanna = SparkFactionApi.registerRole(FactionRoleDefinition.builder(HANNA_ID, FactionIds.CIVILIAN)
-                .color(HannaRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        hanna = SparkFactionApi.registerRole(civilian(HANNA_ID, HannaRules.COLOR).build());
         // 橘雪莉 Tachibana Sherry (PR #206): registered after Tono Hanna and before 二阶堂希罗 and the Insider, which
         // stays last (InsiderRegistrationContractTest), so only the later indices shift. An ordinary task civilian
         // (REAL mood, 1.5x passenger stamina, no round clock, no appearance condition) drawn by Wathe's civilian pass;
@@ -1591,12 +1342,8 @@ public final class SparkDlcRoleRegistry {
         // 抽取；不是警察变体。属于魔力职业（WitchManaRules）并拥有自己的巨力魔法，但不是魔女技能职业：不加入
         // isRegisteredSkillRole，也不进入魔女技能面板（AGENTS.md 面板规则）。技能、金币、徽章与揭示位于
         // roles/civilian/sherry；信件/标题文本沿用 Wathe 平民措辞。
-        sherry = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SHERRY_ID, FactionIds.CIVILIAN)
-                .color(SherryRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(SherryRules.MAX_SPRINT_TICKS)
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
+        sherry = SparkFactionApi.registerRole(civilianWithSprint(SHERRY_ID, SherryRules.COLOR,
+                        SherryRules.MAX_SPRINT_TICKS)
                 .build());
         // 二阶堂希罗 Nikaido Hiro (2026-11-11): a killer with the Specter's profile (native Wathe KILLER,
         // FAKE mood, unlimited sprint, round clock), one killer slot, no appearance condition (drawn at any player
@@ -1610,13 +1357,7 @@ public final class SparkDlcRoleRegistry {
         // InsiderRegistrationContractTest），因此只有内应自身的下标改变。技能、商店与状态位于 roles/killer/hiro，绳索位于
         // item/rope（见 CONTEXT.md）。魔力沿用巫女的数值（mana/WitchManaRules），但不是魔女技能职业：不加入
         // isRegisteredSkillRole，也不进入 gui.sparkdlc.skills 面板。
-        nikaidoHiro = SparkFactionApi.registerRole(FactionRoleDefinition.builder(NIKAIDO_HIRO_ID, FactionIds.KILLER)
-                .color(HiroRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(-1)
-                .canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER)
-                .build());
+        nikaidoHiro = SparkFactionApi.registerRole(killer(NIKAIDO_HIRO_ID, HiroRules.COLOR).build());
         // 泽渡可可 Sawatari Koko (PR #223, rebuilt in review 2026-11-13): a Wathe-native neutral with fake tasks (FAKE
         // mood), passenger stamina and no round clock, drawn at any player count. Registered after 二阶堂希罗 and right
         // before the Insider, which stays last (InsiderRegistrationContractTest), so only the Insider's own index
@@ -1635,6 +1376,9 @@ public final class SparkDlcRoleRegistry {
                 .canSeeTime(false)
                 .nativeWatheFaction(Faction.NEUTRAL)
                 .build());
+    }
+
+    private static void registerCriminalReasonerThroughCommander() {
         // 犯罪推理学家 Criminal Reasoner (PR #228): a Wathe-native neutral with fake tasks (FAKE mood), passenger
         // stamina and no round clock. Registered after 泽渡可可 and before the Insider, which stays last
         // (InsiderRegistrationContractTest). Menu, invisibility, key and win live in roles/neutral/criminalreasoner
@@ -1662,14 +1406,7 @@ public final class SparkDlcRoleRegistry {
         // InsiderRegistrationContractTest），因此只有内应自身的下标改变。普通任务平民（真实理智、乘客体力、不可见回合时间、
         // 无出现条件），由 Wathe 平民分配抽取；不是警察变体，不是魔女技能职业（不加入 isRegisteredSkillRole），也不
         // 进入 gui.sparkdlc.skills 面板。推荐、任务收入、任务单与下一任务被动位于 roles/civilian/planner。
-        plannerMaster = SparkFactionApi.registerRole(FactionRoleDefinition.builder(PLANNER_MASTER_ID,
-                        FactionIds.CIVILIAN)
-                .color(PlannerRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        plannerMaster = SparkFactionApi.registerRole(civilian(PLANNER_MASTER_ID, PlannerRules.COLOR).build());
         // 狮身豪 Sphinx Hao (2026-11-17): the second Team Jiahao member (native Wathe JIAHAO) with the Insider's profile
         // (FAKE mood with fake tasks, civilian stamina, round clock). Registered right before the Insider, which stays last
         // (InsiderRegistrationContractTest), so only the Insider's own index shifts. Never drawn by a Wathe pass: the
@@ -1682,11 +1419,7 @@ public final class SparkDlcRoleRegistry {
         // 从不由 Wathe 分配抽取：嘉豪阵营先抽黑警，再从启用的内应、狮身豪、狙击手中等概率抽取同伴
         // （JiahaoThirdFactionLineup）。不加入 PoliceRoles（只有公共频道平板，没有警用频道）；不是魔女技能职业（不加入 isRegisteredSkillRole，
         // 也不进入 gui.sparkdlc.skills 面板）。技能、豪度值、商店与钥匙位于 roles/neutral/sphinxhao。
-        sphinxHao = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SPHINX_HAO_ID, SparkDlcFactions.JIAHAO)
-                .color(SphinxHaoRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(true)
+        sphinxHao = SparkFactionApi.registerRole(jiahao(SPHINX_HAO_ID, SphinxHaoRules.COLOR)
                 .appearanceCondition(context -> false)
                 .build());
         // The Sniper (owner 2026-11-17) is another Team Jiahao member (native Wathe JIAHAO) with the Corrupt Cop's
@@ -1697,11 +1430,7 @@ public final class SparkDlcRoleRegistry {
         // 狙击手（所有者 2026-11-17）是另一名嘉豪阵营成员（原生 Wathe JIAHAO），参数与黑警相同，注册在狮身豪之后、紧挨内应之前，
         // 使内应仍是最后一项（InsiderRegistrationContractTest）。嘉豪阵营可随机抽到狙击手；强制指定的狙击手也占用黑警旁的同伴席位（JiahaoThirdFactionLineup）。不是魔女技能职业：不加入
         // isRegisteredSkillRole。
-        sniper = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SNIPER_ID, SparkDlcFactions.JIAHAO)
-                .color(SniperRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(true)
+        sniper = SparkFactionApi.registerRole(jiahao(SNIPER_ID, SniperRules.COLOR)
                 .appearanceCondition(context -> false)
                 .build());
         // 水果贩 Fruit Vendor (owner 2026-11-28, PR #16): registered right after the Sniper and right before the Insider,
@@ -1715,29 +1444,22 @@ public final class SparkDlcRoleRegistry {
         // CIVILIAN，因此在 Wathe 的胜负判定中算作好人；真实理智、乘客体力、不可见回合时间、无出现条件），由 Wathe 平民分配
         // 抽取；不是警察变体，不是魔女技能职业（不加入 isRegisteredSkillRole）。商店、金币与香蕉皮位于
         // role/civilian/fruitvendor。
-        fruitVendor = SparkFactionApi.registerRole(FactionRoleDefinition.builder(FRUIT_VENDOR_ID, FactionIds.CIVILIAN)
-                .color(FruitVendorRules.COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        fruitVendor = SparkFactionApi.registerRole(civilian(FRUIT_VENDOR_ID, FruitVendorRules.COLOR).build());
         DualFacedRoles.register();
         XiaKe.registerRole();
         // 巨幕 Dream (PR #21): an ordinary killer (FAKE mood, round clock), registered after XiaKe and before the Commander
         // and the Insider, which stays last (InsiderRegistrationContractTest), so only the Insider's own index shifts.
         // 巨幕（PR #21）：普通杀手（伪装情绪、可见回合时间），注册在侠客之后、指挥官与内应之前（内应仍为最后一个，
         // InsiderRegistrationContractTest），因此只有内应自身的下标改变。
-        dream = SparkFactionApi.registerRole(FactionRoleDefinition.builder(DreamRole.ID, FactionIds.KILLER)
-                .color(0x4EBA12).moodType(Role.MoodType.FAKE).canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER).build());
+        dream = SparkFactionApi.registerRole(killer(DreamRole.ID, 0x4EBA12).build());
         // The Commander (PR #21): a killer (FAKE mood, round clock) registered after XiaKe and the Dream, right before the
         // Insider (nothing may follow the Insider), so only the Insider's own index shifts.
         // 指挥官（PR #21）：杀手职业（伪装情绪、可见回合时间），注册在侠客与巨幕之后、紧挨内应之前（内应之后不得再注册），
         // 因此只有内应自身的下标改变。
-        commander = SparkFactionApi.registerRole(FactionRoleDefinition.builder(CommanderRole.ID, FactionIds.KILLER)
-                .color(CommanderRole.COLOR).moodType(Role.MoodType.FAKE).canSeeTime(true)
-                .nativeWatheFaction(Faction.KILLER).build());
+        commander = SparkFactionApi.registerRole(killer(CommanderRole.ID, CommanderRole.COLOR).build());
+    }
+
+    private static void registerStarRailCivilians() {
         // The Barbarian (owner 2026-12-09, StarRailExpress's 野人): an ordinary task civilian with the Fruit Vendor's
         // profile (native Wathe CIVILIAN, real mood, passenger stamina, no round clock, no appearance condition), drawn
         // by Wathe's civilian pass; registered after the Commander and right before the Insider, which stays last, so
@@ -1746,13 +1468,7 @@ public final class SparkDlcRoleRegistry {
         // 野人（所有者 2026-12-09，残月的野人）：普通任务平民，参数与水果商相同（原生 Wathe CIVILIAN、真实理智、乘客体力、不可见
         // 回合时间、无出现条件），由 Wathe 平民分配抽取；注册在指挥官之后、紧挨内应之前（内应仍为最后一个），因此只有内应自身的下标
         // 改变。不是警察变体，不是魔女技能职业。魔了形态与烟雾吐息位于 role/civilian/barbarian。
-        barbarian = SparkFactionApi.registerRole(FactionRoleDefinition.builder(BARBARIAN_ID, FactionIds.CIVILIAN)
-                .color(BarbarianRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        barbarian = SparkFactionApi.registerRole(civilian(BARBARIAN_ID, BarbarianRules.ROLE_COLOR).build());
         // The Tomato Head (owner 2026-12-09, StarRailExpress's 特码头): an ordinary task civilian with the Barbarian's
         // profile, drawn by Wathe's civilian pass; registered after the Barbarian and right before the Insider, which
         // stays last, so only the Insider's own index shifts. Not a police variant, never a Witch-skill role. The
@@ -1761,13 +1477,7 @@ public final class SparkDlcRoleRegistry {
         // 特码头（所有者 2026-12-09，残月的特码头）：普通任务平民，参数与野人相同，由 Wathe 平民分配抽取；注册在野人之后、紧挨内应
         // 之前（内应仍为最后一个），因此只有内应自身的下标改变。不是警察变体，不是魔女技能职业。击退、变身与西红柿形态位于
         // role/civilian/tomatohead；西红柿是不属于任何职业的物品（item/tomato）。
-        tomatoHead = SparkFactionApi.registerRole(FactionRoleDefinition.builder(TOMATO_HEAD_ID, FactionIds.CIVILIAN)
-                .color(TomatoHeadRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        tomatoHead = SparkFactionApi.registerRole(civilian(TOMATO_HEAD_ID, TomatoHeadRules.ROLE_COLOR).build());
         // The Priest (owner 2026-12-09, StarRailExpress's 神父): a civilian no pass ever deals (the appearance condition
         // is always false). The only way in is the conversion of a living Time Keeper who holds the hidden trait
         // 神的使命 (role/civilian/priest/PriestConversion). StarRailExpress's numbers: REAL mood, unlimited sprint, sees
@@ -1776,13 +1486,9 @@ public final class SparkDlcRoleRegistry {
         // 神父（所有者 2026-12-09，残月的神父）：任何分配都不会发放的平民（出场条件恒为 false）。唯一的途径是持有隐藏词条
         // “神的使命”的存活计时员的转变（role/civilian/priest/PriestConversion）。数值与残月相同：真实理智、无限体力、可见对局
         // 时钟。注册在特码头之后、紧挨内应之前（内应仍为最后一个），因此只有内应自身的下标改变。不是警察变体，不是魔女技能职业。
-        priest = SparkFactionApi.registerRole(FactionRoleDefinition.builder(PRIEST_ID, FactionIds.CIVILIAN)
-                .color(PriestRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(-1)
+        priest = SparkFactionApi.registerRole(civilianWithSprint(PRIEST_ID, PriestRules.ROLE_COLOR, -1)
                 .canSeeTime(true)
                 .appearanceCondition(context -> false)
-                .nativeWatheFaction(Faction.CIVILIAN)
                 .build());
         // The Decree Mage (owner 2026-12-09, StarRailExpress's 律令法师): an ordinary task civilian with the Tomato
         // Head's profile, drawn by Wathe's civilian pass; registered after the Priest and right before the
@@ -1791,13 +1497,10 @@ public final class SparkDlcRoleRegistry {
         // 律令法师（所有者 2026-12-09，残月的律令法师）：普通任务平民，参数与特码头相同，由 Wathe 平民分配抽取；注册在神父之后、
         // 紧挨内应之前（内应仍为最后一个），因此只有内应自身的下标改变。不是警察变体，不是魔女技能职业。律令、领域与施放位于
         // role/civilian/decreemage。
-        decreeMage = SparkFactionApi.registerRole(FactionRoleDefinition.builder(DECREE_MAGE_ID, FactionIds.CIVILIAN)
-                .color(DecreeMageRules.ROLE_COLOR)
-                .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(false)
-                .nativeWatheFaction(Faction.CIVILIAN)
-                .build());
+        decreeMage = SparkFactionApi.registerRole(civilian(DECREE_MAGE_ID, DecreeMageRules.ROLE_COLOR).build());
+    }
+
+    private static void registerInsider() {
         // Appended last so existing registration order stays unchanged; a Team Jiahao member (native Wathe JIAHAO) with
         // the Corrupt Cop's profile (FAKE mood with tasks, civilian stamina, round clock). Never drawn by a Wathe pass:
         // the third-faction draw deals it beside the Corrupt Cop when Team Jiahao has a second slot
@@ -1805,13 +1508,58 @@ public final class SparkDlcRoleRegistry {
         // 追加在最后以保持既有注册顺序不变；嘉豪阵营成员（原生 Wathe JIAHAO），参数与黑警相同（伪装情绪但有任务、平民体力、
         // 可见回合时间）。从不由 Wathe 分配抽取：嘉豪阵营有第二个名额时，由第三阵营抽取与黑警一起发放
         //（JiahaoThirdFactionLineup，所有者 2026-11-16）。不是魔女技能职业：不加入 isRegisteredSkillRole。
-        insider = SparkFactionApi.registerRole(FactionRoleDefinition.builder(INSIDER_ID, SparkDlcFactions.JIAHAO)
-                .color(InsiderRules.COLOR)
-                .moodType(Role.MoodType.FAKE)
-                .maxSprintTime(GameConstants.getInTicks(0, 10))
-                .canSeeTime(true)
+        insider = SparkFactionApi.registerRole(jiahao(INSIDER_ID, InsiderRules.COLOR)
                 .appearanceCondition(context -> false)
                 .build());
+    }
+
+    private static FactionRoleDefinition.Builder civilian(Identifier id, int color) {
+        return civilianWithSprint(id, color, GameConstants.getInTicks(0, 10));
+    }
+
+    private static FactionRoleDefinition.Builder civilianWithSprint(Identifier id, int color, int maxSprintTicks) {
+        return FactionRoleDefinition.builder(id, FactionIds.CIVILIAN)
+                .color(color)
+                .moodType(Role.MoodType.REAL)
+                .maxSprintTime(maxSprintTicks)
+                .canSeeTime(false)
+                .nativeWatheFaction(Faction.CIVILIAN);
+    }
+
+    private static FactionRoleDefinition.Builder killer(Identifier id, int color) {
+        return FactionRoleDefinition.builder(id, FactionIds.KILLER)
+                .color(color)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.KILLER);
+    }
+
+    private static FactionRoleDefinition.Builder neutral(Identifier id, int color) {
+        return FactionRoleDefinition.builder(id, FactionIds.NEUTRAL)
+                .color(color)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(false)
+                .nativeWatheFaction(Faction.NEUTRAL);
+    }
+
+    // Leave the native bucket at NONE: FactionRoleCatalog resolves each third faction's own Wathe constant.
+    // 原生阵营保留 NONE，由 FactionRoleCatalog 解析各第三阵营自己的 Wathe 常量。
+    private static FactionRoleDefinition.Builder witch(Identifier id, int color) {
+        return FactionRoleDefinition.builder(id, SparkDlcFactions.WITCH)
+                .color(color)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true);
+    }
+
+    private static FactionRoleDefinition.Builder jiahao(Identifier id, int color) {
+        return FactionRoleDefinition.builder(id, SparkDlcFactions.JIAHAO)
+                .color(color)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(GameConstants.getInTicks(0, 10))
+                .canSeeTime(true);
     }
 
     private static void registerNativeWatheRoles() {

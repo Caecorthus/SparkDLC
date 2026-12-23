@@ -1,8 +1,8 @@
 package dev.caecorthus.sparkdlc.role.civilian.knight;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.doctor4t.wathe.api.Role;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.index.WatheDataComponentTypes;
 import dev.doctor4t.wathe.index.WatheItems;
@@ -28,11 +28,7 @@ public final class KnightFeatureService {
             return;
         }
         registered = true;
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                grantRoundStartLoadouts(serverWorld, game);
-            }
-        });
+        ServerRoundStart.registerDefault(KnightFeatureService::grantRoundStartLoadouts);
     }
 
     static void grantRoundStartLoadouts(ServerWorld world, GameWorldComponent game) {

@@ -51,15 +51,19 @@ public final class MagicianPlaybackManager {
     public static void init() {
         if (initialized) return;
         initialized = true;
-        // The puppet is discarded even when its owner went offline, so a finished timeline never leaves a puppet behind.
-        // A replayed action that ended this very puppet (endPuppet) already removed and finished it.
-        // 即使主人已离线也会移除皮套，播放结束后不会遗留皮套。回放动作若已结束该皮套（endPuppet），则它已被移除并收尾。
+        // A replayed action can end or replace this playback. Only finish the same session, then let removeIf
+        // remove it conditionally. Even an offline owner's puppet must go.
+        // 回放动作可能结束或替换本次播放。只对原会话收尾，再由 removeIf 按原值移除。主人离线也要移除皮套。
         ServerTickEvents.END_SERVER_TICK.register(server -> ACTIVE.entrySet().removeIf(e -> {
             Active active = e.getValue();
-            if (!active.tick() || ACTIVE.get(e.getKey()) != active) return false;
+            if (!active.tick() || ACTIVE.get(e.getKey()) != active) {
+                return false;
+            }
             active.entity.discard();
             ServerPlayerEntity owner = server.getPlayerManager().getPlayer(e.getKey());
-            if (owner != null) finish(owner, false, MagicianReplayEvents.PLAYBACK_FINISHED, null);
+            if (owner != null) {
+                finish(owner, MagicianReplayEvents.PLAYBACK_FINISHED, null);
+            }
             return true;
         }));
         // A held puppet that was removed by anything (its chunk, a kill command) leaves the table; its host notices on
@@ -78,31 +82,54 @@ public final class MagicianPlaybackManager {
             if (recording != null) READY.put(p.getUuid(), recording);
         }
     }
+
     public static void startPlayback(ServerPlayerEntity owner) {
-        MagicianPlayerComponent c=MagicianPlayerComponent.KEY.get(owner);
-        RecordingData recording = RecordingData.from(c);
-        if (recording == null) recording = READY.get(owner.getUuid());
-        // 组件 transient 列表已被清空时，从录制完成快照恢复；两者都没有才算真正不可播放。
-        if (recording == null || c.cooldownTicks() > 0) return;
-        Active old=ACTIVE.remove(owner.getUuid()); if (old != null) old.entity.discard();
-        MagicianReplayFrame first=recording.frames().getFirst();
-        MagicianPlaybackEntity entity=new MagicianPlaybackEntity(SparkDlcEntities.magicianPlayback(), owner.getServerWorld());
-        entity.setIdentity(owner.getUuid(), c.selectedTarget(), c.selectedName());
-        MagicianPuppetBodySize.copyOnto(entity, owner.getServerWorld(), c.selectedTarget()); first.applyTo(entity);
-        MagicianPlaybackFakePlayer proxy=new MagicianPlaybackFakePlayer(owner.getServerWorld(), new GameProfile(owner.getUuid(), "[MagicianReplay]"), owner.getUuid(), c.selectedTarget(), c.selectedName()); first.applyToProxy(proxy);
-        if (!owner.getServerWorld().spawnEntity(entity)) return;
-        ACTIVE.put(owner.getUuid(), new Active(owner,c,entity,proxy,recording.frames(),recording.actions())); c.beginPlaying(recording.frames().size());
-        READY.remove(owner.getUuid());
+        MagicianPlayerComponent state = MagicianPlayerComponent.KEY.get(owner);
+        if (state.cooldownTicks() > 0) {
+            return;
+        }
+        // CCA may have cleared the transient lists. Keep the cached recording until the puppet actually spawns.
+        // 组件 transient 列表已被清空时，从录制完成快照恢复；两者都没有才算真正不可播放。生成成功后才消费缓存。
+        UUID id = owner.getUuid();
+        RecordingData recording = RecordingData.from(state);
+        if (recording == null) {
+            recording = READY.get(id);
+        }
+        if (recording == null) {
+            return;
+        }
+        discard(ACTIVE.remove(id));
+        Active playback = Active.spawn(owner, state, recording);
+        if (playback == null) {
+            return;
+        }
+        ACTIVE.put(id, playback);
+        state.beginPlaying(playback.remaining());
+        READY.remove(id);
         NbtCompound data = new NbtCompound();
-        putPlayerReference(data, "disguise_player", "disguise_name", c.selectedTarget(), c.selectedName());
+        putPlayerReference(data, "disguise_player", "disguise_name", state.selectedTarget(), state.selectedName());
         GameRecordManager.recordGlobalEvent(owner.getServerWorld(), MagicianReplayEvents.PLAYBACK_STARTED, owner, data);
     }
-    public static int remaining(net.minecraft.entity.player.PlayerEntity p) { Active a=ACTIVE.get(p.getUuid()); return a==null?0:Math.max(0,a.frames.size()-a.index); }
+
+    public static int remaining(PlayerEntity player) {
+        Active active = ACTIVE.get(player.getUuid());
+        return active == null ? 0 : active.remaining();
+    }
     public static boolean hasCachedRecording(PlayerEntity player) { return READY.containsKey(player.getUuid()); }
     public static void clearCachedRecording(PlayerEntity player) { READY.remove(player.getUuid()); }
     public static MagicianPlaybackEntity find(Object e) { return e instanceof MagicianPlaybackEntity p?p:null; }
-    public static void stopPlaybackSilently(net.minecraft.entity.player.PlayerEntity p) { if (p instanceof ServerPlayerEntity sp) stop(sp, true, null, MagicianReplayEvents.PLAYBACK_FINISHED, null, null, null); }
-    public static void stopPlaybackEarly(ServerPlayerEntity owner) { stop(owner, false, null, MagicianReplayEvents.PLAYBACK_STOPPED_EARLY, null, null, null); }
+    public static void stopPlaybackSilently(PlayerEntity player) {
+        if (player instanceof ServerPlayerEntity owner && discardForStop(owner)) {
+            MagicianPlayerComponent.KEY.get(owner).finishPlaying(false);
+        }
+    }
+
+    public static void stopPlaybackEarly(ServerPlayerEntity owner) {
+        if (discardForStop(owner)) {
+            finish(owner, MagicianReplayEvents.PLAYBACK_STOPPED_EARLY, null);
+        }
+    }
+
     /**
      * Role loss of an owner who is no longer alive in survival (a death that converts into a Wraith): ends the live
      * puppet through the same path, with the same {@code PLAYBACK_FINISHED} replay line, that the playback tick gives
@@ -113,7 +140,11 @@ public final class MagicianPlaybackManager {
      * {@code PLAYBACK_FINISHED} 回放行。否则，先于该播放刻执行的转化会无声地结束皮套，回放中就会出现一次只有开始、没有结束
      * 的播放。主人仍存活或没有进行中的播放时不做任何事。
      */
-    public static void finishPlaybackOfDeadOwner(ServerPlayerEntity owner) { if (!GameFunctions.isPlayerAliveAndSurvival(owner)) stop(owner, false, null, MagicianReplayEvents.PLAYBACK_FINISHED, null, null, null); }
+    public static void finishPlaybackOfDeadOwner(ServerPlayerEntity owner) {
+        if (!GameFunctions.isPlayerAliveAndSurvival(owner) && discardForStop(owner)) {
+            finish(owner, MagicianReplayEvents.PLAYBACK_FINISHED, null);
+        }
+    }
 
     /**
      * Whether this puppet is a live, running playback (server only). A discarded puppet or one whose timeline already
@@ -236,7 +267,14 @@ public final class MagicianPlaybackManager {
         if (attacker != null && !attacker.getUuid().equals(owner.getUuid())) {
             PlayerShopComponent.KEY.get(owner).addToBalance(MagicianConstants.FORCED_END_REWARD_COINS);
         }
-        stop(owner, false, puppet, MagicianReplayEvents.PLAYBACK_FORCED_END, attacker, weaponName, deathReason);
+        Active removed = ACTIVE.remove(owner.getUuid());
+        if (wasPlaying(owner, removed)) {
+            if (removed != null && deathReason != null) {
+                spawnCorpse(owner, puppet, deathReason);
+            }
+            discard(removed);
+            finish(owner, MagicianReplayEvents.PLAYBACK_FORCED_END, forcedEndData(puppet, attacker, weaponName));
+        }
         return true;
     }
 
@@ -257,8 +295,7 @@ public final class MagicianPlaybackManager {
      * 断线清理：移除主人的皮套，并丢弃缓存录制与技能去抖记录。
      */
     static void onDisconnect(UUID id) {
-        Active active = ACTIVE.remove(id);
-        if (active != null) active.entity.discard();
+        discard(ACTIVE.remove(id));
         for (Map.Entry<MagicianPlaybackEntity, Held> entry : List.copyOf(HELD.entrySet())) {
             if (entry.getValue().owner.equals(id)) discardHeldPuppet(entry.getKey());
         }
@@ -266,36 +303,49 @@ public final class MagicianPlaybackManager {
         MagicianAbility.forget(id);
     }
 
-    private static void stop(
-            ServerPlayerEntity owner,
-            boolean silent,
-            @Nullable MagicianPlaybackEntity hit,
-            Identifier eventId,
-            @Nullable ServerPlayerEntity attacker,
-            @Nullable String weapon,
-            @Nullable Identifier deathReason
-    ) {
-        if(owner==null)return; Active a=ACTIVE.remove(owner.getUuid()); MagicianPlayerComponent c=MagicianPlayerComponent.KEY.get(owner);
-        if(a==null && c.stage()!=MagicianStage.PLAYING)return;
-        if(a!=null){ if(hit!=null && deathReason!=null) spawnCorpse(owner,hit,deathReason); a.entity.discard(); }
-        NbtCompound data = null;
-        if (hit != null) {
-            data = new NbtCompound();
-            putPlayerReference(data, "disguise_player", "disguise_name", hit.disguise(), hit.disguiseName());
-            if (attacker != null) {
-                putPlayerReference(data, "attacker_player", "attacker_name", attacker.getUuid(), attacker.getName().getString());
-            }
-            if (weapon != null && !weapon.isBlank()) {
-                data.putString("weapon_name", weapon);
-            }
+    private static boolean discardForStop(@Nullable ServerPlayerEntity owner) {
+        if (owner == null) {
+            return false;
         }
-        finish(owner, silent, eventId, data);
+        Active removed = ACTIVE.remove(owner.getUuid());
+        if (!wasPlaying(owner, removed)) {
+            return false;
+        }
+        discard(removed);
+        return true;
     }
 
-    private static void finish(ServerPlayerEntity owner, boolean silent, Identifier eventId, @Nullable NbtCompound data) {
-        MagicianPlayerComponent.KEY.get(owner).finishPlaying(!silent);
-        if (!silent) GameRecordManager.recordGlobalEvent(owner.getServerWorld(), eventId, owner, data);
+    // Explicit stops detach first. The owner's PLAYING stage still needs closing if the puppet is already gone.
+    // 主动终止时先移出播放表。即使皮套已不在表中，主人仍处于 PLAYING 时也要收尾。
+    private static boolean wasPlaying(ServerPlayerEntity owner, @Nullable Active removed) {
+        MagicianPlayerComponent component = MagicianPlayerComponent.KEY.get(owner);
+        return removed != null || component.stage() == MagicianStage.PLAYING;
     }
+
+    private static void discard(@Nullable Active active) {
+        if (active != null) {
+            active.entity.discard();
+        }
+    }
+
+    private static NbtCompound forcedEndData(MagicianPlaybackEntity hit, @Nullable ServerPlayerEntity attacker,
+                                            @Nullable String weapon) {
+        NbtCompound data = new NbtCompound();
+        putPlayerReference(data, "disguise_player", "disguise_name", hit.disguise(), hit.disguiseName());
+        if (attacker != null) {
+            putPlayerReference(data, "attacker_player", "attacker_name", attacker.getUuid(), attacker.getName().getString());
+        }
+        if (weapon != null && !weapon.isBlank()) {
+            data.putString("weapon_name", weapon);
+        }
+        return data;
+    }
+
+    private static void finish(ServerPlayerEntity owner, Identifier eventId, @Nullable NbtCompound data) {
+        MagicianPlayerComponent.KEY.get(owner).finishPlaying();
+        GameRecordManager.recordGlobalEvent(owner.getServerWorld(), eventId, owner, data);
+    }
+
     private static void putPlayerReference(
             NbtCompound data,
             String uuidKey,
@@ -341,10 +391,9 @@ public final class MagicianPlaybackManager {
     }
     private record Held(UUID owner, HeldPuppetHost host) {}
     private record RecordingData(List<MagicianReplayFrame> frames, List<MagicianRecordedAction> actions) {
-        private static RecordingData from(MagicianPlayerComponent component) {
+        private static @Nullable RecordingData from(MagicianPlayerComponent component) {
             List<MagicianReplayFrame> frames = component.frames();
-            if (frames.isEmpty()) return null;
-            return new RecordingData(List.copyOf(frames), List.copyOf(component.actions()));
+            return frames.isEmpty() ? null : new RecordingData(frames, component.actions());
         }
     }
     /**
@@ -366,28 +415,68 @@ public final class MagicianPlaybackManager {
         return cursor;
     }
     private static final class Active {
-        final ServerPlayerEntity owner; final MagicianPlayerComponent component; final MagicianPlaybackEntity entity; final MagicianPlaybackFakePlayer proxy; final java.util.List<MagicianReplayFrame> frames; final java.util.List<MagicianRecordedAction> actions; int index;
-        /** Next unvisited entry of {@link #actions}; see {@link #runDueActions}. / {@link #actions} 中下一条未访问的条目。 */
-        int actionCursor;
-        Active(ServerPlayerEntity o,MagicianPlayerComponent c,MagicianPlaybackEntity e,MagicianPlaybackFakePlayer p,java.util.List<MagicianReplayFrame> f,java.util.List<MagicianRecordedAction> a){owner=o;component=c;entity=e;proxy=p;frames=f;actions=a;}
-        boolean tick(){
-            if(!GameFunctions.isPlayerAliveAndSurvival(owner)||entity.isRemoved()||index>=frames.size())return true;
-            MagicianReplayFrame frame=frames.get(index);
+        private final ServerPlayerEntity owner;
+        private final MagicianPlaybackEntity entity;
+        private final MagicianPlaybackFakePlayer proxy;
+        private final RecordingData recording;
+        private int index;
+        /** Next unvisited action; see {@link MagicianPlaybackManager#runDueActions}. / 下一条未访问的动作。 */
+        private int actionCursor;
+
+        private Active(ServerPlayerEntity owner, MagicianPlaybackEntity entity, MagicianPlaybackFakePlayer proxy,
+                       RecordingData recording) {
+            this.owner = owner;
+            this.entity = entity;
+            this.proxy = proxy;
+            this.recording = recording;
+        }
+
+        private static @Nullable Active spawn(ServerPlayerEntity owner, MagicianPlayerComponent state,
+                                              RecordingData recording) {
+            ServerWorld world = owner.getServerWorld();
+            MagicianReplayFrame first = recording.frames().getFirst();
+            MagicianPlaybackEntity entity = new MagicianPlaybackEntity(SparkDlcEntities.magicianPlayback(), world);
+            entity.setIdentity(owner.getUuid(), state.selectedTarget(), state.selectedName());
+            MagicianPuppetBodySize.copyOnto(entity, world, state.selectedTarget());
+            first.applyTo(entity);
+            MagicianPlaybackFakePlayer proxy = new MagicianPlaybackFakePlayer(world,
+                    new GameProfile(owner.getUuid(), "[MagicianReplay]"), owner.getUuid(),
+                    state.selectedTarget(), state.selectedName());
+            first.applyToProxy(proxy);
+            return world.spawnEntity(entity) ? new Active(owner, entity, proxy, recording) : null;
+        }
+
+        private int remaining() {
+            return Math.max(0, recording.frames().size() - index);
+        }
+
+        private boolean tick() {
+            if (!GameFunctions.isPlayerAliveAndSurvival(owner) || entity.isRemoved() || remaining() == 0) {
+                return true;
+            }
+            MagicianReplayFrame frame = recording.frames().get(index);
+            // The proxy aims every replayed action from the visible puppet's pose.
             // 可见皮套和服务端代理必须使用同一帧的位置、视角和姿态。
             // 代理是武器/方块/投掷逻辑的真实执行者，漏同步会让所有目标计算失效。
             frame.applyTo(entity);
             frame.applyToProxy(proxy);
+            playKnifePrepare(frame);
+            actionCursor = runDueActions(recording.actions(), actionCursor, index,
+                    action -> MagicianPlaybackActionExecutor.execute(owner, proxy, entity, action));
+            index++;
+            return remaining() == 0;
+        }
+
+        private void playKnifePrepare(MagicianReplayFrame frame) {
+            // The proxy has no client to play KnifeItem.use's sound when use begins.
             // 匕首的起手音效由 KnifeItem.use 在真实客户端侧播放；回放代理没有客户端，
             // 因此在从未使用切换到使用的第一帧补发一次世界声音。
             if (frame.usingItem() && frame.activeHand() != null
                     && frame.getStackInHand(frame.activeHand()).isOf(WatheItems.KNIFE)
-                    && (index == 0 || !frames.get(index - 1).usingItem())) {
+                    && (index == 0 || !recording.frames().get(index - 1).usingItem())) {
                 proxy.getWorld().playSound(null, proxy.getX(), proxy.getY(), proxy.getZ(),
                         WatheSounds.ITEM_KNIFE_PREPARE, SoundCategory.PLAYERS, 1.0F, 1.0F);
             }
-            actionCursor=runDueActions(actions,actionCursor,index,action->MagicianPlaybackActionExecutor.execute(owner,proxy,entity,action));
-            index++;
-            return index>=frames.size();
         }
     }
 }

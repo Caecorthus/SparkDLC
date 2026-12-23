@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.neutral.vulture;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.caecorthus.sparkdlc.role.AbilityLocks;
@@ -69,11 +70,7 @@ public final class VultureSkateboardService {
         registered = true;
         // Roles are final here (after every RoleAssigned); the status is still STARTING and turns ACTIVE right after.
         // 此时身份已是最终结果（所有 RoleAssigned 之后）；状态仍为 STARTING，随后立即变为 ACTIVE。
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                startRound(serverWorld, game);
-            }
-        });
+        ServerRoundStart.registerDefault(VultureSkateboardService::startRound);
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
             if (world instanceof ServerWorld serverWorld) {
                 endRound(serverWorld);

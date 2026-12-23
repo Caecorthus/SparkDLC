@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.stowaway;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.round.end.RoundEndRows;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -10,8 +11,6 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -117,23 +116,8 @@ public final class StowawaySettlement {
         if (!teamWin && !otherWinner) {
             return;
         }
-        List<GameRoundEndComponent.RoundEndData> winningStowaways = new ArrayList<>();
-        Iterator<GameRoundEndComponent.RoundEndData> iterator = rows.iterator();
-        while (iterator.hasNext()) {
-            GameRoundEndComponent.RoundEndData row = iterator.next();
-            if (!isStowawayRow(row)) {
-                continue;
-            }
-            if (row.isWinner()) {
-                winningStowaways.add(row);
-                iterator.remove();
-            } else if (row.endStatus() == GameRoundEndComponent.PlayerEndStatus.ALIVE) {
-                winningStowaways.add(new GameRoundEndComponent.RoundEndData(
-                        row.player(), row.role(), row.endStatus(), true));
-                iterator.remove();
-            }
-        }
-        rows.addAll(winningStowaways);
+        RoundEndRows.promoteCoWinners(rows, StowawaySettlement::isStowawayRow,
+                row -> row.endStatus() == GameRoundEndComponent.PlayerEndStatus.ALIVE);
     }
 
     /** Rows carry the raw role identifier. / 结算行记录的是原始职业标识。 */

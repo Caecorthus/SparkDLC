@@ -1,8 +1,8 @@
 package dev.caecorthus.sparkdlc.role.killer.partyanimal;
 
+import dev.caecorthus.sparkdlc.event.RoundStateReset;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
@@ -13,7 +13,6 @@ import dev.doctor4t.wathe.record.GameRecordManager;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.player.PlayerEntity;
@@ -84,8 +83,7 @@ public final class PartyAnimalSelfBuzz {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> PENDING.remove(handler.player.getUuid()));
         RoleAssigned.EVENT.register((player, role) -> PENDING.remove(player.getUuid()));
         ResetPlayer.EVENT.register(player -> PENDING.remove(player.getUuid()));
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> PENDING.clear());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> PENDING.clear());
+        RoundStateReset.registerEndAndStop(PENDING::clear);
     }
 
     /**

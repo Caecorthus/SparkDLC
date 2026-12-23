@@ -86,7 +86,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   aura, debuff) through `cooldown/api/ForcedCooldowns`, covering both
   registered role-skill stores (`RoleSkillCooldownStore`) and vanilla item
   cooldowns on carried items. A `CooldownSlot` is a read-only snapshot; writes
-  re-read the live value.
+  re-read the live value. Absolute deadlines use `RoleSkillCooldownStore.remainingUntil(readyTick, now)`
+  for the role and its forced store; the caller supplies the world clock.
 - **Anti-fast-round safe time**: an opt-in window of N seconds, set with
   `/sparkdlc antifastround`, that opens at Wathe
   `GameEvents.ON_FINISH_INITIALIZE` and closes on time, at `ON_FINISH_FINALIZE`,
@@ -99,6 +100,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   shop stay allowed. The N seconds count from the end of Wathe's ~3 s fade-in
   (the lock already holds during it). Notices use the action bar because Wathe
   hides chat in-game. Clients stay locked until the server's close sync arrives.
+- **Map trait settings**: `MapSelectionSettings` applies overrides to a `TraitWorldComponent.selectionSnapshot`.
+  `initializeArenaSelection` loads that copy into the arena (clearing transient round state). Live lobby edits
+  use `applyLiveSelectionChanges` instead: only changed toggles sync and round state survives.
 - **Shared lobby and published arenas**: `round/mapreset/slime/SlimeMaps` keeps voting and countdown in the
   overworld and locks its ready-area roster at full black. The lobby asks the game modes' `SlimeRuntimeAccess.registerStartHold`
   rules each tick with the frozen match copy's settings. During previews `DrawPreview.assignLobbyLocks` seats
@@ -292,6 +296,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
 - Custom wins return Wathe `NEUTRAL`; winner UUID rows are supplied by the
   FactionAPI round-end state path. This holds for native Wathe factions too:
   `WinStatus` is never extended.
+- `RoundEndRows.promoteCoWinners` keeps existing wins and puts the matching
+  co-winners last, preserving order within both groups. Wathe takes the neutral
+  title from the first winner. Roles supply eligibility; a rule that can revoke
+  a win must not use this operation.
 - Native Wathe faction declaration (since 0.1.6.0): `fabric.mod.json`
   `custom."sparkdlc:native_wathe_factions"` is a JSON object of
   `"namespace:path": "CONSTANT_NAME"`. Ids need an explicit namespace other than

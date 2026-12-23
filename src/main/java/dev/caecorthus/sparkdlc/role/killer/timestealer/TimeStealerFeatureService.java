@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.killer.timestealer;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -11,7 +12,6 @@ import dev.doctor4t.wathe.api.event.ShopPurchase;
 import dev.doctor4t.wathe.api.event.TaskComplete;
 import java.util.Objects;
 import java.util.UUID;
-import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -63,11 +63,7 @@ public final class TimeStealerFeatureService {
         // in a later phase; the owner tick re-binds a holder who missed this (TimeStealerStampService.tickOwner).
         // Wathe 在自身默认阶段的 ON_FINISH_INITIALIZE 监听器中才开始对局记录，因此在更晚的阶段绑定对局 id；
         // 错过此处的持有者由持有者 tick 重新绑定（TimeStealerStampService.tickOwner）。
-        GameEvents.ON_FINISH_INITIALIZE.addPhaseOrdering(Event.DEFAULT_PHASE, FINISH_INITIALIZE_PHASE);
-        GameEvents.ON_FINISH_INITIALIZE.register(FINISH_INITIALIZE_PHASE, (world, game) -> {
-            if (!(world instanceof ServerWorld serverWorld)) {
-                return;
-            }
+        ServerRoundStart.registerAfterDefault(FINISH_INITIALIZE_PHASE, (serverWorld, game) -> {
             TimeTheftRuntime.forgetTimekeeperPurge();
             UUID matchId = TimeStealerMatch.currentId();
             for (ServerPlayerEntity player : serverWorld.getPlayers()) {

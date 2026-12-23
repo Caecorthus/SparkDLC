@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -114,7 +115,10 @@ public final class HunterShotgunAim {
     public static <T> Confirmation<T> confirmAll(List<T> claimed, Predicate<T> eligible,
                                                  ToDoubleFunction<T> confirmedEntry) {
         List<Confirmed<T>> hits = new ArrayList<>();
-        for (T candidate : claimed) {
+        // One hit per player per pellet, in first-claim order. Other pellets confirm independently.
+        // 每颗弹丸按首次声明的顺序对每名玩家只判定一次，不影响其他弹丸。
+        Iterable<T> targets = claimed.size() > 1 ? new LinkedHashSet<>(claimed) : claimed;
+        for (T candidate : targets) {
             if (!eligible.test(candidate)) {
                 continue;
             }

@@ -13,87 +13,35 @@ final class WitchSkillUseReadiness {
     private WitchSkillUseReadiness() {
     }
 
-    static Result check(
-            Role role,
-            WitchPlayerComponent component,
-            @Nullable Identifier skillId,
-            @Nullable WitchSkillDefinition skill
-    ) {
-        return check(role, State.from(component), skillId, skill);
-    }
-
-    static Result check(
-            Role role,
-            State state,
-            @Nullable Identifier skillId,
-            @Nullable WitchSkillDefinition skill
-    ) {
+    /** Only an unknown skill clears state, and only after all higher-priority refusals have passed.
+     * 只有未注册的技能会清理状态，且必须先通过优先级更高的检查。 */
+    static @Nullable Refusal refusal(@Nullable Role role, WitchPlayerComponent component,
+                                     @Nullable Identifier skillId, @Nullable WitchSkillDefinition skill) {
         if (skillId == null) {
-            return Result.reject("message.sparkdlc.skill.no_skill");
+            return new Refusal("message.sparkdlc.skill.no_skill", false);
         }
         if (GrandWitchActiveSkillService.CEREMONIAL_SWORD_SKILL_ID.equals(skillId)
                 && WitchFactionRules.isGrandWitch(role)
-                && !state.hasUnlockedGrandWitchCeremonialSword()) {
-            return Result.reject(
-                    "message.sparkdlc.skill.ceremonial_sword.locked",
-                    state.grandWitchCeremonialSwordTasks(),
-                    GrandWitchRules.CEREMONIAL_SWORD_UNLOCK_TASKS
-            );
+                && !component.hasUnlockedGrandWitchCeremonialSword()) {
+            return new Refusal("message.sparkdlc.skill.ceremonial_sword.locked", false,
+                    component.getGrandWitchCeremonialSwordTasks(), GrandWitchRules.CEREMONIAL_SWORD_UNLOCK_TASKS);
         }
-        if (state.cooldownTicks() > 0) {
-            return Result.reject("message.sparkdlc.skill.cooldown", cooldownSeconds(state.cooldownTicks()));
+        int cooldown = component.getCooldownTicks();
+        if (cooldown > 0) {
+            return cooldownRefusal(cooldown);
         }
-        if (state.hasDeferredCooldown()) {
-            return Result.reject(
-                    "message.sparkdlc.skill.cooldown",
-                    cooldownSeconds(state.activeSkillWindowTicks())
-            );
+        if (component.hasDeferredCooldown()) {
+            return cooldownRefusal(component.getActiveSkillWindowTicks());
         }
         if (skill == null) {
-            return Result.rejectAndClear("message.sparkdlc.skill.unknown");
+            return new Refusal("message.sparkdlc.skill.unknown", true);
         }
-        return Result.accept();
+        return null;
     }
 
-    static double cooldownSeconds(int ticks) {
-        return Math.ceil(Math.max(0, ticks) / 20.0);
+    private static Refusal cooldownRefusal(int ticks) {
+        return new Refusal("message.sparkdlc.skill.cooldown", false, Math.ceil(Math.max(0, ticks) / 20.0));
     }
 
-    record State(
-            int cooldownTicks,
-            int activeSkillWindowTicks,
-            boolean hasDeferredCooldown,
-            boolean hasUnlockedGrandWitchCeremonialSword,
-            int grandWitchCeremonialSwordTasks
-    ) {
-        State {
-            cooldownTicks = Math.max(0, cooldownTicks);
-            activeSkillWindowTicks = Math.max(0, activeSkillWindowTicks);
-            grandWitchCeremonialSwordTasks = Math.max(0, grandWitchCeremonialSwordTasks);
-        }
-
-        static State from(WitchPlayerComponent component) {
-            return new State(
-                    component.getCooldownTicks(),
-                    component.getActiveSkillWindowTicks(),
-                    component.hasDeferredCooldown(),
-                    component.hasUnlockedGrandWitchCeremonialSword(),
-                    component.getGrandWitchCeremonialSwordTasks()
-            );
-        }
-    }
-
-    record Result(boolean accepted, String messageKey, Object[] messageArgs, boolean clearComponent) {
-        static Result accept() {
-            return new Result(true, null, new Object[0], false);
-        }
-
-        static Result reject(String messageKey, Object... messageArgs) {
-            return new Result(false, messageKey, messageArgs, false);
-        }
-
-        static Result rejectAndClear(String messageKey, Object... messageArgs) {
-            return new Result(false, messageKey, messageArgs, true);
-        }
-    }
+    record Refusal(String messageKey, boolean clearComponent, Object... messageArgs) {}
 }

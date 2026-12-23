@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.tomatohead;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -96,7 +97,7 @@ public final class TomatoHeadComponent implements AutoSyncedComponent {
 
     /** Ticks until the transform is ready at world time {@code now}; 0 when ready. / 距变身就绪的刻数，就绪为 0。 */
     public int cooldownRemaining(long now) {
-        return (int) Math.clamp(readyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(readyTick, now);
     }
 
     /** Server only: moves the ready tick and syncs a change. / 仅服务端：设置就绪刻，有变化时同步。 */

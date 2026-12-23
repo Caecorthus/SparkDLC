@@ -1,8 +1,8 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.render;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import net.fabricmc.fabric.api.client.networking.v1.ClientLoginConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
@@ -35,10 +35,7 @@ public final class SmokeRenderWiring {
         WorldRenderEvents.START.register(SmokeRenderer::beginWorldPass);
         WorldRenderEvents.LAST.register(SmokeRenderer::renderWorldPass);
         ClientLoginConnectionEvents.INIT.register((handler, client) -> client.execute(SmokeRenderer::reset));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(SmokeRenderer::reset));
-        // Also on JOIN: a proxy backend switch re-joins without a disconnect, and play state only arrives after JOIN.
-        // JOIN 时同样重置：代理切换后端时不会断线而是重新加入，而 play 阶段的状态只会在 JOIN 之后到达。
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(SmokeRenderer::reset));
+        ClientPlaySessions.registerClientThreadReset(SmokeRenderer::reset);
         // Reload listeners apply on the render thread, where GL objects may be released.
         // 重载监听器在渲染线程执行，可在此安全释放 GL 对象。
         ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(

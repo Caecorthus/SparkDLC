@@ -1,9 +1,9 @@
 package dev.caecorthus.sparkdlc.role.civilian.savior;
 
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.event.RoundStateReset;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -88,8 +87,7 @@ public final class SaviorObservationService {
             }
         });
         ServerDisconnectCleanup.register((player, server) -> forget(player.getUuid()));
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> forgetAll());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> forgetAll());
+        RoundStateReset.registerEndAndStop(SaviorObservationService::forgetAll);
     }
 
     /**

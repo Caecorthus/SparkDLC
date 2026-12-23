@@ -10,7 +10,6 @@ import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaGunService;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaLifecycle;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.component.PerfumerPlayerComponent;
-import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
 import dev.caecorthus.sparkdlc.economy.WitchEconomyService;
 import dev.caecorthus.sparkdlc.item.defense.DefenseVialRuntime;
@@ -70,17 +69,11 @@ import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnService;
 import dev.caecorthus.sparkdlc.role.killer.hiro.shop.HiroShopService;
 import dev.caecorthus.sparkdlc.role.killer.hiro.HiroKillMana;
 import dev.caecorthus.sparkdlc.role.killer.hiro.witchification.HiroWitchificationService;
-import dev.caecorthus.sparkdlc.role.killer.specter.SpecterCowardiceComponent;
-import dev.caecorthus.sparkdlc.role.killer.specter.SpecterEffects;
-import dev.caecorthus.sparkdlc.role.killer.specter.SpecterFearComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldService;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterPeachwoodService;
-import dev.caecorthus.sparkdlc.role.killer.specter.SpecterPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterReplayService;
-import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
-import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterShopService;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSkillService;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanFeatureService;
@@ -118,7 +111,6 @@ import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawaySettlement;
 import dev.caecorthus.sparkdlc.role.neutral.cat.SchrodingersCatService;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.RiftwalkerFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodEconomyService;
-import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodChaseRuntime;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetDeathLedger;
 import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetProphecyService;
@@ -148,18 +140,28 @@ import dev.caecorthus.sparkdlc.role.killer.magician.MagicianReplayEvents;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPuppetAttackHandlers;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianDecoyBodies;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianRoster;
-import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.caecorthus.sparkdlc.role.special.wraith.conversion.WraithConversion;
 import dev.caecorthus.sparkdlc.role.special.wraith.runtime.WraithLifecycle;
 import dev.caecorthus.sparkdlc.skill.WitchSkillAssignmentService;
+import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.api.event.TaskComplete;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
+import net.minecraft.world.World;
+import org.jetbrains.annotations.Nullable;
 
+/**
+ * Registers the mod's own roles in listener order. Shared cleanup stays in {@link PlayerRoundReset} so it can run
+ * at distinct points in that order without merging listeners.
+ * 按监听顺序注册本模组的自有职业。共用的单人清理由 {@link PlayerRoundReset} 负责，各监听器在原位调用，无需合并。
+ */
 public final class RoleEvents {
     private static boolean registered;
 
@@ -172,6 +174,26 @@ public final class RoleEvents {
         }
         registered = true;
 
+        registerFeaturesBeforeAssignment();
+        RoleAssigned.EVENT.register(RoleEvents::onRoleAssigned);
+        TaskComplete.EVENT.register(WitchManaService::onTaskComplete);
+        registerFeaturesAfterAssignment();
+
+        registerTaskProgressAndIncome();
+        KillPlayer.AFTER.register(WraithConversion::afterKill);
+        KillPlayer.AFTER.register(WitchManaService::afterKill);
+        KillPlayer.AFTER.register(WitchEconomyService::afterKill);
+        KillPlayer.AFTER.register(RoleEvents::updateDominatorAfterKill);
+        KillPlayer.AFTER.register((victim, killer, deathReason) -> PlayerRoundReset.afterDeath(victim));
+
+        ResetPlayer.EVENT.register(PlayerRoundReset::resetOwnRoles);
+        ServerRoundStart.registerDefault(RoleEvents::onRoundInitialized);
+        GameEvents.ON_FINISH_FINALIZE.register(RoleEvents::onRoundFinalized);
+
+        registerFeaturesAfterRoundListeners();
+    }
+
+    private static void registerFeaturesBeforeAssignment() {
         JudgeRuntime.register();
         CeremonialSwordCombatService.register();
         CeremonialSwordDashService.register();
@@ -299,74 +321,9 @@ public final class RoleEvents {
         MagicianPlaybackManager.init();
         MagicianReplayEvents.register();
         MagicianPuppetAttackHandlers.register();
-        RoleAssigned.EVENT.register((player, role) -> {
-            if (player instanceof ServerPlayerEntity serverPlayer) {
-                DominatorForcedShotService.onRoleAssigned(serverPlayer);
-                dev.caecorthus.sparkdlc.role.civilian.medium.MediumPlayerComponent.KEY.get(serverPlayer)
-                        .assignForRole(role);
-                dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent.KEY.get(serverPlayer)
-                        .assignForRole(role);
-                SpecterPlayerComponent.KEY.get(serverPlayer).assignForRole(role);
-                SpecterFearComponent.KEY.get(serverPlayer).clear();
-                SpecterSecondSkillComponent.KEY.get(serverPlayer).assignForRole(role);
-                SpecterCowardiceComponent.KEY.get(serverPlayer).clear();
-                SpecterEffects.clearBrave(serverPlayer);
-                if (SpecterRules.isSpecter(role)) {
-                    // Cowardice syncs only to its owner and Specters: a new Specter needs every current flag now.
-                    // 怯懦只同步给本人与幽魂：新的幽魂需要立即收到当前所有标记。
-                    SpecterCowardiceComponent.resyncTo(serverPlayer);
-                }
-                PerfumerPlayerComponent.KEY.get(serverPlayer).clear();
-                if (role != null && dev.caecorthus.sparkdlc.SparkDlcRoles.MAGICIAN_ID.equals(role.identifier())) {
-                    // One sync with the final state instead of one per write. / 只用最终状态同步一次，而不是每次写入各同步一次。
-                    MagicianPlayerComponent magician = MagicianPlayerComponent.KEY.get(serverPlayer);
-                    magician.syncOnceAfter(() -> {
-                        magician.reset();
-                        magician.assignInitialCooldown();
-                        // Mid-round assignments get the roster now; round start re-captures it once every role is dealt.
-                        // 回合中途分配时立即记录名单；回合开始时会在全部身份发放后重新记录。
-                        MagicianRoster.capture(serverPlayer);
-                    });
-                } else {
-                    // A Magician who is re-roled mid-round (admin force-role, a death that converts into a Wraith,
-                    // any other conversion) must not keep a live puppet replaying shots in their name, nor a running
-                    // recording, cooldown or roster: the playback tick only watches the owner's life, never the role.
-                    // Everyone who holds no Magician state is skipped, so other roles see no reset and no packet.
-                    // 回合中途被更换职业的魔术师（管理员强制指定、死亡后转化为冤魂或其他转化）不得保留仍以其名义重放开枪的
-                    // 活皮套，也不得保留进行中的录制、冷却或名单：播放刻只检查主人是否存活，从不检查职业。不持有任何魔术师
-                    // 状态的玩家会被跳过，因此其他职业既不会被重置也不会收到数据包。
-                    MagicianPlayerComponent magician = MagicianPlayerComponent.KEY.get(serverPlayer);
-                    if (magician.holdsMagicianState()) {
-                        // A dead owner's live puppet is first ended like the playback tick ends it (replay line
-                        // included); the reset then clears the rest, and both go out as one sync.
-                        // 已死亡主人的活皮套先按播放刻的方式结束（包含回放记录）；随后的重置清空其余状态，两者合并为一次同步。
-                        magician.syncOnceAfter(() -> {
-                            MagicianPlaybackManager.finishPlaybackOfDeadOwner(serverPlayer);
-                            magician.reset();
-                        });
-                    }
-                }
-                ProphetRuntime.assignForRole(serverPlayer, role);
-                ProphetEconomyService.assignForRole(serverPlayer, role);
-                WitchSkillAssignmentService.assignForRole(serverPlayer, role);
-                WitchManaService.assignForRole(serverPlayer, role);
-                WitchFactionFeatureService.assignForRole(serverPlayer, role);
-                MurderousWitchFeatureService.assignForRole(serverPlayer, role);
-                PigGodEconomyService.assignForRole(serverPlayer, role);
-                PigGodFeatureService.grantLateRevolver(serverPlayer, role);
-                SaintFeatureService.assignForRole(serverPlayer, role);
-                PerfumerEconomyService.assignForRole(serverPlayer, role);
-                NinjaFeatureService.assignForRole(serverPlayer, role);
-                OrthopedistSkillService.assignForRole(serverPlayer, role);
-                OrthopedistEconomyService.assignForRole(serverPlayer, role);
-                DominatorSkillService.assignForRole(serverPlayer, role);
-                SaviorDomainService.assignForRole(serverPlayer, role);
-                if (!GuardianAngelRules.isGuardianAngel(role)) {
-                    GuardianAngelFeatureService.detachPlayer(serverPlayer);
-                }
-            }
-        });
-        TaskComplete.EVENT.register(WitchManaService::onTaskComplete);
+    }
+
+    private static void registerFeaturesAfterAssignment() {
         DiscovererService.register();
         // Night Vision key (PR #12): its payload and its cooldown lifecycle, right after the passives.
         // 夜视键（PR #12）：数据包与冷却生命周期，紧随被动之后。
@@ -395,6 +352,9 @@ public final class RoleEvents {
         // Defense Vial (PR #240): its replay lines and the round-edge reset of poured trays.
         // 防御药剂（PR #240）：回放文本，以及回合两端对已倒药托盘的清理。
         DefenseVialRuntime.register();
+    }
+
+    private static void registerTaskProgressAndIncome() {
         TaskComplete.EVENT.register((player, taskType) -> GrandWitchActiveSkillService.onTaskComplete(player));
         TaskComplete.EVENT.register((player, taskType) -> WitchEconomyService.onTaskComplete(player));
         // Bewitched promotion progress (C3): counts and enqueues only; the role changes at END_SERVER_TICK.
@@ -405,113 +365,9 @@ public final class RoleEvents {
         TaskComplete.EVENT.register((player, taskType) -> SaintEconomyService.onTaskComplete(player));
         TaskComplete.EVENT.register((player, taskType) -> PerfumerEconomyService.onTaskComplete(player));
         TaskComplete.EVENT.register((player, taskType) -> OrthopedistEconomyService.onTaskComplete(player));
-        KillPlayer.AFTER.register(WraithConversion::afterKill);
-        KillPlayer.AFTER.register(WitchManaService::afterKill);
-        KillPlayer.AFTER.register(WitchEconomyService::afterKill);
-        // A death the Last Stand trait intercepted is not a death: no use for the killer, and a revived Dominator
-        // keeps uses and mark (Time Stealer / Seeker precedent). / 被背水一战词条拦截的死亡不算死亡：击杀者不加次数，
-        // 复活的支配者保留次数与标记（窃时者、搜寻者先例）。
-        KillPlayer.AFTER.register((victim, killer, deathReason) -> {
-            if (!SparkTraitsApi.isLastStandDeathIntercepted(victim)) {
-                DominatorSkillService.afterKill(victim, killer, deathReason);
-            }
-        });
-        KillPlayer.AFTER.register((victim, killer, deathReason) -> {
-            WitchFactionFeatureService.clearPlayerRuntime(victim);
-            FirePokerFallAttributionService.clearPlayer(victim);
-            PigGodChaseRuntime.clear(victim, WitchPlayerComponent.KEY.get(victim));
-            PerfumerPlayerComponent.KEY.get(victim).stopCologne();
-            if (!SparkTraitsApi.isLastStandDeathIntercepted(victim)) {
-                // A Last Stand survivor keeps fear, the Otherworld state, cowardice and Brave (Dominator / Time
-                // Stealer / Seeker precedent).
-                // 背水一战存活者保留恐惧、里世界状态、怯懦与勇敢（支配者、窃时者、搜寻者先例）。
-                SpecterFearComponent.KEY.get(victim).clear();
-                SpecterSecondSkillComponent.KEY.get(victim).clear();
-                SpecterCowardiceComponent.KEY.get(victim).clear();
-                SpecterEffects.clearBrave(victim);
-                // A Last Stand survivor keeps the Medium cooldowns and 招魂 bindings (same precedent).
-                // 背水一战存活者保留通灵师冷却与招魂绑定（同一先例）。
-                dev.caecorthus.sparkdlc.role.civilian.medium.MediumPlayerComponent.KEY.get(victim).clear();
-                // A dead 橘雪莉 loses her cooldowns, badge holders and reveals (same Last Stand precedent).
-                // 死亡的橘雪莉失去冷却、徽章持有者与揭示（同一背水一战先例）。
-                dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent.KEY.get(victim).clear();
-            }
-            // The Orthopedist cooldown and Bone Setting are cleared for a Last Stand survivor too, as they always were;
-            // the Exoskeleton is a worn item (since 2026-12-04), so the survivor simply keeps wearing it.
-            // 背水一战存活者的骨科大夫冷却与正骨也照旧清除；外骨骼是穿着的物品（自 2026-12-04 起），存活者继续穿着即可。
-            OrthopedistSkillService.clearPlayer(victim);
-            if (!SparkTraitsApi.isLastStandDeathIntercepted(victim)) {
-                DominatorSkillService.clearPlayer(victim);
-            }
-        });
-        ResetPlayer.EVENT.register(player -> {
-            WitchFactionFeatureService.clearPlayerRuntime(player);
-            FirePokerFallAttributionService.clearPlayer(player);
-            WitchPlayerComponent.KEY.get(player).clear();
-            MagicianPlayerComponent.KEY.get(player).reset();
-            PerfumerPlayerComponent.KEY.get(player).clear();
-            if (player instanceof ServerPlayerEntity serverPlayer) {
-                // ResetPlayer fires after Wathe cleared the inventory: the stash is discarded, never re-inserted.
-                // ResetPlayer 在 Wathe 清空物品栏之后触发：原物品被丢弃，绝不重新放入。
-                DominatorForcedShotService.discard(serverPlayer);
-                SpecterFearComponent.KEY.get(serverPlayer).clear();
-                SpecterSecondSkillComponent.KEY.get(serverPlayer).clear();
-                SpecterCowardiceComponent.KEY.get(serverPlayer).clear();
-                SpecterEffects.clearBrave(serverPlayer);
-                dev.caecorthus.sparkdlc.role.civilian.medium.MediumPlayerComponent.KEY.get(serverPlayer).clear();
-                dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent.KEY.get(serverPlayer).clear();
-                OrthopedistSkillService.clearPlayer(serverPlayer);
-                DominatorSkillService.clearPlayer(serverPlayer);
-                GuardianAngelFeatureService.clearRoundPlayer(serverPlayer);
-                if (WraithStateService.isActive(serverPlayer)) {
-                    // The traits observe active Wraith state while dispatching terminal trait removals.
-                    // 天赋功能分发终局天赋移除事件时必须仍能观察到激活的冤魂状态。
-                    SparkTraitsApi.clearWraithTraits(serverPlayer, true);
-                }
-                WraithLifecycle.clearPlayer(serverPlayer);
-            }
-        });
-        GameEvents.ON_FINISH_INITIALIZE.register((world, gameComponent) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                WraithConversion.beginRound(serverWorld, gameComponent.getAllPlayers().size());
-                PigGodFeatureService.grantStarterRevolvers(serverWorld, gameComponent);
-                MagicianRoster.captureAll(serverWorld);
-                SpecterOtherworldComponent.KEY.get(serverWorld).clear();
-                // A window from the previous round never survives into a new one.
-                // 上一局的投票窗口绝不带入新一局。
-                dev.caecorthus.sparkdlc.role.civilian.medium.MediumSeanceComponent.KEY.get(serverWorld).clear();
-            }
-        });
-        GameEvents.ON_FINISH_FINALIZE.register((world, gameComponent) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                // Round end clears only the own roles' runtime state; role maps and other mods remain owned by wathe.
-                // 回合结束只清理本模组职业的运行态，身份表和其他模组状态仍由 wathe 自己管理。
-                WitchWorldComponent.KEY.get(serverWorld).clearRoundState();
-                FirePokerFallAttributionService.clearAll();
-                SpecterOtherworldComponent.KEY.get(serverWorld).clear();
-                dev.caecorthus.sparkdlc.role.civilian.medium.MediumSeanceComponent.KEY.get(serverWorld).clear();
-                WraithLifecycle.clearRoundState(serverWorld);
-                PoisonApplePlateService.clearLoadedPlates();
-                MagicianPlaybackManager.clearAll();
-                MagicianDecoyBodies.clear();
-                for (ServerPlayerEntity player : serverWorld.getPlayers()) {
-                    WitchFactionFeatureService.clearPlayerRuntime(player);
-                    WitchPlayerComponent.KEY.get(player).clear();
-                    MagicianPlayerComponent.KEY.get(player).reset();
-                    PerfumerPlayerComponent.KEY.get(player).clear();
-                    SpecterFearComponent.KEY.get(player).clear();
-                    SpecterSecondSkillComponent.KEY.get(player).clear();
-                    SpecterCowardiceComponent.KEY.get(player).clear();
-                    SpecterEffects.clearBrave(player);
-                    dev.caecorthus.sparkdlc.role.civilian.medium.MediumPlayerComponent.KEY.get(player).clear();
-                    dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent.KEY.get(player).clear();
-                    DominatorForcedShotService.discard(player);
-                    OrthopedistSkillService.clearPlayer(player);
-                    DominatorSkillService.clearPlayer(player);
-                    GuardianAngelFeatureService.clearRoundPlayer(player);
-                }
-            }
-        });
+    }
+
+    private static void registerFeaturesAfterRoundListeners() {
         // Headset slot round edges (BEAR earplugs, Blind ComTac). / 耳机槽回合节点（BEAR 耳塞、盲人 ComTac）。
         dev.caecorthus.sparkdlc.headset.HeadsetLifecycle.register();
         // BEAR (civilian): its hub fixes the order of the BEAR services; registered before USEC, which stays last.
@@ -601,5 +457,77 @@ public final class RoleEvents {
         // USEC (police variant): appended last so every existing listener keeps its order; the hub fixes the order of
         // the USEC services. / USEC（警察变体）：追加在最后，使所有既有监听器保持顺序；USEC 各服务的顺序由注册中心固定。
         UsecFeatureService.register();
+    }
+
+    private static void onRoleAssigned(PlayerEntity player, @Nullable Role role) {
+        if (player instanceof ServerPlayerEntity serverPlayer) {
+            DominatorForcedShotService.onRoleAssigned(serverPlayer);
+            dev.caecorthus.sparkdlc.role.civilian.medium.MediumPlayerComponent.KEY.get(serverPlayer)
+                    .assignForRole(role);
+            dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent.KEY.get(serverPlayer)
+                    .assignForRole(role);
+            SpecterFeatureService.assignForRole(serverPlayer, role);
+            PerfumerPlayerComponent.KEY.get(serverPlayer).clear();
+            MagicianPlayerComponent.assignForRole(serverPlayer, role);
+            ProphetRuntime.assignForRole(serverPlayer, role);
+            ProphetEconomyService.assignForRole(serverPlayer, role);
+            WitchSkillAssignmentService.assignForRole(serverPlayer, role);
+            WitchManaService.assignForRole(serverPlayer, role);
+            WitchFactionFeatureService.assignForRole(serverPlayer, role);
+            MurderousWitchFeatureService.assignForRole(serverPlayer, role);
+            PigGodEconomyService.assignForRole(serverPlayer, role);
+            PigGodFeatureService.grantLateRevolver(serverPlayer, role);
+            SaintFeatureService.assignForRole(serverPlayer, role);
+            PerfumerEconomyService.assignForRole(serverPlayer, role);
+            NinjaFeatureService.assignForRole(serverPlayer, role);
+            OrthopedistSkillService.assignForRole(serverPlayer, role);
+            OrthopedistEconomyService.assignForRole(serverPlayer, role);
+            DominatorSkillService.assignForRole(serverPlayer, role);
+            SaviorDomainService.assignForRole(serverPlayer, role);
+            if (!GuardianAngelRules.isGuardianAngel(role)) {
+                GuardianAngelFeatureService.detachPlayer(serverPlayer);
+            }
+        }
+    }
+
+    private static void updateDominatorAfterKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
+            Identifier deathReason) {
+        // A death the Last Stand trait intercepted is not a death: no use for the killer, and a revived Dominator
+        // keeps uses and mark (Time Stealer / Seeker precedent). / 被背水一战词条拦截的死亡不算死亡：击杀者不加次数，
+        // 复活的支配者保留次数与标记（窃时者、搜寻者先例）。
+        if (!SparkTraitsApi.isLastStandDeathIntercepted(victim)) {
+            DominatorSkillService.afterKill(victim, killer, deathReason);
+        }
+    }
+
+    private static void onRoundInitialized(ServerWorld serverWorld, GameWorldComponent gameComponent) {
+        WraithConversion.beginRound(serverWorld, gameComponent.getAllPlayers().size());
+        PigGodFeatureService.grantStarterRevolvers(serverWorld, gameComponent);
+        MagicianRoster.captureAll(serverWorld);
+        clearRoundWindows(serverWorld);
+    }
+
+    private static void onRoundFinalized(World world, GameWorldComponent gameComponent) {
+        if (world instanceof ServerWorld serverWorld) {
+            // Round end clears only the own roles' runtime state; role maps and other mods remain owned by wathe.
+            // 回合结束只清理本模组职业的运行态，身份表和其他模组状态仍由 wathe 自己管理。
+            WitchWorldComponent.KEY.get(serverWorld).clearRoundState();
+            FirePokerFallAttributionService.clearAll();
+            clearRoundWindows(serverWorld);
+            WraithLifecycle.clearRoundState(serverWorld);
+            PoisonApplePlateService.clearLoadedPlates();
+            MagicianPlaybackManager.clearAll();
+            MagicianDecoyBodies.clear();
+            for (ServerPlayerEntity player : serverWorld.getPlayers()) {
+                PlayerRoundReset.onRoundFinalized(player);
+            }
+        }
+    }
+
+    // Neither the Otherworld nor the vote may carry over if a round skipped finalization.
+    // 即使上局跳过收尾，里世界和投票窗口也不能带入新一局。
+    private static void clearRoundWindows(ServerWorld world) {
+        SpecterOtherworldComponent.KEY.get(world).clear();
+        dev.caecorthus.sparkdlc.role.civilian.medium.MediumSeanceComponent.KEY.get(world).clear();
     }
 }

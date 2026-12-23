@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.neutral.fiend;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.event.RoundStateReset;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KidnapperControlComponent;
@@ -12,7 +13,6 @@ import dev.caecorthus.sparkdlc.role.witch.riftwalker.session.RiftSessionService;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.caecorthus.sparkdlc.util.GroundAnchor;
 import dev.doctor4t.wathe.api.WatheRoles;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -81,9 +81,7 @@ public final class FiendFeignService {
         ResetPlayer.EVENT.register(FiendFeignService::onReset);
         ServerDisconnectCleanup.register((player, server) -> onDisconnect(player));
         ServerEntityEvents.ENTITY_LOAD.register(FiendFeignService::onEntityLoad);
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> clearBodies());
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> clearBodies());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> clearBodies());
+        RoundStateReset.registerBothEdgesAndStop(FiendFeignService::clearBodies);
         // The traits read terminal reasons at kill time, so a Last Stand never turns the devoured death into a
         // revive; registering at server start is early enough and idempotent.
         // 词条在击杀时读取终结原因，背水一战因此不会把被吞食的死亡变成复活；服务端启动时注册即足够早且幂等。

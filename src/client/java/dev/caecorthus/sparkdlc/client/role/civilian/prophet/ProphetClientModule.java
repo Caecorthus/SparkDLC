@@ -87,9 +87,7 @@ public final class ProphetClientModule {
     }
 
     public static void cancel(UUID sessionId) {
-        if (SELECTION.isPending(sessionId)) {
-            SELECTION.clear();
-        }
+        SELECTION.cancel(sessionId);
     }
 
     public static boolean isPending(UUID sessionId) {

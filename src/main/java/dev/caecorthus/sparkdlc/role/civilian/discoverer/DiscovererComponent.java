@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.discoverer;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -49,7 +50,7 @@ public final class DiscovererComponent implements AutoSyncedComponent {
 
     /** Ticks until Night Vision is ready at world time {@code now}; 0 when ready. / 在世界时间 now 时距夜视就绪的刻数，就绪为 0。 */
     public int nightVisionCooldownRemaining(long now) {
-        return (int) Math.clamp(nightVisionReadyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(nightVisionReadyTick, now);
     }
 
     /** Server only: moves the ready tick and syncs a change. / 仅服务端：设置就绪刻，有变化时同步。 */

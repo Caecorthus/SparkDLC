@@ -6,8 +6,8 @@
 package dev.caecorthus.sparkdlc.client.role.killer.sackghost.realm;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.sound.MovingSoundInstance;
 import net.minecraft.client.sound.SoundInstance;
@@ -48,8 +48,7 @@ public final class SackGhostRealmMusic {
         ClientTickEvents.END_CLIENT_TICK.register(SackGhostRealmMusic::tick);
         // Vanilla stops every sound on disconnect; forget the instance so the next connection starts fresh.
         // 原版断线时会停止所有声音；同时忘掉实例，让下一次连接重新开始。
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> forget());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> forget());
+        ClientPlaySessions.registerInlineReset(client -> forget());
     }
 
     private static void forget() {

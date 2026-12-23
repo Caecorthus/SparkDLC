@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.killer.specter;
 
 import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -11,6 +12,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.network.ServerPlayerEntity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Specter feature wiring.
@@ -53,6 +55,29 @@ public final class SpecterFeatureService {
                 GhostTriggerEntity.discardAll(serverWorld);
             }
         });
+    }
+
+    /** Only assignment resets the mark and sanity bands. / 只有分配职业时才重置标记与理智区间。 */
+    public static void assignForRole(ServerPlayerEntity player, @Nullable Role role) {
+        SpecterPlayerComponent.KEY.get(player).assignForRole(role);
+        resetLifeState(player, role);
+        if (SpecterRules.isSpecter(role)) {
+            // Cowardice syncs only to its owner and Specters: a new Specter needs every current flag now.
+            // 怯懦只同步给本人与幽魂：新的幽魂需要立即收到当前所有标记。
+            SpecterCowardiceComponent.resyncTo(player);
+        }
+    }
+
+    /** A life ending never starts a new unlock timer. / 一条命结束时不会启动新的解锁倒计时。 */
+    public static void clearLifeState(ServerPlayerEntity player) {
+        resetLifeState(player, null);
+    }
+
+    private static void resetLifeState(ServerPlayerEntity player, @Nullable Role role) {
+        SpecterFearComponent.KEY.get(player).clear();
+        SpecterSecondSkillComponent.KEY.get(player).assignForRole(role);
+        SpecterCowardiceComponent.KEY.get(player).clear();
+        SpecterEffects.clearBrave(player);
     }
 
     private static FactionInstinctPolicy.InstinctResult instinctHighlight(

@@ -10,7 +10,6 @@ import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFakeBodies;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssSuppression;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
-import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheEntities;
@@ -75,24 +74,12 @@ public final class MediumBlessingService {
         if (caster == null || !MediumSkillService.mayUse(caster)) {
             return;
         }
-        MediumSeanceComponent seance = MediumSeanceComponent.KEY.get(caster.getWorld());
-        if (seance.isActive()) {
+        MediumSkillService.WindowQuote quote = MediumSkillService.quoteWindow(caster, MediumWindowKind.BLESSING);
+        if (quote == null) {
             return;
         }
-        MediumPlayerComponent component = MediumPlayerComponent.KEY.get(caster);
-        if (component.getBlessingCooldownTicks() > 0) {
-            return;
-        }
-        int tier = MediumRules.currentTier(GameWorldComponent.KEY.get(caster.getWorld()));
-        int price = MediumRules.blessingPrice(tier);
-        PlayerShopComponent shop = PlayerShopComponent.KEY.get(caster);
-        if (shop.getBalance() < price || MediumSkillService.deniedByFear(caster)) {
-            return;
-        }
-        shop.addToBalance(-price);
-        // A paid 加护 starts the 通灵 cooldown too (and the other way round). / 付费加护同时开始通灵冷却（反之亦然）。
-        component.startCooldowns(tier);
-        seance.startBlessing(caster.getUuid(), disabledMask(caster), component.getBoundTargets());
+        quote.pay();
+        quote.seance().startBlessing(caster.getUuid(), disabledMask(caster), quote.component().getBoundTargets());
         GameRecordManager.recordSkillUse(caster, MediumRules.BLESSING_SKILL_ID, null, null);
     }
 

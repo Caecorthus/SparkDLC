@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.neutral.vulture;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.game.GameConstants;
 import net.minecraft.util.Identifier;
@@ -48,7 +49,7 @@ public final class VultureSuperCurseRules {
 
     /** Ticks until a curse ready at {@code readyAtTick}, 0 once ready ({@code readyAtTick} 0 means ready). / 距离可用的刻数，可用时为 0（{@code readyAtTick} 为 0 即可用）。 */
     public static int cooldownRemaining(long readyAtTick, long now) {
-        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, readyAtTick - now));
+        return RoleSkillCooldownStore.remainingUntil(readyAtTick, now);
     }
 
     /** World time after which a curse started at {@code startTick} is certainly over. / 在该时间开始的超级骂必定结束的世界时间。 */

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.bear.launcher;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.client.render.model.InventoryIconSwapModel;
 import dev.caecorthus.sparkdlc.client.scope.ScopeClient;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -8,7 +9,6 @@ import dev.caecorthus.sparkdlc.role.civilian.bear.BearRules;
 import dev.caecorthus.sparkdlc.role.civilian.bear.launcher.M32CursorLoading;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
@@ -55,13 +55,7 @@ public final class M32LauncherClient {
             }
             M32FireInput.tick(client);
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            M32FireInput.reset();
-            M32SightState.reset();
-        });
-        // Also on JOIN: a proxy backend switch re-joins without a disconnect, and play state only arrives after JOIN.
-        // JOIN 时同样重置：代理切换后端时不会断线而是重新加入，而 play 阶段的状态只会在 JOIN 之后到达。
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+        ClientPlaySessions.registerInlineReset(client -> {
             M32FireInput.reset();
             M32SightState.reset();
         });

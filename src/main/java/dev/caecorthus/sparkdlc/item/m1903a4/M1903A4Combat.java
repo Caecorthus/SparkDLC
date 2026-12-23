@@ -7,27 +7,19 @@ import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
+import dev.caecorthus.sparkdlc.item.gun.GunEyeRay;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
-import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertTaserTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
-import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
-import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
-import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
-import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotGuns;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KidnapperControlComponent;
-import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
-import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPuppetHits;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.caecorthus.sparkdlc.util.OffMatchUse;
 import dev.caecorthus.sparkdlc.util.RoundParticipants;
-import dev.caecorthus.sparkdlc.util.hitscan.HitscanLagRules;
-import dev.caecorthus.sparkdlc.util.hitscan.PlayerHitboxHistory;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -42,14 +34,9 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
 import java.util.function.Predicate;
 
 /**
@@ -58,7 +45,7 @@ import java.util.function.Predicate;
  * carries (owner 2026-12-05; a payload without aim leaves the rotation vanilla applied from the latest movement
  * packet, which can trail the client's press by about a tick): the eye ray of {@link #RANGE} cut at the first
  * collider block, nearest eligible player against lag-compensated volumes, then nearest wins against Raven Form
- * crows, Magician puppets and the Seeker / Partygoer / drone seam ({@link #resolve}). A player hit (a crow's owner
+ * crows, Magician puppets and the Seeker / Partygoer / drone seam ({@link GunEyeRay#rifle}). A player hit (a crow's owner
  * included) is ONE
  * non-forced {@code killPlayer} with Wathe's {@code GUN} reason, so every shield, veto, BEAR ricochet, Bodyguard vest,
  * Knight duel rule and trait interception applies; only a real terminal death plays the kill confirmation, to
@@ -69,7 +56,7 @@ import java.util.function.Predicate;
  * {@link M1903A4FireService} 会先把该朝向转到开火数据包携带的按下瞬间朝向（所有者 2026-12-05；不带朝向的数据包保留原版
  * 从最近一个移动数据包应用的朝向，可能比客户端按键晚约一刻）：长 {@link #RANGE}、在第一个碰撞方块处截断的眼睛射线，
  * 对延迟补偿后的体积选取最近的合格玩家，然后与化鸦乌鸦、魔术师皮套及搜寻者 / 派对客 / 无人机接缝比较最近者
- * （{@link #resolve}）。命中玩家（含乌鸦的主人）即一次以 Wathe {@code GUN} 死因进行的非强制 {@code killPlayer}，因此所有
+ * （{@link GunEyeRay#rifle}）。命中玩家（含乌鸦的主人）即一次以 Wathe {@code GUN} 死因进行的非强制 {@code killPlayer}，因此所有
  * 护盾、否决、BEAR 跳弹、保镖防弹衣、骑士决斗规则与词条拦截都生效；只有真正的最终死亡才会播放击杀确认音效，且只给
  * 射手本人。部位血量池覆盖受害者时（血量模式），这一发改为对眼睛射线击中的身体部位造成该枪伤害的一击，只有血量池因此进入
  * 致死状态时才执行同一次击杀（{@link #strike}）；此时防弹衣只是护甲，护盾与 Rys-T 在这一击落下之前作答。
@@ -199,17 +186,10 @@ public final class M1903A4Combat {
                                  @Nullable Predicate<ServerPlayerEntity> onlyTargets) {
         ServerWorld world = shooter.getServerWorld();
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
-        Vec3d start = shooter.getEyePos();
-        Vec3d rayEnd = rayEnd(shooter, start, range);
-        // Players the shooter may not affect are filtered before the nearest pick, so they are transparent; the shooter
-        // aimed at its delayed client view, so the server tests rewound volumes.
-        // 射手无法影响的玩家在选取最近者之前就被过滤，因此对射线透明；射手瞄准的是客户端的延迟画面，因此服务端检测回溯后的体积。
-        ServerPlayerEntity picked = ControlExpertTaserTargeting.findTarget(shooter, range, world.getPlayers(),
-                candidate -> isEligible(shooter, candidate, game)
-                        && (onlyTargets == null || onlyTargets.test(candidate)),
-                candidate -> PlayerHitboxHistory.hitVolumes(shooter, candidate, M1903A4Rules.HIT_MARGIN));
-        Hit hit = onlyTargets == null ? resolve(shooter, gun, picked, start, rayEnd, range)
-                : resolveOnlyTargets(shooter, picked, start, rayEnd);
+        GunEyeRay hit = GunEyeRay.rifle(shooter, gun, range, candidate -> isEligible(shooter, candidate, game),
+                onlyTargets);
+        Vec3d start = hit.start();
+        Vec3d rayEnd = hit.end();
         ServerPlayerEntity victim = hit.victim();
 
         // A shot that reaches a placed reality anchor destroys it (owner 2026-11-27); this is the shared rifle path,
@@ -230,68 +210,6 @@ public final class M1903A4Combat {
             // 只给射手：旁观者不得得知结果，也不得听出魔人 / 卡戎假死。
             shooter.playSoundToPlayer(killSound, SoundCategory.PLAYERS, 1.0F, 1.0F);
         }
-    }
-
-    /**
-     * What the round met and where it stopped. {@code victim} is the player to kill (a crow's owner included), null for
-     * a miss or an absorbed round; {@code outright} is true when the victim was reached through a Raven Form crow,
-     * whose owner the round kills outright, as the knife does (a stand-in keeps its outcome on the pool).
-     * 子弹碰到了什么、停在哪里。{@code victim} 为要击杀的玩家（含乌鸦的主人），未命中或被吸收时为 null；受害者是经由化鸦乌鸦
-     * 命中时 {@code outright} 为 true，这一发直接击杀其主人，与小刀一致（替身在血量池上保持其结果）。
-     */
-    record Hit(@Nullable ServerPlayerEntity victim, Vec3d stop, boolean outright) {
-        Hit(@Nullable ServerPlayerEntity victim, Vec3d stop) {
-            this(victim, stop, false);
-        }
-    }
-
-    private static Hit resolveOnlyTargets(ServerPlayerEntity shooter, @Nullable ServerPlayerEntity picked,
-                                          Vec3d start, Vec3d rayEnd) {
-        Vec3d stop = picked == null ? rayEnd : impactPoint(shooter, picked, start, rayEnd);
-        Vec3d device = SeekerDeviceHits.breakOnLine(shooter, start, rayEnd,
-                picked == null ? Double.POSITIVE_INFINITY : start.squaredDistanceTo(stop), SeekerBreakSource.M1903A4);
-        return device != null ? new Hit(null, device) : new Hit(picked, stop);
-    }
-
-    /**
-     * Nearest wins along the one rewound eye ray, in the Sphinx Hao fist's (and Hunter centre ray's) order: a Raven
-     * Form crow nearer than the picked player, every puppet and every breakable device is hit and its owner becomes the
-     * victim; else a nearer Magician puppet ends (no kill, the Magician is paid); else the Seeker seam, which
-     * asks Partygoers and Bomber drones too: a nearer breakable Seeker device breaks, a Partygoer dies or a Bomber drone
-     * breaks, and null comes back. Read-only queries first, then exactly one write.
-     * 沿唯一一条回溯眼睛射线的最近者命中，顺序与狮身豪拳头（及猎人猎枪中心射线）一致：比所选玩家、所有皮套与所有可打坏设备都更近
-     * 的化鸦乌鸦被命中，其主人成为受害者；否则更近的魔术师皮套被结束（未击杀，魔术师获得报酬）；否则进入搜寻者接缝，
-     * 它同时询问派对客与轰炸者无人机：更近且可打坏的搜寻者设备被打坏、派对客死亡或轰炸者无人机被击毁，并返回 null。先做只读查询，
-     * 然后恰好一次写入。
-     */
-    private static Hit resolve(ServerPlayerEntity shooter, ItemStack rifle, @Nullable ServerPlayerEntity picked,
-                               Vec3d start, Vec3d rayEnd, double range) {
-        BlackRavenCrowHits.ShotgunHit crow = BlackRavenCrowHits.onM1903A4Fired(shooter, picked, start, rayEnd,
-                M1903A4Rules.HIT_MARGIN);
-        if (crow != null) {
-            return new Hit(crow.owner(), along(start, rayEnd, Math.sqrt(crow.entryDistanceSquared())), true);
-        }
-        MagicianPlaybackEntity puppet = MagicianPuppetHits.m1903a4PuppetOnRay(shooter, picked, start, rayEnd);
-        if (puppet != null) {
-            Vec3d stop = entryPoint(start, rayEnd, List.of(puppet.getBoundingBox()), puppet.getBoundingBox().getCenter());
-            MagicianPuppetHits.endM1903A4Puppet(shooter, rifle, puppet);
-            return new Hit(null, stop);
-        }
-        SeekerDeviceEntity device = SeekerDeviceHits.m1903a4Absorber(shooter, picked, range);
-        Vec3d deviceStop = device == null ? null
-                : entryPoint(start, rayEnd, List.of(device.getBoundingBox()), device.getBoundingBox().getCenter());
-        // Once per shot, full range: the seam also asks Partygoers and Bomber drones (cut at the first block); null
-        // means a device, a Partygoer or a drone took the round.
-        // 每发一次、满射程：该接缝同时询问派对客与轰炸者无人机（在第一个方块处截断）；返回 null 表示设备、派对客或无人机
-        // 吃下了子弹。
-        ServerPlayerEntity target = SeekerDeviceHits.onM1903A4Fired(shooter, picked, range);
-        if (target != null) {
-            return new Hit(target, impactPoint(shooter, target, start, rayEnd));
-        }
-        // A broken device stops the round at its box; a Partygoer or drone has no position here, so the ray's end.
-        // 被打坏的设备让子弹停在其箱体处；派对客或无人机在此没有位置信息，因此停在射线终点。
-        boolean deviceTook = device != null && device.isRemoved();
-        return new Hit(null, deviceTook ? deviceStop : rayEnd);
     }
 
     /**
@@ -352,35 +270,6 @@ public final class M1903A4Combat {
                 && M1903A4Rules.vendettaAllows(VendettaInteractionService.isActiveVendetta(shooter),
                 VendettaInteractionService.isActiveVendetta(candidate),
                 VendettaInteractionService.isExactPair(shooter, candidate));
-    }
-
-    /** The eye ray's end: the first collider block, else the full range. / 眼睛射线终点：第一个碰撞方块，否则为满射程。 */
-    private static Vec3d rayEnd(PlayerEntity shooter, Vec3d start, double range) {
-        Vec3d end = start.add(shooter.getRotationVec(1.0F).multiply(range));
-        BlockHitResult block = shooter.getWorld().raycast(new RaycastContext(
-                start, end, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, shooter));
-        return block.getType() == HitResult.Type.MISS ? end : block.getPos();
-    }
-
-    private static Vec3d along(Vec3d start, Vec3d end, double distance) {
-        Vec3d ray = end.subtract(start);
-        double length = ray.length();
-        return length > 0.0 ? start.add(ray.multiply(Math.min(distance, length) / length)) : start;
-    }
-
-    /** Where {@code start -> end} enters {@code volumes}, else {@code fallback}. / 射线进入体积之处，否则为备用点。 */
-    private static Vec3d entryPoint(Vec3d start, Vec3d end, List<Box> volumes, Vec3d fallback) {
-        double squared = HitscanLagRules.entryDistanceSquared(start, end, volumes);
-        return squared >= 0.0 ? along(start, end, Math.sqrt(squared)) : fallback;
-    }
-
-    /**
-     * Where the ray entered the victim's rewound volumes (what the shooter saw), else the victim's chest.
-     * 射线进入受害者回溯体积之处（射手所见），否则为受害者胸口。
-     */
-    private static Vec3d impactPoint(ServerPlayerEntity shooter, ServerPlayerEntity victim, Vec3d start, Vec3d end) {
-        return entryPoint(start, end, PlayerHitboxHistory.hitVolumes(shooter, victim, M1903A4Rules.HIT_MARGIN),
-                victim.getBoundingBox().getCenter());
     }
 
     /** White smoke from the eye to where the round stopped. / 从眼睛到子弹停止处的白色烟迹。 */

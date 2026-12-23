@@ -1,15 +1,19 @@
 package dev.caecorthus.sparkdlc.skill.api;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiPredicate;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3d;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Shared check for selecting an individual player with a role skill. Ordinary hits and area effects use their own
@@ -51,6 +55,39 @@ public final class DirectSkillTargeting {
     /** A veto may distinguish the action. All other vetoes still run. / 可按动作区分否决规则，不绕过其他限制。 */
     public static void registerSelectionVeto(SelectionVeto refuses) {
         VETOES.add(Objects.requireNonNull(refuses, "refuses"));
+    }
+
+    /**
+     * Both sides: nearest crosshair hit in blocks, later player in roster order wins ties. Only the caller's filter
+     * skips candidates. Include sight or selection vetoes there only if the ray should reach the player behind them.
+     * 两端通用：按格数选准星射线最近的命中，同距取玩家列表中靠后者。仅调用方的过滤条件会跳过候选人；
+     * 只有在允许改选身后玩家时，才把视线或选择否决放进过滤条件。
+     */
+    public static @Nullable PlayerEntity nearestOnRay(PlayerEntity caster, double range,
+            BiPredicate<PlayerEntity, PlayerEntity> eligible) {
+        Vec3d start = caster.getEyePos();
+        Vec3d end = start.add(caster.getRotationVec(1.0F).multiply(range));
+        PlayerEntity nearest = null;
+        double nearestSquared = range * range;
+        // Only players are candidates, so this is O(roster) rather than scanning every entity in range.
+        // 候选只有玩家，因此复杂度是玩家数，而不是扫描射程内的所有实体。
+        for (PlayerEntity target : caster.getWorld().getPlayers()) {
+            if (!eligible.test(caster, target)) {
+                continue;
+            }
+            // The crosshair's volumes: the vanilla box, or with health mode on the body-part boxes (PlayerHitVolumes).
+            // 准星所用的体积：原版碰撞箱，健康模式开启时为身体部位箱体（PlayerHitVolumes）。
+            Optional<Vec3d> hit = PlayerHitVolumes.raycast(target, start, end, target.getTargetingMargin());
+            if (hit.isEmpty()) {
+                continue;
+            }
+            double hitSquared = hit.get().squaredDistanceTo(start);
+            if (hitSquared <= nearestSquared) {
+                nearestSquared = hitSquared;
+                nearest = target;
+            }
+        }
+        return nearest;
     }
 
     public static boolean allows(PlayerEntity caster, PlayerEntity target) {

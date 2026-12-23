@@ -2,11 +2,8 @@ package dev.caecorthus.sparkdlc.role.jiahao.sphinxhao;
 
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 
-import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaGrappleService;
+import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -33,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
  * Server authority of Sphinx Hao's two skills (CORE).
  * <ul>
  *   <li>嘉豪病毒 ({@code sparkdlc:use_sphinx_hao_infect}, ability key): {@link #mayCast} (silent), the cooldown, the
- *   crosshair target ({@link SphinxHaoTargeting}), not already infected, {@code SparkFactionApi.canAffectPlayer}, then
+ *   crosshair target ({@link SphinxHaoTargeting}), not already infected, {@link DirectSkillTargeting#canAffect}, then
  *   the Grand Witch Fear re-check; it infects with a private notice 15–25 s later and starts the 10 s cooldown. The
  *   caster reads why on its actionbar.</li>
  *   <li>豪气冲天 ({@code sparkdlc:use_sphinx_hao_roar}, secondary key): {@link #mayCast}, the cooldown, one window per
@@ -48,7 +45,7 @@ import org.jetbrains.annotations.Nullable;
  * 狮身豪两个技能的服务端权威（CORE）。
  * <ul>
  *   <li>嘉豪病毒（{@code sparkdlc:use_sphinx_hao_infect}，技能键）：{@link #mayCast}（静默）、冷却、准星目标
- *   （{@link SphinxHaoTargeting}）、未被感染、{@code SparkFactionApi.canAffectPlayer}，最后再检查大魔女恐惧；感染后 15–25 秒
+ *   （{@link SphinxHaoTargeting}）、未被感染、{@link DirectSkillTargeting#canAffect}，最后再检查大魔女恐惧；感染后 15–25 秒
  *   发出私人提示，并开始 10 秒冷却。施法者在动作栏看到原因。</li>
  *   <li>豪气冲天（{@code sparkdlc:use_sphinx_hao_roar}，第二技能键）：{@link #mayCast}、冷却、每个世界同时只有一个窗口、恐惧；
  *   陆泳者为施法者与所有存活的感染者，每名被感染的陆泳者给施法者 1 点豪度值（所有者 Q4），冷却先设为计划结束后 30 秒，
@@ -99,13 +96,7 @@ public final class SphinxHaoSkillService {
         GameWorldComponent game = GameWorldComponent.KEY.get(caster.getWorld());
         return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                 && SphinxHaoRules.isSphinxHao(game.getRole(caster))
-                && GameFunctions.isPlayerPlayingAndAlive(caster)
-                && !caster.isSpectator()
-                && !GameFunctions.isPlayerSpectatingOrCreative(caster)
-                && !NoellesTaotieSeekerBridge.isSwallowed(caster)
-                && !NinjaGrappleService.isHeld(caster)
-                && !NoellesSilenceBridge.isSilenced(caster)
-                && !SparkTraitsApi.isRoleSkillBlocked(caster);
+                && AbilityLocks.passesHoldAndSilenceGate(caster);
     }
 
     // ---- 嘉豪病毒 / Hao Virus -----------------------------------------------------------------------------------
@@ -124,7 +115,7 @@ public final class SphinxHaoSkillService {
         ServerPlayerEntity target = cooling > 0 || roarRunning ? null
                 : SphinxHaoTargeting.findInfectTarget(caster) instanceof ServerPlayerEntity found ? found : null;
         boolean already = target != null && infections.isInfected(target.getUuid());
-        boolean allows = target != null && !already && DirectSkillTargeting.allows(caster, target) && SparkFactionApi.canAffectPlayer(caster, target,
+        boolean allows = target != null && !already && DirectSkillTargeting.canAffect(caster, target,
                 SphinxHaoRules.INFECT_SKILL_ID, GameWorldComponent.KEY.get(world));
         switch (SphinxHaoSkillRules.infectOutcome(cooling, roarRunning, target != null, already, allows)) {
             case COOLING -> feedback(caster, Text.translatable(SphinxHaoSkillRules.INFECT_COOLDOWN_KEY,
@@ -135,8 +126,8 @@ public final class SphinxHaoSkillService {
                     Formatting.GRAY);
             case ALREADY_INFECTED -> feedback(caster, Text.translatable(SphinxHaoSkillRules.INFECT_ALREADY_KEY),
                     Formatting.GRAY);
-            // canAffectPlayer's structural veto (Wraith, Vendetta, Rift occupant, Knight duel): silent, no cooldown.
-            // canAffectPlayer 结构性否决（冤魂、复仇者、裂隙门内、骑士决斗）：静默，不进冷却。
+            // Selection and faction vetoes are silent and cost no cooldown.
+            // 选择或阵营规则否决时不提示，也不进冷却。
             case VETOED -> {
             }
             case INFECT -> {

@@ -5,13 +5,11 @@
  */
 package dev.caecorthus.sparkdlc.role.civilian.tomatohead;
 
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoEffects;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoRules;
-import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -161,20 +159,12 @@ public final class TomatoHeadTransformService {
         }
         ServerWorld world = player.getServerWorld();
         long now = world.getTime();
-        GameWorldComponent game = GameWorldComponent.KEY.get(world);
         TomatoHeadComponent state = TomatoHeadComponent.KEY.get(player);
         PlayerShopComponent shop = PlayerShopComponent.KEY.get(player);
         int cooldown = state.cooldownRemaining(now);
         TomatoHeadRules.Verdict verdict = TomatoHeadRules.verdict(
-                TomatoHeadRules.isTomatoHead(game.getRole(player)),
-                game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
-                GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator(),
-                NoellesTaotieSeekerBridge.isSwallowed(player),
-                ControlExpertStun.isStunned(player),
-                SparkTraitsApi.isRoleSkillBlocked(player),
+                ActiveSkillGate.check(player, TomatoHeadRules::isTomatoHead, cooldown <= 0),
                 state.formEndTick() != 0L,
-                cooldown <= 0,
-                GrandWitchFearService.isPlayerFeared(player),
                 shop.getBalance() >= TomatoHeadRules.TRANSFORM_COST);
         switch (verdict) {
             // Decree Mage 禁止变身: a bound Tomato Head cannot transform; asked last, before the coins and the

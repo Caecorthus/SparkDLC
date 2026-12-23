@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.junker;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -63,7 +64,7 @@ public final class JunkerPlayerComponent implements AutoSyncedComponent, ServerT
 
     /** Remaining cooldown at {@code worldTime} (server or client world time). / 在 worldTime 时剩余的冷却刻数。 */
     public int searchCooldownRemainingTicks(long worldTime) {
-        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, searchReadyTick - worldTime));
+        return RoleSkillCooldownStore.remainingUntil(searchReadyTick, worldTime);
     }
 
     public float getProgress() {

@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCarEntity;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
+import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialPistolShotService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
@@ -184,6 +185,38 @@ public final class SeekerScannerGameTest implements FabricGameTest {
             test.assertEquals(ActionResult.FAIL, SeekerDeviceHits.onMelee(holder, own),
                     "as with the car, the one who set it does not break it");
             test.assertTrue(status.state().scanned().isEmpty(), "no scan ran");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aSerialPistolNeedsAClearShotAtTheScanner(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity holder = round.add(WatheRoles.KILLER, 0, -2);
+            ServerPlayerEntity shooter = round.add(WatheRoles.CIVILIAN, 0, 7);
+            holder.getInventory().setStack(5, new ItemStack(SparkDlcItems.tablet()));
+            SeekerStatusComponent status = SeekerStatusComponent.KEY.get(holder);
+            SeekerScannerEntity scanner = round.placeRecon(holder);
+            test.assertTrue(scanner != null, "the recon scanner is placed");
+            Item pistol = SparkDlcItems.serialPistol();
+            shooter.setStackInHand(Hand.MAIN_HAND, new ItemStack(pistol));
+            shooter.lookAt(EntityAnchorArgumentType.EntityAnchor.EYES, scanner.getBoundingBox().getCenter());
+            shooter.setHeadYaw(shooter.getYaw());
+
+            int wallZ = 3;
+            round.wall(wallZ);
+            SerialPistolShotService.handle(shooter, scanner.getId(), Hand.MAIN_HAND);
+            test.assertTrue(shooter.getItemCooldownManager().isCoolingDown(pistol), "the blocked shot is spent");
+            test.assertFalse(scanner.isRemoved(), "claiming the scanner through a wall does not break it");
+            test.assertTrue(status.markTarget() == null, "a miss marks nobody");
+
+            BlockPos opening = round.anchor.south(wallZ);
+            round.world.setBlockState(opening, Blocks.AIR.getDefaultState());
+            round.world.setBlockState(opening.up(), Blocks.AIR.getDefaultState());
+            shooter.getItemCooldownManager().remove(pistol);
+            SerialPistolShotService.handle(shooter, scanner.getId(), Hand.MAIN_HAND);
+            test.assertTrue(scanner.isRemoved(), "the same shot through the opening breaks the scanner");
+            test.assertEquals(shooter.getUuid(), status.markTarget(), "the scanner marks the civilian who fired");
         }
         test.complete();
     }

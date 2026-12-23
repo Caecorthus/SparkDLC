@@ -1,11 +1,9 @@
 package dev.caecorthus.sparkdlc.role.neutral.ferryman;
 
-import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendWinService;
+import dev.caecorthus.sparkdlc.role.RoleWinPhase;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
-import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
@@ -18,21 +16,21 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The Soul Moment's win listener, ordered after the Fiend Moment's phase ({@link FiendWinService#PHASE}) and before the
+ * The Soul Moment's win listener, ordered after the Fiend Moment's phase ({@link RoleWinPhase#FIEND}) and before the
  * default phase, so it decides before every faction win: while the moment runs and outsiders remain, every faction win
  * (KILLERS, PASSENGERS, ...) is blocked; when no outsider is left alive the Ferryman wins with the Lost Souls, and every
  * soul the moment raised is a co-winner whether it still stands or fell during the fight (owner 2026-12-05). The train
  * clock is the exception (owner 2026-11-09, "时间到照常结算"): when Wathe hands in {@code TIME} the moment abstains, so
  * the round ends on time as usual and the Charon and the souls simply do not win. A moment whose owner died or lost the
  * role ends here and normal resolution resumes.
- * 亡魂时刻的胜负监听器，排在魔人时刻阶段（{@link FiendWinService#PHASE}）之后、默认阶段之前，因此先于所有阵营胜利作出
+ * 亡魂时刻的胜负监听器，排在魔人时刻阶段（{@link RoleWinPhase#FIEND}）之后、默认阶段之前，因此先于所有阵营胜利作出
  * 决定：时刻进行且仍有外部存活者时，阻断一切阵营胜利（KILLERS、PASSENGERS 等）；外部存活者清零时，摆渡人与迷失的灵魂
  * 获胜，且时刻复活过的每一名灵魂都算并列胜者——仍在站立的、以及在那场战斗里倒下的都算（所有者 2026-12-05）。列车时间是
  * 例外（所有者 2026-11-09：“时间到照常结算”）：Wathe 传入 {@code TIME} 时时刻弃权，对局照常按时间结束，摆渡人与灵魂
  * 只是不获胜。拥有者死亡或失去职业则在此结束时刻，恢复常规结算。
  */
 public final class FerrymanWinService {
-    public static final Identifier PHASE = SparkDLC.id("ferryman_moment_win");
+    public static final Identifier PHASE = RoleWinPhase.FERRYMAN.id();
     private static boolean registered;
 
     private FerrymanWinService() {
@@ -50,9 +48,7 @@ public final class FerrymanWinService {
         // Wathe「首个非 null 生效」的 CheckWinCondition 上的稳定阶段顺序：魔人时刻、亡魂时刻、默认阶段（所有阵营胜利）。
         // 魔人时刻短且限时，因此它的阻断或胜利先结算；亡魂时刻仍先于所有默认阶段监听器作出决定。即使某个 tick 魔人的阻断让
         // 本监听器未能运行，FerrymanMomentService 的 tick 也会结束卡戎已不在的时刻。
-        CheckWinCondition.EVENT.addPhaseOrdering(FiendWinService.PHASE, PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(PHASE, Event.DEFAULT_PHASE);
-        CheckWinCondition.EVENT.register(PHASE, FerrymanWinService::checkWin);
+        RoleWinPhase.FERRYMAN.register(FerrymanWinService::checkWin);
     }
 
     /** What the listener answers for a running moment. / 时刻进行中时监听器的回答。 */

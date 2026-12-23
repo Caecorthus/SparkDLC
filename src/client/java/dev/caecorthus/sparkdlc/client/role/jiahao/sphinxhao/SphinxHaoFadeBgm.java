@@ -1,11 +1,11 @@
 package dev.caecorthus.sparkdlc.client.role.jiahao.sphinxhao;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoWorldComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.sound.MovingSoundInstance;
 import net.minecraft.client.sound.SoundInstance;
@@ -40,8 +40,7 @@ public final class SphinxHaoFadeBgm {
         }
         registered = true;
         ClientTickEvents.END_CLIENT_TICK.register(SphinxHaoFadeBgm::tick);
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> playedWindow = SphinxHaoFadeBgmRules.NO_WINDOW);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> playedWindow = SphinxHaoFadeBgmRules.NO_WINDOW);
+        ClientPlaySessions.registerInlineReset(client -> playedWindow = SphinxHaoFadeBgmRules.NO_WINDOW);
     }
 
     private static void tick(MinecraftClient client) {

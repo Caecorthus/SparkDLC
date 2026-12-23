@@ -6,13 +6,17 @@ import dev.caecorthus.sparkdlc.skill.mana.WitchManaRules;
 import dev.caecorthus.sparkdlc.skill.mana.WitchManaService;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.ApprenticeAbilityRuntime;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.ApprenticeAbilityWindowRules;
+import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.ApprenticeAbilityWindows;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigChaseMusic;
+import dev.caecorthus.sparkdlc.role.civilian.piggod.PigChaseWindow;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodChaseRuntime;
 import dev.caecorthus.sparkdlc.role.civilian.saint.SaintPlayerState;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaParryRuntime;
+import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaParryWindow;
 import dev.caecorthus.sparkdlc.role.neutral.murderouswitch.deathray.MurderousWitchDeathRayService;
+import dev.caecorthus.sparkdlc.role.neutral.murderouswitch.deathray.DeathRayWindow;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchActiveSkillService;
-import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRules;
+import dev.caecorthus.sparkdlc.role.witch.grandwitch.CeremonialSwordState;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -27,8 +31,9 @@ import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 /**
- * Stores per-round witch-skill player state.
- * 保存玩家本局魔女技能运行态，包括主动技能、冷却和魔力值。
+ * The single saved and synced player component. Roles own their windows; the skill slot, mana, deferred cooldown
+ * and the order of ticks and reset effects are shared.
+ * 统一的玩家存档与同步入口。各职业持有自己的窗口；技能槽、魔力、延后冷却以及每刻和重置的执行顺序由此处统一管理。
  */
 public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTickingComponent {
     public static final ComponentKey<WitchPlayerComponent> KEY = ComponentRegistry.getOrCreate(
@@ -39,36 +44,21 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
     // Package-private only for component-local codec Modules that preserve sync and NBT schemas.
     // 仅供 component 包内 codec Module 使用，用来保持同步包和 NBT schema 的 Locality。
     final PlayerEntity player;
-    Identifier activeSkillId;
-    Identifier forcedSkillId;
+    @Nullable Identifier activeSkillId;
+    @Nullable Identifier forcedSkillId;
     private long forcedSkillStamp;
     int cooldownTicks;
     boolean manaEnabled;
     int mana;
     int manaRegenerationTicks;
-    int ceremonialSwordTicks;
-    int ceremonialSwordSlot = -1;
-    int grandWitchCeremonialSwordTasks;
-    int mightyForceTicks;
-    int swiftStepTicks;
-    int murderSenseTicks;
-    int healingTicks;
-    int healingPulseTicks;
-    int clairvoyanceSelfTicks;
-    int clairvoyanceOthersTicks;
     int deferredCooldownTicks;
-    int pigChaseFreezeTicks;
-    int pigChaseQueuedTicks;
-    int pigChaseTicks;
-    double pigChaseFreezeX;
-    double pigChaseFreezeY;
-    double pigChaseFreezeZ;
-    boolean pigChaseOwnsPsycho;
-    private final PigChaseMusic pigChaseMusic = new PigChaseMusic();
-    int deathRayTicks;
-    int deathRayCharges;
+
+    final CeremonialSwordState sword = new CeremonialSwordState();
+    final ApprenticeAbilityWindows apprentice = new ApprenticeAbilityWindows();
+    final PigChaseWindow chase = new PigChaseWindow();
+    final DeathRayWindow deathRay = new DeathRayWindow();
     private final SaintPlayerState saintState = new SaintPlayerState();
-    int ninjaParryTicks;
+    final NinjaParryWindow parry = new NinjaParryWindow();
 
     public WitchPlayerComponent(PlayerEntity player) {
         this.player = player;
@@ -103,35 +93,35 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
     }
 
     public int getCeremonialSwordTicks() {
-        return ceremonialSwordTicks;
+        return sword.ticks();
     }
 
     public int getCeremonialSwordSlot() {
-        return ceremonialSwordSlot;
+        return sword.slot();
     }
 
     public int getGrandWitchCeremonialSwordTasks() {
-        return grandWitchCeremonialSwordTasks;
+        return sword.tasks();
     }
 
     public boolean hasUnlockedGrandWitchCeremonialSword() {
-        return GrandWitchRules.isCeremonialSwordUnlocked(grandWitchCeremonialSwordTasks);
+        return sword.unlocked();
     }
 
     public int getMurderSenseTicks() {
-        return murderSenseTicks;
+        return apprentice.murderSenseTicks();
     }
 
     public int getClairvoyanceOthersTicks() {
-        return clairvoyanceOthersTicks;
+        return apprentice.clairvoyanceOthersTicks();
     }
 
     public int getDeathRayTicks() {
-        return deathRayTicks;
+        return deathRay.ticks();
     }
 
     public int getDeathRayCharges() {
-        return deathRayCharges;
+        return deathRay.charges();
     }
 
     public SaintPlayerState getSaintState() {
@@ -139,33 +129,23 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
     }
 
     public boolean isNinjaParryActive() {
-        return ninjaParryTicks > 0;
+        return parry.active();
     }
 
     public int decrementDeathRayTicks() {
-        if (deathRayTicks > 0) {
-            deathRayTicks--;
-        }
-        return deathRayTicks;
+        return deathRay.decrementTicks();
     }
 
     public int decrementDeathRayCharges() {
-        if (deathRayCharges > 0) {
-            deathRayCharges--;
-        }
-        return deathRayCharges;
+        return deathRay.decrementCharges();
     }
 
     public int getActiveSkillWindowTicks() {
-        int existingWindowTicks = Math.max(
-                Math.max(
-                        Math.max(ceremonialSwordTicks, apprenticeEffectiveWindowTicks()),
-                        pigChaseEffectiveWindowTicks()
-                ),
-                deathRayTicks
-        );
-        int registeredWindowTicks = WitchSkillRegistry.activeWindowTicks(activeSkillId, player);
-        return Math.max(Math.max(existingWindowTicks, ninjaParryTicks), registeredWindowTicks);
+        int ticks = Math.max(sword.ticks(), apprentice.effectiveWindowTicks());
+        ticks = Math.max(ticks, chase.effectiveWindowTicks());
+        ticks = Math.max(ticks, deathRay.ticks());
+        ticks = Math.max(ticks, parry.ticks());
+        return Math.max(ticks, WitchSkillRegistry.activeWindowTicks(activeSkillId, player));
     }
 
     public boolean hasSkill() {
@@ -173,7 +153,7 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
     }
 
     public boolean hasActiveMightyForce() {
-        return mightyForceTicks > 0;
+        return apprentice.hasMightyForce();
     }
 
     public boolean hasDeferredCooldown() {
@@ -185,24 +165,24 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
     }
 
     public boolean hasActivePigChaseState() {
-        return pigChaseFreezeTicks > 0 || pigChaseQueuedTicks > 0 || pigChaseTicks > 0;
+        return chase.hasWindow();
     }
 
     public boolean isPigChaseFreezeActive() {
-        return pigChaseFreezeTicks > 0;
+        return chase.isFreezing();
     }
 
     public boolean isPigChaseActive() {
-        return pigChaseTicks > 0;
+        return chase.isChasing();
     }
 
     /** Server-only listeners, never saved or synced. / 仅服务端维护的听众，不保存也不同步。 */
     public PigChaseMusic pigChaseMusic() {
-        return pigChaseMusic;
+        return chase.music();
     }
 
     public boolean hasActiveDeathRay() {
-        return deathRayTicks > 0 && deathRayCharges > 0;
+        return deathRay.active();
     }
 
     /**
@@ -210,73 +190,36 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
      * 只向预备魔女运行时 Module 暴露其窗口 tick 所需的状态快照。
      */
     public ApprenticeAbilityWindowRules.WindowState apprenticeWindowState() {
-        return new ApprenticeAbilityWindowRules.WindowState(
-                mightyForceTicks,
-                swiftStepTicks,
-                murderSenseTicks,
-                healingTicks,
-                healingPulseTicks,
-                clairvoyanceSelfTicks,
-                clairvoyanceOthersTicks,
-                deferredCooldownTicks
-        );
+        return apprentice.snapshot(deferredCooldownTicks);
     }
 
     public void applyApprenticeWindowState(ApprenticeAbilityWindowRules.WindowState state) {
-        mightyForceTicks = state.mightyForceTicks();
-        swiftStepTicks = state.swiftStepTicks();
-        murderSenseTicks = state.murderSenseTicks();
-        healingTicks = state.healingTicks();
-        healingPulseTicks = state.healingPulseTicks();
-        clairvoyanceSelfTicks = state.clairvoyanceSelfTicks();
-        clairvoyanceOthersTicks = state.clairvoyanceOthersTicks();
+        apprentice.apply(state);
         deferredCooldownTicks = state.deferredCooldownTicks();
     }
 
     public void clearApprenticeWindowState() {
-        mightyForceTicks = 0;
-        swiftStepTicks = 0;
-        murderSenseTicks = 0;
-        healingTicks = 0;
-        healingPulseTicks = 0;
-        clairvoyanceSelfTicks = 0;
-        clairvoyanceOthersTicks = 0;
-        deferredCooldownTicks = 0;
+        apprentice.clear();
+        clearDeferredCooldownState();
     }
 
     public boolean hasApprenticeWindowState() {
-        return mightyForceTicks > 0
-                || swiftStepTicks > 0
-                || murderSenseTicks > 0
-                || healingTicks > 0
-                || clairvoyanceSelfTicks > 0
-                || clairvoyanceOthersTicks > 0;
+        return apprentice.hasWindow();
     }
 
-    /**
-     * Exposes the stored Pig Chase fields without moving their packet or NBT ownership.
-     * 暴露已保存的皮革噶追杀字段，但不转移其同步包或 NBT 所有权。
-     */
+    /** Live chase state for the role runtime; the snapshot below remains detached.
+     * 追杀运行时使用的实时状态；下方的快照仍与运行态分离。 */
+    public PigChaseWindow pigChase() {
+        return chase;
+    }
+
+    /** Snapshot for callers that must restore a previous chase. / 供需要恢复原追杀状态的调用方留存。 */
     public PigChaseState pigChaseState() {
-        return new PigChaseState(
-                pigChaseFreezeTicks,
-                pigChaseQueuedTicks,
-                pigChaseTicks,
-                pigChaseFreezeX,
-                pigChaseFreezeY,
-                pigChaseFreezeZ,
-                pigChaseOwnsPsycho
-        );
+        return chase.snapshot();
     }
 
     public void applyPigChaseState(PigChaseState state) {
-        pigChaseFreezeTicks = state.freezeTicks();
-        pigChaseQueuedTicks = state.queuedTicks();
-        pigChaseTicks = state.chaseTicks();
-        pigChaseFreezeX = state.freezeX();
-        pigChaseFreezeY = state.freezeY();
-        pigChaseFreezeZ = state.freezeZ();
-        pigChaseOwnsPsycho = state.ownsPsycho();
+        chase.apply(state);
     }
 
     public record PigChaseState(
@@ -330,13 +273,7 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
     }
 
     public void initializeMana() {
-        boolean changed = !manaEnabled || mana != WitchManaRules.INITIAL_MANA || manaRegenerationTicks != 0;
-        manaEnabled = true;
-        mana = WitchManaRules.INITIAL_MANA;
-        manaRegenerationTicks = 0;
-        if (changed) {
-            sync();
-        }
+        setMana(WitchManaRules.INITIAL_MANA);
     }
 
     public void clearMana() {
@@ -386,109 +323,75 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
     }
 
     public void recordGrandWitchCeremonialSwordTask() {
-        setGrandWitchCeremonialSwordTasks(grandWitchCeremonialSwordTasks + 1);
-    }
-
-    private void setGrandWitchCeremonialSwordTasks(int completedTasks) {
-        int normalized = GrandWitchRules.clampCeremonialSwordTaskProgress(completedTasks);
-        if (grandWitchCeremonialSwordTasks == normalized) {
-            return;
+        if (sword.recordTask()) {
+            sync();
         }
-        grandWitchCeremonialSwordTasks = normalized;
-        sync();
     }
 
     public void clearCeremonialSwordWindow() {
-        if (ceremonialSwordTicks == 0 && ceremonialSwordSlot < 0) {
-            return;
+        if (sword.clearWindow()) {
+            sync();
         }
-        ceremonialSwordTicks = 0;
-        ceremonialSwordSlot = -1;
-        sync();
     }
 
     public void beginMightyForceWindow(int durationTicks) {
-        int normalizedDuration = Math.max(0, durationTicks);
-        if (mightyForceTicks == normalizedDuration) {
-            return;
+        if (apprentice.beginMightyForce(durationTicks)) {
+            sync();
         }
-        mightyForceTicks = normalizedDuration;
-        sync();
     }
 
     public void clearMightyForceWindow() {
-        if (mightyForceTicks == 0) {
-            return;
+        if (apprentice.clearMightyForce()) {
+            startDeferredCooldownNow();
+            sync();
         }
-        mightyForceTicks = 0;
-        startDeferredCooldownNow();
-        sync();
     }
 
     public void cancelMightyForceWindow() {
-        if (mightyForceTicks <= 0) {
-            return;
+        if (apprentice.hasMightyForce()) {
+            apprentice.clearMightyForce();
+            clearDeferredCooldownState();
+            sync();
         }
-        mightyForceTicks = 0;
-        deferredCooldownTicks = 0;
-        sync();
     }
 
     public void beginSwiftStep(int durationTicks) {
-        int normalizedDuration = Math.max(0, durationTicks);
-        if (swiftStepTicks == normalizedDuration) {
-            return;
+        if (apprentice.beginSwiftStep(durationTicks)) {
+            sync();
         }
-        swiftStepTicks = normalizedDuration;
-        sync();
     }
 
     public void beginMurderSense(int durationTicks) {
-        int normalizedDuration = Math.max(0, durationTicks);
-        if (murderSenseTicks == normalizedDuration) {
-            return;
+        if (apprentice.beginMurderSense(durationTicks)) {
+            sync();
         }
-        murderSenseTicks = normalizedDuration;
-        sync();
     }
 
     public void beginHealingAura(int durationTicks) {
-        int normalizedDuration = Math.max(0, durationTicks);
-        if (healingTicks == normalizedDuration && healingPulseTicks == 0) {
-            return;
+        if (apprentice.beginHealingAura(durationTicks)) {
+            sync();
         }
-        healingTicks = normalizedDuration;
-        healingPulseTicks = 0;
-        sync();
     }
 
     public void beginClairvoyance(int selfTicks, int othersTicks) {
-        int normalizedSelfTicks = Math.max(0, selfTicks);
-        int normalizedOthersTicks = Math.max(0, othersTicks);
-        if (clairvoyanceSelfTicks == normalizedSelfTicks && clairvoyanceOthersTicks == normalizedOthersTicks) {
-            return;
+        if (apprentice.beginClairvoyance(selfTicks, othersTicks)) {
+            sync();
         }
-        clairvoyanceSelfTicks = normalizedSelfTicks;
-        clairvoyanceOthersTicks = normalizedOthersTicks;
-        sync();
     }
 
     public void beginDeathRayWindow(int durationTicks, int charges) {
-        deathRayTicks = Math.max(0, durationTicks);
-        deathRayCharges = deathRayTicks > 0 ? Math.max(0, charges) : 0;
+        deathRay.begin(durationTicks, charges);
         sync();
     }
 
     public void finishDeathRayWindowState(int cooldownTicks) {
-        deathRayTicks = 0;
-        deathRayCharges = 0;
+        deathRay.clear();
         deferredCooldownTicks = Math.max(deferredCooldownTicks, Math.max(0, cooldownTicks));
         startDeferredCooldownNow();
     }
 
     public void resetDeathRayWindowState() {
-        deathRayTicks = 0;
-        deathRayCharges = 0;
+        deathRay.clear();
     }
 
     public void clearDeferredCooldownState() {
@@ -496,19 +399,13 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
     }
 
     public void beginNinjaParryWindow(int durationTicks) {
-        int normalized = Math.max(0, durationTicks);
-        if (ninjaParryTicks == normalized) {
-            return;
+        if (parry.begin(durationTicks)) {
+            sync();
         }
-        ninjaParryTicks = normalized;
-        sync();
     }
 
     public int decrementNinjaParryTicks() {
-        if (ninjaParryTicks > 0) {
-            ninjaParryTicks--;
-        }
-        return ninjaParryTicks;
+        return parry.decrement();
     }
 
     /**
@@ -516,21 +413,20 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
      * 消耗或结束格挡窗口，并启动已延后的共享冷却。
      */
     public void finishNinjaParryWindow() {
-        if (ninjaParryTicks <= 0 && deferredCooldownTicks <= 0) {
-            return;
+        // The expiry tick has already decremented the timer to zero. / 到期这一刻计时已先减至零。
+        if (parry.active() || hasDeferredCooldown()) {
+            parry.clear();
+            startDeferredCooldownNow();
+            sync();
         }
-        ninjaParryTicks = 0;
-        startDeferredCooldownNow();
-        sync();
     }
 
     public void clearNinjaParryWindow() {
-        if (ninjaParryTicks <= 0) {
-            return;
+        if (parry.active()) {
+            parry.clear();
+            clearDeferredCooldownState();
+            sync();
         }
-        ninjaParryTicks = 0;
-        deferredCooldownTicks = 0;
-        sync();
     }
 
     /**
@@ -575,31 +471,16 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
         return true;
     }
 
+    private boolean roundStateEmpty() {
+        return activeSkillId == null && cooldownTicks <= 0 && deferredCooldownTicks == 0
+                && !manaEnabled && mana == 0 && manaRegenerationTicks == 0
+                && sword.isEmpty() && apprentice.isEmpty() && chase.isEmpty()
+                && deathRay.isEmpty() && saintState.isEmpty() && !parry.active();
+    }
+
+    /** The next-round admin lock and its stamp survive a round reset. / 下一局的管理员锁定及其版本不随本局重置。 */
     public void clear() {
-        if (activeSkillId == null
-                && cooldownTicks <= 0
-                && !manaEnabled
-                && mana == 0
-                && manaRegenerationTicks == 0
-                && ceremonialSwordTicks == 0
-                && ceremonialSwordSlot < 0
-                && grandWitchCeremonialSwordTasks == 0
-                && mightyForceTicks == 0
-                && swiftStepTicks == 0
-                && murderSenseTicks == 0
-                && healingTicks == 0
-                && healingPulseTicks == 0
-                && clairvoyanceSelfTicks == 0
-                && clairvoyanceOthersTicks == 0
-                && pigChaseFreezeTicks == 0
-                && pigChaseQueuedTicks == 0
-                && pigChaseTicks == 0
-                && !pigChaseOwnsPsycho
-                && deathRayTicks == 0
-                && deathRayCharges == 0
-                && deferredCooldownTicks == 0
-                && saintState.isEmpty()
-                && ninjaParryTicks == 0) {
+        if (roundStateEmpty()) {
             return;
         }
         if (player instanceof ServerPlayerEntity serverPlayer) {
@@ -614,25 +495,13 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
         manaEnabled = false;
         mana = 0;
         manaRegenerationTicks = 0;
-        ceremonialSwordTicks = 0;
-        ceremonialSwordSlot = -1;
-        grandWitchCeremonialSwordTasks = 0;
-        mightyForceTicks = 0;
-        swiftStepTicks = 0;
-        murderSenseTicks = 0;
-        healingTicks = 0;
-        healingPulseTicks = 0;
-        clairvoyanceSelfTicks = 0;
-        clairvoyanceOthersTicks = 0;
-        pigChaseFreezeTicks = 0;
-        pigChaseQueuedTicks = 0;
-        pigChaseTicks = 0;
-        pigChaseOwnsPsycho = false;
-        deathRayTicks = 0;
-        deathRayCharges = 0;
-        deferredCooldownTicks = 0;
+        sword.clear();
+        apprentice.clear();
+        chase.clear();
+        deathRay.clear();
+        clearDeferredCooldownState();
         saintState.clear();
-        ninjaParryTicks = 0;
+        parry.clear();
         sync();
     }
 
@@ -672,27 +541,12 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
         }
     }
 
-    private int apprenticeEffectiveWindowTicks() {
-        return ApprenticeAbilityWindowRules.effectiveWindowTicks(
-                mightyForceTicks,
-                swiftStepTicks,
-                murderSenseTicks,
-                healingTicks,
-                clairvoyanceSelfTicks,
-                clairvoyanceOthersTicks
-        );
-    }
-
     public void startDeferredCooldownNow() {
         if (deferredCooldownTicks <= 0) {
             return;
         }
         cooldownTicks = Math.max(cooldownTicks, deferredCooldownTicks);
         deferredCooldownTicks = 0;
-    }
-
-    private int pigChaseEffectiveWindowTicks() {
-        return pigChaseFreezeTicks + pigChaseQueuedTicks + pigChaseTicks;
     }
 
     @Override

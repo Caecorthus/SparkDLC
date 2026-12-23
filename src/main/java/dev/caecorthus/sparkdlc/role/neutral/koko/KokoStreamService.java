@@ -1,12 +1,10 @@
 package dev.caecorthus.sparkdlc.role.neutral.koko;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
-import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.skill.mana.WitchManaRules;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.event.CanTargetBody;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -77,18 +75,6 @@ public final class KokoStreamService {
     }
 
     /**
-     * Swallowed by a Taotie, stunned by a Control Expert, or role-skill-blocked by a trait (Last Escape, a silenced
-     * effective killer). The other locks are payload or interaction guards that run before this code.
-     * 被饕餮吞下、被控场专家眩晕，或被词条禁用职业技能（脱险、被沉默的有效杀手）。其余锁定是先于本代码运行的数据包
-     * 或交互拦截。
-     */
-    static boolean isControlled(PlayerEntity player) {
-        return NoellesTaotieSeekerBridge.isSwallowed(player)
-                || ControlExpertStun.isStunned(player)
-                || SparkTraitsApi.isRoleSkillBlocked(player);
-    }
-
-    /**
      * Both sides. Client: a living Koko's main-hand click on a body answers SUCCESS, so Fabric sends the interaction
      * and vanilla does not go on to use the held item (a lightstick would otherwise fire from the same click); it
      * predicts nothing else. Server: {@link #streamCorpse}.
@@ -129,7 +115,7 @@ public final class KokoStreamService {
                 true,
                 game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
                 GameFunctions.isPlayerPlayingAndAlive(player),
-                isControlled(player),
+                AbilityLocks.isControlled(player),
                 body.canHit() && CanTargetBody.EVENT.invoker().canTarget(player, body) && player.canSee(body),
                 GrandWitchFearService.isPlayerFeared(player),
                 state.isLive(),

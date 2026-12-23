@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.conductor;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -83,16 +84,22 @@ public final class ConductorRules {
     public static Verdict verdict(boolean conductor, boolean roundActive, boolean playingAndAlive, boolean swallowed,
                                   boolean stunned, boolean roleSkillBlocked, boolean silenced, boolean ready,
                                   boolean controlRunning, boolean feared) {
-        if (!conductor || !roundActive || !playingAndAlive || swallowed || stunned || roleSkillBlocked || silenced) {
+        ActiveSkillGate gate = ActiveSkillGate.of(conductor, roundActive, playingAndAlive, swallowed,
+                stunned, roleSkillBlocked, ready, feared);
+        return verdict(gate, silenced, controlRunning);
+    }
+
+    static Verdict verdict(ActiveSkillGate gate, boolean silenced, boolean controlRunning) {
+        if (!gate.eligible() || silenced) {
             return Verdict.REFUSE;
         }
-        if (!ready) {
+        if (!gate.ready()) {
             return Verdict.COOLING_DOWN;
         }
         if (controlRunning) {
             return Verdict.BUSY;
         }
-        return feared ? Verdict.FEARED : Verdict.START;
+        return gate.feared() ? Verdict.FEARED : Verdict.START;
     }
 
     /** The ready tick after a cast at {@code now}; never earlier than a forced one. / 在 now 施放后的就绪刻；绝不早于强制冷却。 */

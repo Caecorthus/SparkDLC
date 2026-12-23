@@ -86,19 +86,25 @@ public final class KokoRulesGameTest implements FabricGameTest {
         UUID lateKoko = UUID.randomUUID();
         UUID killer = UUID.randomUUID();
         Set<UUID> reached = Set.of(koko);
-        // Killers win: the reached ALIVE Koko joins and moves last; the one below the threshold does not.
-        // 杀手获胜：达标且存活的可可加入并移到最后；未达标的不加入。
+        // Killers win: the reached ALIVE Koko joins ahead of the existing co-winner; the one below the threshold does not.
+        // 杀手获胜：达标且存活的可可加入并排在原有共同赢家之前；未达标的不加入。
+        GameRoundEndComponent.RoundEndData below = row(lateKoko, KokoRules.ROLE_ID,
+                GameRoundEndComponent.PlayerEndStatus.ALIVE, false);
+        GameRoundEndComponent.RoundEndData alreadyWon = row(UUID.randomUUID(), KokoRules.ROLE_ID,
+                GameRoundEndComponent.PlayerEndStatus.ALIVE, true);
+        GameRoundEndComponent.RoundEndData title = row(killer, Identifier.of("wathe", "killer"),
+                GameRoundEndComponent.PlayerEndStatus.ALIVE, true);
         List<GameRoundEndComponent.RoundEndData> rows = new ArrayList<>(List.of(
                 row(koko, KokoRules.ROLE_ID, GameRoundEndComponent.PlayerEndStatus.ALIVE, false),
-                row(lateKoko, KokoRules.ROLE_ID, GameRoundEndComponent.PlayerEndStatus.ALIVE, false),
-                row(killer, Identifier.of("wathe", "killer"), GameRoundEndComponent.PlayerEndStatus.ALIVE, true)));
+                below, alreadyWon, title));
         KokoWinService.completeRoundEndRows(rows, GameFunctions.WinStatus.KILLERS, reached::contains);
-        check(rows.size() == 3 && rows.get(2).player().getId().equals(koko) && rows.get(2).isWinner(),
+        check(rows.size() == 4 && rows.get(0) == below && rows.get(1) == title && rows.get(3) == alreadyWon,
+                "only the newly winning row changes; both groups keep their order");
+        GameRoundEndComponent.RoundEndData promoted = rows.get(2);
+        check(promoted.player().getId().equals(koko) && promoted.isWinner(),
                 "the reached Koko wins with the killers, behind the other rows");
-        check(!rows.get(0).isWinner() && rows.get(0).player().getId().equals(lateKoko),
-                "a Koko below the threshold does not");
         KokoWinService.completeRoundEndRows(rows, GameFunctions.WinStatus.KILLERS, reached::contains);
-        check(rows.get(2).player().getId().equals(koko) && rows.get(2).isWinner(), "idempotent");
+        check(rows.get(2) == promoted && rows.get(3) == alreadyWon, "another sync keeps both winning Koko rows");
 
         // A dead Koko never joins. / 死亡的可可永不加入。
         List<GameRoundEndComponent.RoundEndData> dead = new ArrayList<>(List.of(

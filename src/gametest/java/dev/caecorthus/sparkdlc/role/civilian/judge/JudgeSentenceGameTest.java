@@ -315,8 +315,17 @@ public final class JudgeSentenceGameTest implements FabricGameTest {
             long now = court.world.getTime();
             shop.setBalance(150);
 
-            court.judge(judge, light);
+            JudgeSelectionSessions sessions = component.sessions();
+            UUID old = sessions.open(judge.getUuid(), state.match(), List.of(innocent.getUuid()), now - 5L)
+                    .orElseThrow().nonce();
+            UUID current = sessions.open(judge.getUuid(), state.match(), List.of(light.getUuid(), innocent.getUuid()), now)
+                    .orElseThrow().nonce();
+            JudgeRuntime.confirmSelection(judge, old, innocent.getUuid());
+            check(shop.getBalance() == 150, "a stale click cannot charge or spend the replacement");
+            JudgeRuntime.confirmSelection(judge, current, light.getUuid());
             check(shop.getBalance() == 100 && component.isRevealed(light.getUuid()), "the first judgment is charged");
+            JudgeRuntime.confirmSelection(judge, current, innocent.getUuid());
+            check(shop.getBalance() == 100, "a second choice on the same window cannot buy another judgment");
             court.judge(judge, light);
             check(shop.getBalance() == 100, "judging a revealed player again is free: " + shop.getBalance());
             check(court.heard(judge).contains(JUDGE_KEY + "already_sentenced"), "the Judge hears why: "

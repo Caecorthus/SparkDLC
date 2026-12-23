@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.prophet;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesHiddenBodiesBridge;
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetPlayerComponent.NecrologyEntry;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianDecoyBodies;
@@ -9,8 +10,6 @@ import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCorpseComponent;
 import dev.caecorthus.sparkdlc.role.FeigningVictims;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFakeBodies;
 import dev.doctor4t.wathe.api.Role;
-import dev.doctor4t.wathe.api.event.GameEvents;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -53,14 +52,7 @@ public final class ProphetRuntime {
         }
         registered = true;
         ProphetNecrologyLoadoutService.register();
-        ResetPlayer.EVENT.register(player -> ProphetPlayerComponent.KEY.get(player).clear());
-        GameEvents.ON_FINISH_FINALIZE.register((world, gameComponent) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                for (ServerPlayerEntity player : serverWorld.getPlayers()) {
-                    ProphetPlayerComponent.KEY.get(player).clear();
-                }
-            }
-        });
+        PlayerRoundReset.registerResetAndFinalize(player -> ProphetPlayerComponent.KEY.get(player).clear());
     }
 
     /**

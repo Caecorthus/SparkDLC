@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.neutral.koko;
 
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
 import dev.caecorthus.sparkdlc.role.neutral.koko.net.KokoLiveCloseC2SPayload;
 import dev.caecorthus.sparkdlc.role.neutral.koko.net.KokoLiveEndS2CPayload;
 import dev.caecorthus.sparkdlc.role.neutral.koko.net.KokoLiveFrameS2CPayload;
@@ -7,11 +8,8 @@ import dev.caecorthus.sparkdlc.role.neutral.koko.net.KokoLiveInputC2SPayload;
 import dev.caecorthus.sparkdlc.role.neutral.koko.net.KokoLiveOpenS2CPayload;
 import dev.caecorthus.sparkdlc.role.neutral.koko.net.KokoSpeedToggleC2SPayload;
 import dev.caecorthus.sparkdlc.role.neutral.koko.net.UseKokoStreamC2SPayload;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
-import dev.doctor4t.wathe.api.event.RoleAssigned;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.server.network.ServerPlayerEntity;
 
 /**
  * Registers 泽渡可可 outside the witch skill dispatcher, from the common initializer: her payloads (the three C2S
@@ -73,16 +71,8 @@ public final class KokoFeatureService {
         KokoSplitScreenService.register();
         KokoLiveService.register();
         KokoStreamService.register();
-        RoleAssigned.EVENT.register((player, role) -> {
-            if (!(player instanceof ServerPlayerEntity serverPlayer)) {
-                return;
-            }
-            KokoStreamService.clear(serverPlayer);
-            if (KokoRules.isKoko(role)) {
-                KokoComponent.KEY.get(serverPlayer).setReadyTick(
-                        serverPlayer.getWorld().getTime() + KokoRules.INITIAL_COOLDOWN_TICKS);
-            }
-        });
-        ResetPlayer.EVENT.register(KokoStreamService::clear);
+        PlayerRoundReset.registerOpeningCooldown(KokoStreamService::clear, KokoRules::isKoko,
+                KokoRules.INITIAL_COOLDOWN_TICKS,
+                (player, tick) -> KokoComponent.KEY.get(player).setReadyTick(tick));
     }
 }

@@ -5,9 +5,9 @@
 package dev.caecorthus.sparkdlc.role.killer.catkiller;
 
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.event.RoundStateReset;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.SparkPlayers;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.PsychoModeEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
@@ -63,9 +63,7 @@ public final class CatKillerExpiryService {
             }
         });
         ServerTickEvents.END_SERVER_TICK.register(CatKillerExpiryService::settle);
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> ENDED.clear());
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> ENDED.clear());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ENDED.clear());
+        RoundStateReset.registerBothEdgesAndStop(ENDED::clear);
         ServerLifecycleEvents.SERVER_STARTING.register(server ->
                 SparkTraitsApi.registerTerminalDeathReason(SparkDlcDeathReasons.CAT_KILLER_EXPIRED));
     }

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.noa;
 
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
+
 /**
  * Pure painting gate: booleans in, a verdict out, no world access. {@link NoaPaintService} reads every input from
  * server state.
@@ -30,9 +32,15 @@ public final class NoaPaintRules {
      */
     public static Verdict verdict(boolean noa, boolean roundActive, boolean playingAndAlive, boolean swallowed,
                                   boolean stunned, boolean roleSkillBlocked, boolean ready, boolean feared) {
-        if (!noa || !roundActive || !playingAndAlive || swallowed || stunned || roleSkillBlocked || !ready) {
+        ActiveSkillGate gate = ActiveSkillGate.of(noa, roundActive, playingAndAlive, swallowed,
+                stunned, roleSkillBlocked, ready, feared);
+        return verdict(gate);
+    }
+
+    static Verdict verdict(ActiveSkillGate gate) {
+        if (!gate.eligible() || !gate.ready()) {
             return Verdict.REFUSE;
         }
-        return feared ? Verdict.FEARED : Verdict.USE;
+        return gate.feared() ? Verdict.FEARED : Verdict.USE;
     }
 }

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.dio;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -64,7 +65,7 @@ public final class DioComponent implements AutoSyncedComponent, ServerTickingCom
 
     /** Ticks until the time stop is ready at world time {@code now}; 0 when ready. / 在世界时间 now 时距时停就绪的刻数，就绪为 0。 */
     public int timeStopCooldownRemaining(long now) {
-        return (int) Math.clamp(timeStopReadyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(timeStopReadyTick, now);
     }
 
     public boolean carnivalUnlocked() {

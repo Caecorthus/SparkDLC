@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.compat.iris.IrisShaderPacks;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.BlackRavenPerceptionScreenEffects;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindView;
 import dev.caecorthus.sparkdlc.client.trait.render.DepressionScreenEffects;
@@ -18,7 +19,6 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import java.io.IOException;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
@@ -97,8 +97,7 @@ public final class SpecterOtherworldScreenEffects {
             return;
         }
         registered = true;
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> close());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> close());
+        ClientPlaySessions.registerInlineReset(client -> close());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> close());
         WorldRenderEvents.START.register(context -> {
             if (!SecondaryWorldPass.isActive()) {

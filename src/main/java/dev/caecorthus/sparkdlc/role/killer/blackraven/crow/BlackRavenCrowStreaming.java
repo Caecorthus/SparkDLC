@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.killer.blackraven.crow;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
+import dev.caecorthus.sparkdlc.viewpoint.BodyViewResettles;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -9,10 +10,7 @@ import net.minecraft.server.world.ChunkTicketType;
 import net.minecraft.server.world.ServerWorld;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -41,8 +39,7 @@ public final class BlackRavenCrowStreaming {
 
     /** Owners whose view was centred on a crow at the last refresh. / 上次刷新时视野以乌鸦为中心的主人。 */
     private static final Set<UUID> STREAMING = new HashSet<>();
-    /** Owner uuid -> remaining post-session re-evaluation ticks. / 主人 uuid -> 会话结束后剩余的重新评估刻数。 */
-    private static final Map<UUID, Integer> RESETTLING = new HashMap<>();
+    private static final BodyViewResettles RESETTLING = new BodyViewResettles(BlackRavenCrowRules.RESETTLE_TICKS);
     private static boolean registered;
 
     private BlackRavenCrowStreaming() {
@@ -85,7 +82,7 @@ public final class BlackRavenCrowStreaming {
     /** Hook at a session end: the view settles back on the body. / 会话结束时的钩子：视野回到本体。 */
     static void onSessionEnded(ServerPlayerEntity owner) {
         if (STREAMING.remove(owner.getUuid())) {
-            RESETTLING.put(owner.getUuid(), BlackRavenCrowRules.RESETTLE_TICKS);
+            RESETTLING.start(owner.getUuid());
         }
     }
 
@@ -95,12 +92,10 @@ public final class BlackRavenCrowStreaming {
             if (focus != null) {
                 stream(player, focus);
             } else if (!STREAMING.isEmpty() && STREAMING.remove(player.getUuid())) {
-                RESETTLING.put(player.getUuid(), BlackRavenCrowRules.RESETTLE_TICKS);
+                RESETTLING.start(player.getUuid());
             }
         }
-        if (!RESETTLING.isEmpty()) {
-            resettle(world);
-        }
+        RESETTLING.tick(world);
     }
 
     private static @Nullable BlackRavenCrowEntity liveFocus(ServerPlayerEntity owner) {
@@ -114,7 +109,7 @@ public final class BlackRavenCrowStreaming {
     /** One tick of the far view: refresh the ticket and re-evaluate tracking. / 远程视野的单刻处理。 */
     private static void stream(ServerPlayerEntity owner, BlackRavenCrowEntity crow) {
         STREAMING.add(owner.getUuid());
-        RESETTLING.remove(owner.getUuid());
+        RESETTLING.cancel(owner.getUuid());
         ServerWorld world = owner.getServerWorld();
         int radius = BlackRavenCrowRules.focusTicketRadius(
                 world.getServer().getPlayerManager().getViewDistance(), owner.getViewDistance());
@@ -122,30 +117,8 @@ public final class BlackRavenCrowStreaming {
         world.getChunkManager().updatePosition(owner);
     }
 
-    private static void resettle(ServerWorld world) {
-        Iterator<Map.Entry<UUID, Integer>> iterator = RESETTLING.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<UUID, Integer> entry = iterator.next();
-            ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(entry.getKey());
-            if (player == null) {
-                iterator.remove();
-                continue;
-            }
-            if (player.getServerWorld() != world) {
-                continue;
-            }
-            world.getChunkManager().updatePosition(player);
-            int remaining = entry.getValue() - 1;
-            if (remaining <= 0) {
-                iterator.remove();
-            } else {
-                entry.setValue(remaining);
-            }
-        }
-    }
-
     private static void forget(UUID owner) {
         STREAMING.remove(owner);
-        RESETTLING.remove(owner);
+        RESETTLING.cancel(owner);
     }
 }

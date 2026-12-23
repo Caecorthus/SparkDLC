@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceService;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
+import dev.caecorthus.sparkdlc.viewpoint.BodyViewResettles;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.Entity;
@@ -17,10 +18,7 @@ import net.minecraft.server.world.ChunkTicketType;
 import net.minecraft.server.world.ServerWorld;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -76,8 +74,8 @@ public final class SeekerRemoteStreaming {
 
     /** Owners whose view was centred on a focus at the last refresh. / 上次刷新时视野以焦点为中心的拥有者。 */
     private static final Set<UUID> STREAMING = new HashSet<>();
-    /** Owner uuid -> remaining post-session re-evaluation ticks. / 拥有者 uuid -> 会话结束后剩余的重新评估刻数。 */
-    private static final Map<UUID, Integer> RESETTLING = new HashMap<>();
+    private static final BodyViewResettles RESETTLING =
+            new BodyViewResettles(SeekerRemoteStreamingRules.RESETTLE_TICKS);
     private static boolean registered;
 
     private SeekerRemoteStreaming() {
@@ -143,12 +141,10 @@ public final class SeekerRemoteStreaming {
             if (focus != null) {
                 stream(player, focus);
             } else if (!STREAMING.isEmpty() && STREAMING.remove(player.getUuid())) {
-                RESETTLING.put(player.getUuid(), SeekerRemoteStreamingRules.RESETTLE_TICKS);
+                RESETTLING.start(player.getUuid());
             }
         }
-        if (!RESETTLING.isEmpty()) {
-            resettle(world);
-        }
+        RESETTLING.tick(world);
     }
 
     @Nullable
@@ -181,35 +177,12 @@ public final class SeekerRemoteStreaming {
      */
     private static void stream(ServerPlayerEntity owner, SeekerDeviceEntity focus) {
         STREAMING.add(owner.getUuid());
-        RESETTLING.remove(owner.getUuid());
+        RESETTLING.cancel(owner.getUuid());
         ServerWorld world = owner.getServerWorld();
         int radius = SeekerRemoteStreamingRules.focusTicketRadius(
                 world.getServer().getPlayerManager().getViewDistance(), owner.getViewDistance());
         world.getChunkManager().addTicket(FOCUS_TICKET, focus.getChunkPos(), radius, focus.getId());
         world.getChunkManager().updatePosition(owner);
-    }
-
-    /** Lets the view and tracking settle back on the body after a session. / 会话结束后让视野与追踪回到本体。 */
-    private static void resettle(ServerWorld world) {
-        Iterator<Map.Entry<UUID, Integer>> iterator = RESETTLING.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<UUID, Integer> entry = iterator.next();
-            ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(entry.getKey());
-            if (player == null) {
-                iterator.remove();
-                continue;
-            }
-            if (player.getServerWorld() != world) {
-                continue;
-            }
-            world.getChunkManager().updatePosition(player);
-            int remaining = entry.getValue() - 1;
-            if (remaining <= 0) {
-                iterator.remove();
-            } else {
-                entry.setValue(remaining);
-            }
-        }
     }
 
     /**
@@ -238,6 +211,6 @@ public final class SeekerRemoteStreaming {
 
     private static void forget(UUID owner) {
         STREAMING.remove(owner);
-        RESETTLING.remove(owner);
+        RESETTLING.cancel(owner);
     }
 }

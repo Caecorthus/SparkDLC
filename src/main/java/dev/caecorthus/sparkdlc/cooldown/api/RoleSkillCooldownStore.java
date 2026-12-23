@@ -25,6 +25,14 @@ public interface RoleSkillCooldownStore {
     /** Remaining ticks; values below zero are treated as zero. / 剩余 tick；负数视为 0。 */
     int remainingTicks(ServerPlayerEntity player);
 
+    /**
+     * Both sides read absolute ready ticks on the same world clock. Ready skills return zero; long waits cap at int max.
+     * 两端按同一世界时钟读取绝对就绪刻。已就绪时返回 0，过长的等待时间封顶于 int 最大值。
+     */
+    static int remainingUntil(long readyTick, long now) {
+        return (int) Math.clamp(readyTick - now, 0L, Integer.MAX_VALUE);
+    }
+
     /** The full cooldown of this skill for this player when known. / 已知时为该玩家此技能的完整冷却。 */
     OptionalInt nominalTicks(ServerPlayerEntity player);
 

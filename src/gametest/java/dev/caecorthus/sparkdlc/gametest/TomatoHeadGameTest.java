@@ -486,7 +486,7 @@ public final class TomatoHeadGameTest implements FabricGameTest {
         Stage stage = new Stage(context, true);
         try {
             ServerPlayerEntity struck = stage.join("hd_struck", SparkDlcRoles.tomatoHead(), 0.0, 0.0, null);
-            ServerPlayerEntity bled = stage.join("hd_bled", SparkDlcRoles.tomatoHead(), 0.0, 4.0, null);
+            ServerPlayerEntity bled = stage.join("hd_bled", SparkDlcRoles.tomatoHead(), 0.0, 2.0, null);
             ServerPlayerEntity killer = stage.join("hd_killer", WatheRoles.KILLER, -3.0, 0.0, null);
             long now = stage.world.getTime();
             check(Attacks.landsOnPool(struck), "health mode: an attack lands on the pool");

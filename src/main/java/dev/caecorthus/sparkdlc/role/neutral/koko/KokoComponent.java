@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.neutral.koko;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -100,12 +101,12 @@ public final class KokoComponent implements AutoSyncedComponent {
 
     /** Ticks until the stream cooldown is over at world time {@code now}; 0 when ready. / 距直播冷却结束的刻数，就绪为 0。 */
     public int cooldownRemaining(long now) {
-        return (int) Math.clamp(readyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(readyTick, now);
     }
 
     /** Ticks until the corpse-stream cooldown is over; 0 when ready. / 距尸体直播冷却结束的刻数，就绪为 0。 */
     public int corpseCooldownRemaining(long now) {
-        return (int) Math.clamp(corpseReadyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(corpseReadyTick, now);
     }
 
     /**

@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.witch.abysslistener;
 
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.zone.AbyssListenerEntities;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
@@ -32,7 +32,6 @@ public final class AbyssListenerClient {
         // 临时任务行的淡入淡出是静态状态：每个 HUD 帧结算一次，每次断开或加入连接时丢弃。
         HudRenderCallback.EVENT.register((context, tickCounter) ->
                 AbyssZoneExposureTaskLine.settleFrame(MinecraftClient.getInstance().player));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> AbyssZoneExposureTaskLine.reset());
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> AbyssZoneExposureTaskLine.reset());
+        ClientPlaySessions.registerInlineReset(client -> AbyssZoneExposureTaskLine.reset());
     }
 }

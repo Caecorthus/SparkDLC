@@ -100,7 +100,10 @@ public final class SpecterSecondSkillComponent
 
     /** Server only: resets the second-skill state for the assigned role and syncs. / 仅服务端：按分配的职业重置二技能状态并同步。 */
     public void assignForRole(@Nullable Role role) {
-        int nextUnlock = SpecterRules.isSpecter(role) ? SpecterRules.SECOND_SKILL_UNLOCK_TICKS : 0;
+        reset(SpecterRules.isSpecter(role) ? SpecterRules.SECOND_SKILL_UNLOCK_TICKS : 0);
+    }
+
+    private void reset(int nextUnlock) {
         if (unlockTicks == nextUnlock && activeTicks == 0 && cooldownTicks == 0 && shieldLayers == 0) {
             return;
         }
@@ -202,16 +205,7 @@ public final class SpecterSecondSkillComponent
 
     /** Clears on death, reset or round end. / 死亡、重置或回合结束时清空。 */
     public void clear() {
-        if (unlockTicks == 0 && activeTicks == 0 && cooldownTicks == 0 && shieldLayers == 0) {
-            return;
-        }
-        endWindowEffects();
-        unlockTicks = 0;
-        activeTicks = 0;
-        cooldownTicks = 0;
-        shieldLayers = 0;
-        syncTicks = 0;
-        syncOwner();
+        reset(0);
     }
 
     @Override

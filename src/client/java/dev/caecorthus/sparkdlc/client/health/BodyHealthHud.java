@@ -16,14 +16,14 @@ import java.util.List;
  * Draws the body health figure ({@link BodyHealthHudRules}): nine cells, one per {@link BodyPart}, no textures and no
  * numbers, each a black block in a one-pixel white outline with its corners cut, the inside reddening as its part
  * loses health and a destroyed part grey, after "Casualties: Unknown" (owner 2026-12-05). Called only by the
- * {@code RoleHudDispatcher.renderBodyHealth} layer of the main-HUD TAIL seam; every gate of its own is
+ * {@code RoleHudDispatcher.renderMainHudTail} layer of the main-HUD TAIL seam; every gate of its own is
  * {@link BodyHealthHudRules#visible}. The in-round inventory screen draws the figure beside its equipment slots instead
  * of the corner (owner 2026-12-07), outlines the part under the mouse ({@link #paintHovered}) and shows its
  * {@link #partTooltip}. Display only: it reads the local player's synced {@link BodyHealthComponent} and predicts
  * nothing.
  * 绘制身体健康示意图（{@link BodyHealthHudRules}）：九个（每个 {@link BodyPart} 一个）不使用贴图、不带数字的格子，仿照
  * 《Casualties: Unknown》（所有者 2026-12-05）：每格为切去四角的 1 像素白色轮廓内的黑色方块，内部随部位失去血量变红，归零部位为
- * 灰色。只由主 HUD TAIL 接缝的 {@code RoleHudDispatcher.renderBodyHealth} 层调用；本类自身的全部门槛在
+ * 灰色。只由主 HUD TAIL 接缝的 {@code RoleHudDispatcher.renderMainHudTail} 层调用；本类自身的全部门槛在
  * {@link BodyHealthHudRules#visible} 中。局内背包界面改为把示意图画在装备槽位旁而非左上角（所有者 2026-12-07），为鼠标下的部位描出
  * 轮廓（{@link #paintHovered}）并显示其 {@link #partTooltip}。仅用于展示：读取本地玩家同步的 {@link BodyHealthComponent}，不做任何
  * 预测。

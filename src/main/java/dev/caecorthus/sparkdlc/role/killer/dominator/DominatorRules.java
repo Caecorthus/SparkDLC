@@ -4,14 +4,11 @@ import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
-import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.game.GameFunctions;
-import java.util.Optional;
 import java.util.function.Predicate;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -138,28 +135,7 @@ public final class DominatorRules {
             PlayerEntity caster,
             Predicate<PlayerEntity> extraFilter
     ) {
-        Vec3d start = caster.getEyePos();
-        Vec3d end = start.add(caster.getRotationVec(1.0F).multiply(TARGET_RANGE));
-        PlayerEntity nearest = null;
-        double nearestSquared = TARGET_RANGE_SQUARED;
-        // Only players are candidates, so this is O(roster) rather than scanning every entity within 150 blocks.
-        // 候选只有玩家，因此复杂度是玩家数，而不是扫描 150 格内的所有实体。
-        for (PlayerEntity target : caster.getWorld().getPlayers()) {
-            if (!isMarkable(caster, target) || !extraFilter.test(target)) {
-                continue;
-            }
-            // The crosshair's volumes: the vanilla box, or with health mode on the body-part boxes (PlayerHitVolumes).
-            // 准星所用的体积：原版碰撞箱，健康模式开启时为身体部位箱体（PlayerHitVolumes）。
-            Optional<Vec3d> hit = PlayerHitVolumes.raycast(target, start, end, target.getTargetingMargin());
-            if (hit.isEmpty()) {
-                continue;
-            }
-            double hitSquared = hit.get().squaredDistanceTo(start);
-            if (hitSquared <= nearestSquared) {
-                nearestSquared = hitSquared;
-                nearest = target;
-            }
-        }
-        return nearest;
+        return DirectSkillTargeting.nearestOnRay(caster, TARGET_RANGE,
+                (viewer, target) -> isMarkable(viewer, target) && extraFilter.test(target));
     }
 }

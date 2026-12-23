@@ -1,12 +1,11 @@
 package dev.caecorthus.sparkdlc.role.civilian.windspirit;
 
+import dev.caecorthus.sparkdlc.event.RoundStateReset;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.projectile.WindChargeEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -40,8 +39,7 @@ public final class WindSpiritFallRecords {
         registered = true;
         KillPlayer.AFTER.register(WindSpiritFallRecords::afterKill);
         ResetPlayer.EVENT.register(player -> LEDGER.clearVictim(player.getUuid()));
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> LEDGER.clearAll());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> LEDGER.clearAll());
+        RoundStateReset.registerEndAndStop(LEDGER::clearAll);
     }
 
     /**

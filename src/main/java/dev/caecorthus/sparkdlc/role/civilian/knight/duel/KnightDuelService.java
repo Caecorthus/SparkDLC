@@ -12,6 +12,8 @@ import dev.caecorthus.sparkdlc.net.KnightDuelStopSoundS2CPayload;
 import dev.caecorthus.sparkdlc.net.KnightDuelUiLockS2CPayload;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
+import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent.Duelist;
+import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent.EndSnapshot;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.doctor4t.wathe.api.Role;
@@ -27,7 +29,6 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.item.Item;
 import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.registry.entry.RegistryEntry;
@@ -46,9 +47,7 @@ import org.agmas.noellesroles.ModEffects;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -104,7 +103,7 @@ public final class KnightDuelService {
                 if (duel.active()) {
                     // The new round already reset cooldowns: never write a stale duel's seal back onto it.
                     // 新回合已重置冷却：绝不把过期决斗的封印恢复写入新回合。
-                    duel.sealedItems().clear();
+                    duel.discardSeals();
                     endDuel(serverWorld, duel, null);
                 }
             }
@@ -285,49 +284,30 @@ public final class KnightDuelService {
         if (!duel.active()) {
             return;
         }
-        UUID knightId = duel.knight();
-        UUID targetId = duel.target();
-        // Every re-raise targets the duel's end, so the time still left is the seal's own floor on each sealed item.
-        // 每次重新抬高都以决斗结束为目标，因此尚余的决斗时间就是封印施加在每件被封印物品上的下限。
-        int sealFloor = duel.remainingTicks();
-        int elapsed = KnightDuelRules.DUEL_TICKS - sealFloor;
-        long now = world.getTime();
-        Map<UUID, StatusEffectInstance> previousGlowing = Map.copyOf(duel.previousGlowing());
-        Map<UUID, StatusEffectInstance> previousSpeed = Map.copyOf(duel.previousSpeed());
-        Map<UUID, StatusEffectInstance> previousNoCollision = Map.copyOf(duel.previousNoCollision());
-        Map<UUID, String> previousTeams = Map.copyOf(duel.previousTeams());
-        Map<UUID, Map<Item, Long>> sealed = Map.copyOf(duel.sealedItems());
-        duel.clearState();
-        duel.sync();
+        EndSnapshot ended = duel.detach();
         stopSf(world);
-        ServerPlayerEntity knight = resolve(world.getServer(), knightId, leaving);
-        if (knight != null) {
-            restoreEffect(knight, StatusEffects.SPEED, previousSpeed.get(knightId), elapsed);
-        }
-        cleanupPlayer(world, knight, elapsed, sealFloor, now, previousGlowing, previousNoCollision, previousTeams,
-                sealed);
-        cleanupPlayer(world, resolve(world.getServer(), targetId, leaving), elapsed, sealFloor, now,
-                previousGlowing, previousNoCollision, previousTeams, sealed);
+        cleanupPlayer(world, ended, ended.knight(), leaving);
+        cleanupPlayer(world, ended, ended.target(), leaving);
         KnightDuelKnives.confiscateEverywhere(world.getServer());
     }
 
-    private static void cleanupPlayer(ServerWorld world, @Nullable ServerPlayerEntity player, int elapsed,
-                                      int sealFloor, long now,
-                                      Map<UUID, StatusEffectInstance> previousGlowing,
-                                      Map<UUID, StatusEffectInstance> previousNoCollision,
-                                      Map<UUID, String> previousTeams,
-                                      Map<UUID, Map<Item, Long>> sealed) {
+    private static void cleanupPlayer(ServerWorld world, EndSnapshot ended, Duelist duelist,
+                                      @Nullable ServerPlayerEntity leaving) {
+        ServerPlayerEntity player = resolve(world.getServer(), duelist.id, leaving);
         if (player == null) {
             return;
         }
-        UUID uuid = player.getUuid();
-        restoreEffect(player, StatusEffects.GLOWING, previousGlowing.get(uuid), elapsed);
+        int elapsed = ended.elapsedTicks();
+        if (duelist == ended.knight()) {
+            restoreEffect(player, StatusEffects.SPEED, duelist.previousSpeed, elapsed);
+        }
+        restoreEffect(player, StatusEffects.GLOWING, duelist.previousGlowing, elapsed);
         // The duel's hidden NoCollision goes away here; a tequila one the player already had resumes.
         // 决斗添加的隐藏无碰撞在此移除；玩家原有的龙舌兰无碰撞恢复。
-        restoreEffect(player, ModEffects.NO_COLLISION, previousNoCollision.get(uuid), elapsed);
-        restoreTeam(world.getScoreboard(), player, previousTeams.get(uuid));
+        restoreEffect(player, ModEffects.NO_COLLISION, duelist.previousNoCollision, elapsed);
+        restoreTeam(world.getScoreboard(), player, duelist.previousTeam);
         KnightDuelKnives.confiscate(player);
-        KnightDuelSeal.restore(player, sealed.getOrDefault(uuid, Map.of()), now, sealFloor);
+        duelist.restoreSeal(player, ended);
     }
 
     private static void restoreEffect(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect,
@@ -350,7 +330,7 @@ public final class KnightDuelService {
         for (UUID id : duelists(duel)) {
             ServerPlayerEntity player = player(world.getServer(), id);
             if (player != null) {
-                KnightDuelSeal.seal(player, duel.sealedItems().computeIfAbsent(id, key -> new HashMap<>()), ticks, now);
+                duel.restoration(id).seal(player, ticks, now);
             }
         }
     }
@@ -360,17 +340,20 @@ public final class KnightDuelService {
         Scoreboard scoreboard = world.getScoreboard();
         Team knightTeam = team(scoreboard, KnightDuelRules.KNIGHT_TEAM, KnightDuelRules.KNIGHT_COLOR);
         Team targetTeam = team(scoreboard, KnightDuelRules.TARGET_TEAM, KnightDuelRules.TARGET_COLOR);
-        joinTeam(scoreboard, duel, knight, knightTeam);
-        joinTeam(scoreboard, duel, target, targetTeam);
-        applyEffect(knight, StatusEffects.GLOWING, 0, duel.previousGlowing());
-        applyEffect(knight, StatusEffects.SPEED, KnightDuelRules.KNIGHT_SPEED_AMPLIFIER, duel.previousSpeed());
-        applyEffect(target, StatusEffects.GLOWING, 0, duel.previousGlowing());
+        Duelist knightState = duel.restoration(knight.getUuid());
+        Duelist targetState = duel.restoration(target.getUuid());
+        joinTeam(scoreboard, knightState, knight, knightTeam);
+        joinTeam(scoreboard, targetState, target, targetTeam);
+        applyGlowing(knight, knightState);
+        knightState.previousSpeed = copyEffect(knight, StatusEffects.SPEED);
+        applyEffect(knight, StatusEffects.SPEED, KnightDuelRules.KNIGHT_SPEED_AMPLIFIER);
+        applyGlowing(target, targetState);
         // NoellesRoles' no-collision covers the duelists against non-player entities and pushing; player pairs come
         // from KnightDuelBodyCollision, which also works on clients that never received this effect.
         // NoellesRoles 的无碰撞覆盖决斗者与非玩家实体的碰撞及推挤；玩家对由 KnightDuelBodyCollision 负责，未收到该效果的
         // 客户端也同样生效。
-        applyHiddenEffect(knight, ModEffects.NO_COLLISION, duel.previousNoCollision());
-        applyHiddenEffect(target, ModEffects.NO_COLLISION, duel.previousNoCollision());
+        applyNoCollision(knight, knightState);
+        applyNoCollision(target, targetState);
     }
 
     /**
@@ -410,14 +393,10 @@ public final class KnightDuelService {
      * Snapshots and applies a hidden duel effect (no particles, no icon); the duel's no-collision is a silent rule.
      * 快照并施加隐藏的决斗效果（无粒子、无图标）；决斗的无碰撞是静默规则。
      */
-    private static void applyHiddenEffect(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect,
-                                          Map<UUID, StatusEffectInstance> previous) {
-        StatusEffectInstance existing = player.getStatusEffect(effect);
-        if (existing != null) {
-            previous.put(player.getUuid(), new StatusEffectInstance(existing));
-        }
-        player.removeStatusEffect(effect);
-        player.addStatusEffect(hiddenEffect(effect, KnightDuelRules.DUEL_TICKS));
+    private static void applyNoCollision(ServerPlayerEntity player, Duelist duelist) {
+        duelist.previousNoCollision = copyEffect(player, ModEffects.NO_COLLISION);
+        player.removeStatusEffect(ModEffects.NO_COLLISION);
+        player.addStatusEffect(hiddenEffect(ModEffects.NO_COLLISION, KnightDuelRules.DUEL_TICKS));
     }
 
     private static void ensureHiddenEffect(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect, int ticks) {
@@ -448,12 +427,11 @@ public final class KnightDuelService {
         return team;
     }
 
-    private static void joinTeam(Scoreboard scoreboard, KnightDuelWorldComponent duel,
-                                 ServerPlayerEntity player, Team duelTeam) {
+    private static void joinTeam(Scoreboard scoreboard, Duelist duelist, ServerPlayerEntity player, Team duelTeam) {
         String name = player.getNameForScoreboard();
         Team previous = scoreboard.getScoreHolderTeam(name);
         if (previous != null) {
-            duel.previousTeams().put(player.getUuid(), previous.getName());
+            duelist.previousTeam = previous.getName();
             scoreboard.removeScoreHolderFromTeam(name, previous);
         }
         scoreboard.addScoreHolderToTeam(name, duelTeam);
@@ -474,12 +452,17 @@ public final class KnightDuelService {
         }
     }
 
-    private static void applyEffect(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect, int amplifier,
-                                    Map<UUID, StatusEffectInstance> previous) {
+    private static @Nullable StatusEffectInstance copyEffect(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect) {
         StatusEffectInstance existing = player.getStatusEffect(effect);
-        if (existing != null) {
-            previous.put(player.getUuid(), new StatusEffectInstance(existing));
-        }
+        return existing == null ? null : new StatusEffectInstance(existing);
+    }
+
+    private static void applyGlowing(ServerPlayerEntity player, Duelist duelist) {
+        duelist.previousGlowing = copyEffect(player, StatusEffects.GLOWING);
+        applyEffect(player, StatusEffects.GLOWING, 0);
+    }
+
+    private static void applyEffect(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect, int amplifier) {
         player.removeStatusEffect(effect);
         player.addStatusEffect(new StatusEffectInstance(effect, KnightDuelRules.DUEL_TICKS, amplifier));
     }

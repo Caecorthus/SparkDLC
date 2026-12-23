@@ -4,16 +4,14 @@
  */
 package dev.caecorthus.sparkdlc.role.neutral.furandoru;
 
-import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.RoleWinPhase;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
-import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerService;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
-import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
@@ -50,7 +48,7 @@ import java.util.List;
  * 倒计时结束（{@link FurandoruRules#clockRanOut}），因此回合会结束，而不是被她的阻断卡在零。</p>
  */
 public final class FurandoruWinService {
-    public static final Identifier WIN_PHASE = SparkDLC.id("furandoru_win");
+    public static final Identifier WIN_PHASE = RoleWinPhase.FURANDORU.id();
 
     private static boolean registered;
 
@@ -62,9 +60,7 @@ public final class FurandoruWinService {
             return;
         }
         registered = true;
-        CheckWinCondition.EVENT.addPhaseOrdering(LoneWalkerService.WIN_PHASE, WIN_PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(WIN_PHASE, Event.DEFAULT_PHASE);
-        CheckWinCondition.EVENT.register(WIN_PHASE, FurandoruWinService::checkWin);
+        RoleWinPhase.FURANDORU.register(FurandoruWinService::checkWin);
     }
 
     static CheckWinCondition.@Nullable WinResult checkWin(ServerWorld world, GameWorldComponent game,

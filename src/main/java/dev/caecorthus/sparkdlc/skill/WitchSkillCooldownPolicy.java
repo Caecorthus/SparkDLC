@@ -8,24 +8,14 @@ final class WitchSkillCooldownPolicy {
     private WitchSkillCooldownPolicy() {
     }
 
-    static Decision decide(WitchSkillDefinition skill, WitchSkillUseResult result) {
-        return new Decision(
-                Math.max(skill.cooldownTicks(), result.cooldownTicks()),
-                result.deferCooldownUntilActiveWindowEnds()
-        );
-    }
-
-    static void apply(WitchPlayerComponent component, Decision decision) {
-        if (decision.deferUntilActiveWindowEnds()) {
-            component.deferCooldownUntilActiveWindowEnds(decision.cooldownTicks());
+    /** The registered duration is a floor. Only the accepted use can request a later start.
+     * 注册时长是下限。只有施放成功的技能才能要求延后起算。 */
+    static void afterUse(WitchPlayerComponent component, WitchSkillDefinition skill, WitchSkillUseResult result) {
+        int ticks = Math.max(skill.cooldownTicks(), result.cooldownTicks());
+        if (result.deferCooldownUntilActiveWindowEnds()) {
+            component.deferCooldownUntilActiveWindowEnds(ticks);
         } else {
-            component.setCooldownTicks(decision.cooldownTicks());
-        }
-    }
-
-    record Decision(int cooldownTicks, boolean deferUntilActiveWindowEnds) {
-        Decision {
-            cooldownTicks = Math.max(0, cooldownTicks);
+            component.setCooldownTicks(ticks);
         }
     }
 }

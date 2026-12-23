@@ -26,7 +26,7 @@ import java.util.List;
 
 /**
  * Draws the Master Planner's owner-only two-row readout ({@link PlannerHudRules}) in the bottom-right corner: the
- * next-task countdown above, the recommendation below. Called only by the {@code RoleHudDispatcher.renderPlanner}
+ * next-task countdown above, the recommendation below. Called only by the {@code RoleHudDispatcher.renderTail}
  * layer, which owns the F1 and confirmed-server gates. Display only: it reads the local player's raw synced role, the
  * owner-only {@link PlannerComponent} (ready tick against the client world clock, the next-task seconds the server
  * publishes), the synced Wathe shop balance and the shared crosshair pick ({@link PlannerTargeting}, with BEAR
@@ -34,7 +34,7 @@ import java.util.List;
  * moment). It never predicts anything; the server alone accepts a recommendation. Role-owned presentation: never the
  * action bar and never the {@code gui.sparkdlc.skills} panel.
  * 在右下角绘制规划大师仅本人可见的两行读数（{@link PlannerHudRules}）：上行为下个任务倒计时，下行为推荐。只由
- * {@code RoleHudDispatcher.renderPlanner} 层调用，F1 与已确认服务器门槛由该层负责。仅用于展示：读取本地玩家同步的真实职业、
+ * {@code RoleHudDispatcher.renderTail} 层调用，F1 与已确认服务器门槛由该层负责。仅用于展示：读取本地玩家同步的真实职业、
  * 仅本人同步的 {@link PlannerComponent}（依据客户端世界时钟的就绪刻、服务端发布的下个任务秒数）、同步的 Wathe 商店余额以及
  * 共用的准星选择（{@link PlannerTargeting}，BEAR 烟雾只作用于提示）；目标名字按其他玩家看到的样子显示（{@link DominatorClientModule#visibleName}：
  * 疯魔乱码、变形者伪装、小丑时刻）。从不预测任何结果；是否接受推荐只由服务端决定。属于职业自有展示：从不使用动作栏，也从不

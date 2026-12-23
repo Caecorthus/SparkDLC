@@ -4,6 +4,9 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
+import dev.caecorthus.sparkdlc.cooldown.api.CooldownSlot;
+import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
@@ -22,6 +25,7 @@ import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenRules;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenStrainComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -36,6 +40,7 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.entity.player.ItemCooldownManager;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -178,6 +183,40 @@ public final class AnyHolderFiveItemsGameTest implements FabricGameTest {
         } finally {
             stage.restore();
         }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void refundsAndRefreshesKeepACoveredFloorAndItsExtension(TestContext context) {
+        ServerPlayerEntity player = newPlayer(context.getWorld(), "watch_refund", null);
+        Item item = Items.APPLE;
+        hold(player, new ItemStack(item));
+        CooldownSlot slot = ForcedCooldowns.slots(player, CooldownKind.ITEM).getFirst();
+        ItemCooldownManager manager = player.getItemCooldownManager();
+        manager.set(item, 5 * 20);
+        Object original = ExactItemCooldowns.liveEntry(manager, item);
+
+        check(!ForcedCooldowns.raise(player, slot, 2 * 20), "the natural cooldown already covers the floor");
+        check(ForcedCooldowns.extend(player, slot, 20) && ForcedCooldowns.itemRemainingTicks(player, item) == 6 * 20,
+                "the extension follows the live cooldown, not the ready snapshot");
+        check(ForcedCooldowns.shortenItemKeepingForced(player, item, 4 * 20) == 4 * 20
+                        && ExactItemCooldowns.liveEntry(manager, item) == original,
+                "a partial refund leaves some natural time on the same entry");
+
+        // The kept part is read before the plain remove, so owner remove hooks still release natural timers.
+        // 保留部分在普通 remove 之前读取，所属模组的 remove 钩子仍会释放自然计时。
+        check(ForcedCooldowns.clearItemKeepingForced(player, item) == 3 * 20
+                        && ForcedCooldowns.itemRemainingTicks(player, item) == 3 * 20
+                        && ExactItemCooldowns.liveEntry(manager, item) != original,
+                "a refresh keeps only the covered floor and the extension on a new entry");
+        check(ForcedCooldowns.shortenItemKeepingForced(player, item, 20) == 3 * 20,
+                "a refund cannot cut into the forced part");
+        check(ForcedCooldowns.clearItemKeepingForced(player, item) == 3 * 20
+                        && ForcedCooldowns.itemRemainingTicks(player, item) == 3 * 20,
+                "a second refresh finds the forced part on the replacement entry");
+        manager.remove(item);
+        check(ForcedCooldowns.clearItemKeepingForced(player, item) == 0 && !manager.isCoolingDown(item),
+                "a plain remove leaves nothing for a refresh to restore");
         context.complete();
     }
 

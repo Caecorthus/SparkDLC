@@ -6,6 +6,8 @@
 package dev.caecorthus.sparkdlc.role.civilian.jotaro;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
+import dev.caecorthus.sparkdlc.role.TimeStopSkill;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -65,6 +67,9 @@ public final class JotaroRules {
     public static final int TIME_STOP_COOLDOWN_TICKS = 240 * 20;
     /** Title announced to everyone; formatted gold and bold. / 向所有人播报的标题；金色加粗。 */
     public static final String TIME_STOP_TITLE_KEY = "title.sparkdlc.jotaro.the_world";
+    static final TimeStopSkill TIME_STOP = new TimeStopSkill(JotaroRules::isJotaro, TIME_STOP_TICKS,
+            TIME_STOP_COOLDOWN_TICKS, TIME_STOP_TITLE_KEY,
+            JotaroTimeStopService.COOLDOWN_KEY, JotaroTimeStopService.BUSY_KEY);
 
     // ---- Passive (owner 2026-12-09: "被动：枪的冷却增加一倍") / 被动 ----
     public static final int GUN_COOLDOWN_MULTIPLIER = 2;
@@ -114,13 +119,14 @@ public final class JotaroRules {
     public static TimeStopVerdict timeStopVerdict(boolean jotaro, boolean roundActive, boolean playingAndAlive,
                                                   boolean swallowed, boolean stunned, boolean roleSkillBlocked,
                                                   boolean ready, boolean feared) {
-        if (!jotaro || !roundActive || !playingAndAlive || swallowed || stunned || roleSkillBlocked) {
-            return TimeStopVerdict.REFUSE;
-        }
-        if (!ready) {
-            return TimeStopVerdict.COOLING_DOWN;
-        }
-        return feared ? TimeStopVerdict.FEARED : TimeStopVerdict.TRY_START;
+        ActiveSkillGate gate = ActiveSkillGate.of(jotaro, roundActive, playingAndAlive, swallowed, stunned,
+                roleSkillBlocked, ready, feared);
+        return switch (TimeStopSkill.verdict(gate)) {
+            case REFUSE -> TimeStopVerdict.REFUSE;
+            case COOLING_DOWN -> TimeStopVerdict.COOLING_DOWN;
+            case FEARED -> TimeStopVerdict.FEARED;
+            case TRY_START -> TimeStopVerdict.TRY_START;
+        };
     }
 
     /**
@@ -130,7 +136,7 @@ public final class JotaroRules {
      * 任何东西）。绝不早于强制冷却设定的就绪刻。
      */
     public static long readyTickAfterStart(boolean started, long now, long currentReadyTick) {
-        return started ? Math.max(currentReadyTick, now + TIME_STOP_COOLDOWN_TICKS) : currentReadyTick;
+        return TIME_STOP.readyTickAfterStart(started, now, currentReadyTick);
     }
 
     /**

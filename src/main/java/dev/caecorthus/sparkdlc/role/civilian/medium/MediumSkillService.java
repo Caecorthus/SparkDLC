@@ -1,13 +1,9 @@
 package dev.caecorthus.sparkdlc.role.civilian.medium;
 
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaGrappleService;
+import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordEvent;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import dev.doctor4t.wathe.record.replay.ReplayGenerator;
@@ -65,21 +61,11 @@ public final class MediumSkillService {
         if (caster == null || !mayUse(caster)) {
             return;
         }
-        if (MediumSeanceComponent.KEY.get(caster.getWorld()).isActive()) {
+        WindowQuote quote = quoteWindow(caster, MediumWindowKind.QUESTION);
+        if (quote == null || !ServerPlayNetworking.canSend(caster, OpenMediumSeanceInputS2CPacket.ID)) {
             return;
         }
-        MediumPlayerComponent component = MediumPlayerComponent.KEY.get(caster);
-        if (component.getSeanceCooldownTicks() > 0) {
-            return;
-        }
-        int price = MediumRules.seancePrice(MediumRules.currentTier(GameWorldComponent.KEY.get(caster.getWorld())));
-        if (PlayerShopComponent.KEY.get(caster).getBalance() < price) {
-            return;
-        }
-        if (deniedByFear(caster) || !ServerPlayNetworking.canSend(caster, OpenMediumSeanceInputS2CPacket.ID)) {
-            return;
-        }
-        ServerPlayNetworking.send(caster, new OpenMediumSeanceInputS2CPacket(price));
+        ServerPlayNetworking.send(caster, new OpenMediumSeanceInputS2CPacket(quote.price()));
     }
 
     /**
@@ -95,27 +81,12 @@ public final class MediumSkillService {
         if (question == null) {
             return;
         }
-        MediumSeanceComponent seance = MediumSeanceComponent.KEY.get(caster.getWorld());
-        if (seance.isActive()) {
+        WindowQuote quote = quoteWindow(caster, MediumWindowKind.QUESTION);
+        if (quote == null) {
             return;
         }
-        MediumPlayerComponent component = MediumPlayerComponent.KEY.get(caster);
-        if (component.getSeanceCooldownTicks() > 0) {
-            return;
-        }
-        GameWorldComponent game = GameWorldComponent.KEY.get(caster.getWorld());
-        int tier = MediumRules.currentTier(game);
-        int price = MediumRules.seancePrice(tier);
-        PlayerShopComponent shop = PlayerShopComponent.KEY.get(caster);
-        if (shop.getBalance() < price || deniedByFear(caster)) {
-            return;
-        }
-        if (price > 0) {
-            shop.addToBalance(-price);
-        }
-        // A paid 通灵 starts the 加护 cooldown too (and the other way round). / 付费通灵同时开始加护冷却（反之亦然）。
-        component.startCooldowns(tier);
-        seance.startQuestion(caster.getUuid(), question, component.getBoundTargets());
+        quote.pay();
+        quote.seance().startQuestion(caster.getUuid(), question, quote.component().getBoundTargets());
         NbtCompound extra = new NbtCompound();
         extra.putString("question", question);
         GameRecordManager.recordSkillUse(caster, MediumRules.SEANCE_SKILL_ID, null, extra);
@@ -241,13 +212,42 @@ public final class MediumSkillService {
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
         return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                 && MediumRules.isMedium(game.getRole(player))
-                && GameFunctions.isPlayerPlayingAndAlive(player)
-                && !player.isSpectator()
-                && !GameFunctions.isPlayerSpectatingOrCreative(player)
-                && !NoellesTaotieSeekerBridge.isSwallowed(player)
-                && !NinjaGrappleService.isHeld(player)
-                && !NoellesSilenceBridge.isSilenced(player)
-                && !SparkTraitsApi.isRoleSkillBlocked(player);
+                && AbilityLocks.passesHoldAndSilenceGate(player);
+    }
+
+    /**
+     * Call after the caster and input checks: Fear gives feedback. The question box reserves neither price nor window.
+     * 先检查施放者与输入，再来询价，因为恐惧会提示。提问框不锁定价格，也不占用投票窗口。
+     */
+    static @Nullable WindowQuote quoteWindow(ServerPlayerEntity caster, MediumWindowKind kind) {
+        MediumSeanceComponent seance = MediumSeanceComponent.KEY.get(caster.getWorld());
+        if (seance.isActive()) {
+            return null;
+        }
+        MediumPlayerComponent component = MediumPlayerComponent.KEY.get(caster);
+        boolean blessing = kind == MediumWindowKind.BLESSING;
+        int cooldownTicks = blessing ? component.getBlessingCooldownTicks() : component.getSeanceCooldownTicks();
+        if (cooldownTicks > 0) {
+            return null;
+        }
+        int tier = MediumRules.currentTier(GameWorldComponent.KEY.get(caster.getWorld()));
+        int price = blessing ? MediumRules.blessingPrice(tier) : MediumRules.seancePrice(tier);
+        PlayerShopComponent shop = PlayerShopComponent.KEY.get(caster);
+        if (shop.getBalance() < price || deniedByFear(caster)) {
+            return null;
+        }
+        return new WindowQuote(seance, component, shop, tier, price);
+    }
+
+    record WindowQuote(MediumSeanceComponent seance, MediumPlayerComponent component, PlayerShopComponent shop,
+                       int tier, int price) {
+        void pay() {
+            if (price > 0) {
+                shop.addToBalance(-price);
+            }
+            // Both skills start both cooldowns, even for a free question. / 两种技能都启动两个冷却，免费通灵也不例外。
+            component.startCooldowns(tier);
+        }
     }
 
     /**

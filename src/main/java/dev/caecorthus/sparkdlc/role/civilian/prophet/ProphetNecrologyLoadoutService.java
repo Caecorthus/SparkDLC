@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.prophet;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -11,7 +12,6 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import java.util.UUID;
-import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.slot.Slot;
@@ -67,11 +67,7 @@ public final class ProphetNecrologyLoadoutService {
                 ProphetNecrologyRules.blocksEntityUse(player.getStackInHand(hand), entity)
                         ? ActionResult.FAIL : ActionResult.PASS);
         ResetPlayer.EVENT.register(ProphetNecrologyLoadoutService::removeNecrology);
-        GameEvents.ON_FINISH_INITIALIZE.addPhaseOrdering(Event.DEFAULT_PHASE, FINISH_INITIALIZE_PHASE);
-        GameEvents.ON_FINISH_INITIALIZE.register(FINISH_INITIALIZE_PHASE, (world, game) -> {
-            if (!(world instanceof ServerWorld serverWorld)) {
-                return;
-            }
+        ServerRoundStart.registerAfterDefault(FINISH_INITIALIZE_PHASE, (serverWorld, game) -> {
             for (ServerPlayerEntity player : serverWorld.getPlayers()) {
                 if (ProphetRules.isProphet(game.getRole(player))) {
                     // Wathe is still STARTING here (ACTIVE is set right after this event), so the per-tick

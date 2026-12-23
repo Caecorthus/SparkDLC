@@ -22,6 +22,8 @@ import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverState;
 import dev.caecorthus.sparkdlc.role.killer.hunter.DoubleBarrelShotgunItem;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterRules;
+import dev.caecorthus.sparkdlc.role.killer.hunter.HunterShotgunAim;
+import dev.caecorthus.sparkdlc.role.killer.hunter.HunterShotgunAimClaims;
 import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialKillerConstants;
 import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialPistolShotService;
 import dev.caecorthus.sparkdlc.util.hitscan.HitscanLagRules;
@@ -630,6 +632,33 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             round.checkKilled(victim, shooter, GameConstants.DeathReasons.GUN);
             Integer pool = POOL_ASKED.get(victim.getUuid());
             check(pool != null && pool == BodyHealthRules.TOTAL_MAX, "with health mode off the kill found the pool touched: " + pool);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aClaimedPlayerCountsOncePerPellet(TestContext context) {
+        Round round = new Round(context, "buckshot_claim");
+        try {
+            ServerPlayerEntity shooter = round.enlist("shooter", WatheRoles.KILLER, ALOFT);
+            ServerPlayerEntity victim = round.victim("victim");
+            round.begin(true);
+            aim(shooter, round.feet, 2.0, CHEST_UP);
+            BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
+            int before = body.health(BodyPart.CHEST);
+            int id = victim.getId();
+            List<List<Integer>> rays = new ArrayList<>();
+            rays.add(List.of(id, id));
+            rays.add(List.of(id));
+            while (rays.size() < HunterShotgunAim.RAY_COUNT) {
+                rays.add(List.of());
+            }
+            HunterShotgunAimClaims.submit(shooter, rays);
+            fireShotgun(shooter, false);
+            int damage = before - body.health(BodyPart.CHEST);
+            check(damage == 40, "two distinct pellets should deal 40 chest damage, got " + damage);
         } finally {
             round.restore();
         }

@@ -6,23 +6,13 @@
 package dev.caecorthus.sparkdlc.role.civilian.maidsakuya;
 
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
-import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
-import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.event.KillPlayer;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
-import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -57,8 +47,7 @@ public final class MaidSakuyaTimeStopService {
         // Every role assignment and every Wathe reset starts from "ready": the cooldown never follows a player into
         // another round or another role. There is no opening cooldown (StarRailExpress sets none).
         // 每次身份分配与每次 Wathe 重置都回到“就绪”：冷却不会跟着玩家进入下一局或另一个职业。没有开局冷却（StarRailExpress 未设置）。
-        RoleAssigned.EVENT.register((player, role) -> MaidSakuyaComponent.KEY.get(player).clear());
-        ResetPlayer.EVENT.register(player -> MaidSakuyaComponent.KEY.get(player).clear());
+        PlayerRoundReset.registerAssignmentAndReset(player -> MaidSakuyaComponent.KEY.get(player).clear());
         KillPlayer.AFTER.register(MaidSakuyaTimeStopService::afterKill);
         registerMoverRule();
     }
@@ -84,37 +73,8 @@ public final class MaidSakuyaTimeStopService {
         if (player == null) {
             return;
         }
-        ServerWorld world = player.getServerWorld();
-        long now = world.getTime();
-        GameWorldComponent game = GameWorldComponent.KEY.get(world);
         MaidSakuyaComponent state = MaidSakuyaComponent.KEY.get(player);
-        int cooldown = state.timeStopCooldownRemaining(now);
-        MaidSakuyaRules.TimeStopVerdict verdict = MaidSakuyaRules.timeStopVerdict(
-                MaidSakuyaRules.isMaidSakuya(game.getRole(player)),
-                game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
-                GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator(),
-                NoellesTaotieSeekerBridge.isSwallowed(player),
-                ControlExpertStun.isStunned(player),
-                SparkTraitsApi.isRoleSkillBlocked(player),
-                cooldown <= 0,
-                GrandWitchFearService.isPlayerFeared(player));
-        switch (verdict) {
-            case TRY_START -> start(player, state, now);
-            case COOLING_DOWN -> tell(player, Text.translatable(
-                    "message.sparkdlc.maid_sakuya.time_stop.cooldown", TickTime.ceilSeconds(cooldown)));
-            case FEARED -> GrandWitchFearService.sendSkillBlocked(player);
-            case REFUSE -> {
-            }
-        }
-    }
-
-    private static void start(ServerPlayerEntity player, MaidSakuyaComponent state, long now) {
-        boolean started = TimeStops.start(player, MaidSakuyaRules.TIME_STOP_TICKS,
-                Text.translatable(MaidSakuyaRules.TIME_STOP_TITLE_KEY).formatted(Formatting.GOLD, Formatting.BOLD),
-                () -> state.setTimeStopReadyTick(MaidSakuyaRules.readyTickAfterStart(true, now, state.timeStopReadyTick())));
-        if (!started) {
-            tell(player, Text.translatable("message.sparkdlc.maid_sakuya.time_stop.busy"));
-        }
+        MaidSakuyaRules.TIME_STOP.tryUse(player, state::timeStopReadyTick, state::setTimeStopReadyTick);
     }
 
     /**
@@ -138,9 +98,5 @@ public final class MaidSakuyaTimeStopService {
         if (TimeStops.isActive(attacker)) {
             TimeStops.revokeMovement(attacker);
         }
-    }
-
-    private static void tell(ServerPlayerEntity player, Text message) {
-        player.sendMessage(message, true);
     }
 }

@@ -1,10 +1,9 @@
 package dev.caecorthus.sparkdlc.role.neutral.stowaway;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.doctor4t.wathe.api.event.GameEvents;
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.index.WatheItems;
-import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
@@ -28,12 +27,7 @@ public final class StowawayLoadoutService {
             return;
         }
         registered = true;
-        GameEvents.ON_FINISH_INITIALIZE.addPhaseOrdering(Event.DEFAULT_PHASE, FINISH_INITIALIZE_PHASE);
-        GameEvents.ON_FINISH_INITIALIZE.register(FINISH_INITIALIZE_PHASE, (world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                grantRoundStart(serverWorld, game);
-            }
-        });
+        ServerRoundStart.registerAfterDefault(FINISH_INITIALIZE_PHASE, StowawayLoadoutService::grantRoundStart);
     }
 
     static void grantRoundStart(ServerWorld world, GameWorldComponent game) {

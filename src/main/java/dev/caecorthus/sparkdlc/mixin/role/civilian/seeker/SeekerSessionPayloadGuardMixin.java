@@ -3,13 +3,13 @@ package dev.caecorthus.sparkdlc.mixin.role.civilian.seeker;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.caecorthus.sparkdlc.net.policy.SilentPayloadGuard;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.impl.networking.server.ServerPlayNetworkAddon;
 import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -46,15 +46,7 @@ public abstract class SeekerSessionPayloadGuardMixin {
             Operation<Void> original,
             @Local(argsOnly = true) CustomPayload payload
     ) {
-        Identifier payloadId = payload == null || payload.getId() == null ? null : payload.getId().id();
-        if (!SeekerRemoteRules.isBlockedWhileViewing(payloadId)) {
-            original.call(server, handler);
-            return;
-        }
-        original.call(server, (Runnable) () -> {
-            if (!SeekerRemoteSessionService.isLocked(context.player())) {
-                handler.run();
-            }
-        });
+        original.call(server, SilentPayloadGuard.unlessLocked(payload, context, handler,
+                SeekerRemoteRules::isBlockedWhileViewing, SeekerRemoteSessionService::isLocked));
     }
 }

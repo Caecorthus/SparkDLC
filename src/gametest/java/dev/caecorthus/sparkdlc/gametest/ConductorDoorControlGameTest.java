@@ -509,6 +509,15 @@ public final class ConductorDoorControlGameTest implements FabricGameTest {
         Actor conductor = round.add("cf_conductor", Noellesroles.CONDUCTOR, 0.0, 0.0);
         Actor civilian = round.add("cf_civilian", WatheRoles.CIVILIAN, 1.0, 0.0);
         round.finish(0, () -> {
+            long now = round.world.getTime();
+            NbtCompound saved = new NbtCompound();
+            saved.putLong("DoorControlReadyTick", now + 80L);
+            ConductorComponent timer = ConductorComponent.KEY.get(conductor);
+            timer.readFromNbt(saved, round.world.getRegistryManager());
+            check(timer.shouldSyncWith(conductor) && !timer.shouldSyncWith(civilian)
+                            && timer.cooldownRemaining(now) == 80 && timer.cooldownRemaining(now + 80L) == 0
+                            && timer.readyTick() == now + 80L,
+                    "a rejoined Conductor's deadline stays private and expiry never erases it");
             CooldownSlot slot = ForcedCooldowns.slots(conductor, CooldownKind.ROLE_SKILL).stream()
                     .filter(candidate -> ConductorRules.DOOR_CONTROL_SKILL_ID.equals(candidate.id())).findFirst()
                     .orElseThrow(() -> new GameTestException("the Conductor has the door-control slot"));
@@ -520,6 +529,10 @@ public final class ConductorDoorControlGameTest implements FabricGameTest {
             check(ForcedCooldowns.raise(conductor, slot, 600), "a forced cooldown writes");
             check(ConductorComponent.KEY.get(conductor).readyTick() == round.world.getTime() + 600L,
                     "and raises the ready tick");
+            check(!ForcedCooldowns.raise(conductor, slot, 200)
+                            && ForcedCooldowns.extend(conductor, slot, 100)
+                            && cooldown(conductor, round.world.getTime()) == 700,
+                    "a stale slot cannot shorten the live deadline and extends from it, not from the snapshot");
             ConductorDoorControlService.tryUse(conductor, true);
             check(!round.control().isActive() && conductor.heard.contains(COOLDOWN_KEY),
                     "a forced cooldown holds the skill back");

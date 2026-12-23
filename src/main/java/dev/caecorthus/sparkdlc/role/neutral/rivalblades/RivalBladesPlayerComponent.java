@@ -4,6 +4,7 @@
  */
 package dev.caecorthus.sparkdlc.role.neutral.rivalblades;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -166,21 +167,17 @@ public final class RivalBladesPlayerComponent implements AutoSyncedComponent {
 
     /** Ticks until the dodge is ready (0 = ready). / 闪避就绪前的剩余刻数（0 = 就绪）。 */
     public int dodgeCooldownRemaining(long now) {
-        return remaining(dodgeReadyTick, now);
+        return RoleSkillCooldownStore.remainingUntil(dodgeReadyTick, now);
     }
 
     /** Ticks until the heavy strike is ready. / 破阵重击就绪前的剩余刻数。 */
     public int heavyCooldownRemaining(long now) {
-        return remaining(heavyReadyTick, now);
+        return RoleSkillCooldownStore.remainingUntil(heavyReadyTick, now);
     }
 
     /** Ticks until 「角争」 is ready. / 「角争」就绪前的剩余刻数。 */
     public int jiaoZhengCooldownRemaining(long now) {
-        return remaining(jiaoZhengReadyTick, now);
-    }
-
-    private static int remaining(long readyTick, long now) {
-        return (int) Math.clamp(readyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(jiaoZhengReadyTick, now);
     }
 
     /**

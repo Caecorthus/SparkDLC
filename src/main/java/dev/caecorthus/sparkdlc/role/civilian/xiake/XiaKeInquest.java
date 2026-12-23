@@ -1,23 +1,17 @@
 package dev.caecorthus.sparkdlc.role.civilian.xiake;
 
 import com.mojang.authlib.GameProfile;
-import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaDeathCauseService;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
-import dev.caecorthus.sparkdlc.record.DeathSnapshot;
 import dev.caecorthus.sparkdlc.role.AbilityLocks;
-import dev.caecorthus.sparkdlc.role.FeigningVictims;
+import dev.caecorthus.sparkdlc.role.BodyEvidence;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
-import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
-import dev.doctor4t.wathe.record.GameRecordManager;
-import dev.doctor4t.wathe.record.GameRecordTypes;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -27,7 +21,6 @@ import net.minecraft.nbt.NbtList;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
 import org.jetbrains.annotations.Nullable;
@@ -40,7 +33,6 @@ import java.util.UUID;
 
 final class XiaKeInquest {
     private static final int PRICE = 150;
-    private static final double BODY_REACH = 4.5;
     private static final Set<AbilityLocks.Lock> LOCKS = AbilityLocks.of(AbilityLocks.Lock.ROLE_SKILL_BLOCK,
             AbilityLocks.Lock.ENGINEER_STUN, AbilityLocks.Lock.CONTROL_EXPERT_STUN, AbilityLocks.Lock.TAOTIE_DAZE,
             AbilityLocks.Lock.SWALLOWED);
@@ -66,7 +58,7 @@ final class XiaKeInquest {
         if (!canInvestigate(player)) return;
         Vec3d start = player.getEyePos();
         Vec3d aim = Vec3d.fromPolar(player.getPitch(), player.getYaw());
-        Vec3d end = player.getWorld().raycast(new RaycastContext(start, start.add(aim.multiply(BODY_REACH)),
+        Vec3d end = player.getWorld().raycast(new RaycastContext(start, start.add(aim.multiply(BodyEvidence.REACH_BLOCKS)),
                 RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, player)).getPos();
         Vec3d delta = end.subtract(start);
         var hit = ProjectileUtil.raycast(player, start, end, player.getBoundingBox().stretch(delta).expand(1),
@@ -93,8 +85,10 @@ final class XiaKeInquest {
     }
 
     static @Nullable UUID open(ServerPlayerEntity player, PlayerBodyEntity body) {
-        if (!canInvestigate(player) || !inReach(player, body)) return null;
-        Evidence evidence = readEvidence(body);
+        if (!canInvestigate(player) || !BodyEvidence.inReach(player, body)) {
+            return null;
+        }
+        BodyEvidence evidence = BodyEvidence.snapshot(body);
         if (evidence == null) return null;
         UUID token = UUID.randomUUID();
         SESSIONS.put(player.getUuid(), new Session(player.getServerWorld(), body.getUuid(), token, evidence));
@@ -105,8 +99,13 @@ final class XiaKeInquest {
         Session session = SESSIONS.get(player.getUuid());
         ServerWorld world = player.getServerWorld();
         if (session == null || session.world() != world || !session.token().equals(guess.token())
-                || !canInvestigate(player) || !(world.getEntity(session.body()) instanceof PlayerBodyEntity body)
-                || !inReach(player, body) || !session.evidence().equals(readEvidence(body))) return false;
+                || !canInvestigate(player)) {
+            return false;
+        }
+        PlayerBodyEntity body = BodyEvidence.resolve(player, session.body());
+        if (body == null || !session.evidence().equals(BodyEvidence.snapshot(body))) {
+            return false;
+        }
         // A verdict on a suspect who is offline, dead or already sentenced could never execute anyone, so it is refused
         // before the fee, whatever its answer, and the session stays open for another pick. Judged on the named suspect,
         // not on the real killer, so the refusal says nothing about whether the verdict was right.
@@ -124,7 +123,7 @@ final class XiaKeInquest {
             return false;
         }
         shop.addToBalance(-PRICE);
-        Evidence evidence = session.evidence();
+        BodyEvidence evidence = session.evidence();
         boolean correct = evidence.cause().equals(guess.cause()) && evidence.killer().equals(guess.killer())
                 && evidence.role().equals(guess.role());
         if (!correct) {
@@ -192,41 +191,5 @@ final class XiaKeInquest {
                 && !AbilityLocks.isLocked(player, LOCKS) && !GrandWitchFearService.denyRoleSkillIfFeared(player);
     }
 
-    private static boolean inReach(ServerPlayerEntity player, PlayerBodyEntity body) {
-        return player.getWorld() == body.getWorld() && body.isAlive()
-                && player.getEyePos().squaredDistanceTo(body.getBoundingBox().getCenter()) <= BODY_REACH * BODY_REACH
-                && player.canSee(body);
-    }
-
-    /** Use the committed death at this body's tick, with the recorded killer role.
-     * 使用该尸体死亡时刻的已提交记录及当时的凶手职业。 */
-    private static @Nullable Evidence readEvidence(PlayerBodyEntity body) {
-        GameWorldComponent game = GameWorldComponent.KEY.get(body.getWorld());
-        UUID victim = body.getPlayerUuid();
-        if (!game.isPlayerDead(victim) || FeigningVictims.isFakeBody(body) || SparkTraitsApi.isFakeDeathBody(body)
-                || !GameRecordManager.hasActiveMatch()) return null;
-        var match = GameRecordManager.getCurrentMatch();
-        if (match == null || !match.getDimensionId().equals(body.getWorld().getRegistryKey().getValue())) return null;
-        var events = match.getEvents();
-        for (int i = events.size() - 1; i >= 0; i--) {
-            var event = events.get(i);
-            if (event.worldTick() < body.getDeathGameTime()) break;
-            if (event.worldTick() != body.getDeathGameTime() || !GameRecordTypes.DEATH.equals(event.type())) continue;
-            NbtCompound data = event.data();
-            // Matched by the reason the death was recorded with (Remilia may have changed the one the corpse shows);
-            // the evidence below still carries the cause the corpse shows.
-            // 用死亡被记录时的死因比对（蕾米莉亚可能已改掉尸体显示的死因）；下面的证据仍带着尸体显示的死因。
-            if (!data.containsUuid("target") || !victim.equals(data.getUuid("target"))
-                    || !RemiliaDeathCauseService.recordedReason(body).toString().equals(data.getString("death_reason"))
-                    || !data.containsUuid("actor")) continue;
-            Identifier role = Identifier.tryParse(data.getString(DeathSnapshot.KEY_KILLER_ROLE));
-            if (role != null && WatheRoles.getRole(role) != null) {
-                return new Evidence(body.getDeathReason(), data.getUuid("actor"), role);
-            }
-        }
-        return null;
-    }
-
-    private record Evidence(Identifier cause, UUID killer, Identifier role) {}
-    private record Session(ServerWorld world, UUID body, UUID token, Evidence evidence) {}
+    private record Session(ServerWorld world, UUID body, UUID token, BodyEvidence evidence) {}
 }

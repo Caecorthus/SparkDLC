@@ -4,11 +4,10 @@ import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.event.KillPlayer;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
-import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -67,8 +66,7 @@ public final class SniperProneService {
         PayloadTypeRegistry.playC2S().register(UseSniperProneC2SPacket.ID, UseSniperProneC2SPacket.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(UseSniperProneC2SPacket.ID,
                 (payload, context) -> tryToggle(context.player()));
-        RoleAssigned.EVENT.register((player, role) -> SniperComponent.KEY.get(player).setProne(false));
-        ResetPlayer.EVENT.register(player -> SniperComponent.KEY.get(player).setProne(false));
+        PlayerRoundReset.registerAssignmentAndReset(player -> SniperComponent.KEY.get(player).setProne(false));
         KillPlayer.AFTER.register(SniperProneService::afterKill);
     }
 

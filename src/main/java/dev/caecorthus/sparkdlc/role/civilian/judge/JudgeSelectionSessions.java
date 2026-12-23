@@ -1,8 +1,9 @@
 package dev.caecorthus.sparkdlc.role.civilian.judge;
 
+import dev.caecorthus.sparkdlc.role.OneShotSelections;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -10,55 +11,40 @@ import java.util.UUID;
 /** A stale confirmation cannot consume a replacement session or authorize another round.
  * 旧确认不能消费替换后的会话，也不能跨回合取得判决权限。 */
 public final class JudgeSelectionSessions {
-    private static final int OPEN_INTERVAL_TICKS = 5;
-    private final Map<UUID, Session> pending = new HashMap<>();
-    private final Map<UUID, Long> lastOpened = new HashMap<>();
+    private final OneShotSelections<Session> sessions = new OneShotSelections<>();
 
-    public Optional<Session> open(UUID actor, UUID match, Collection<UUID> targets, long now) {
+    public Optional<Session> open(@Nullable UUID actor, @Nullable UUID match,
+                                   Collection<UUID> targets, long now) {
         if (actor == null || match == null || targets.isEmpty()
                 || targets.size() > JudgeRules.MAX_SELECTION_TARGETS) {
             return Optional.empty();
         }
-        Long previous = lastOpened.get(actor);
-        if (previous != null && now - previous < OPEN_INTERVAL_TICKS) {
-            return Optional.empty();
-        }
-        Session session = new Session(UUID.randomUUID(), match, Set.copyOf(targets), now + JudgeRules.SELECTION_TICKS);
-        pending.put(actor, session);
-        lastOpened.put(actor, now);
-        return Optional.of(session);
+        return sessions.open(actor, now,
+                nonce -> new Session(nonce, match, Set.copyOf(targets), now + JudgeRules.SELECTION_TICKS));
     }
 
-    public Optional<Session> consume(UUID actor, UUID nonce, UUID match, long now) {
-        Session session = pending.get(actor);
-        if (session == null || !session.nonce().equals(nonce)) {
-            return Optional.empty();
-        }
-        pending.remove(actor);
-        return session.match().equals(match) && now < session.expiresAt()
-                ? Optional.of(session) : Optional.empty();
+    public Optional<Session> consume(@Nullable UUID actor, @Nullable UUID nonce,
+                                      @Nullable UUID match, long now) {
+        return sessions.consume(actor, nonce, match, now);
     }
 
     public void invalidate(UUID actor) {
-        pending.remove(actor);
-        lastOpened.remove(actor);
+        sessions.invalidate(actor);
     }
 
     public void expire(long now) {
-        pending.entrySet().removeIf(entry -> now >= entry.getValue().expiresAt());
-        lastOpened.entrySet().removeIf(entry -> now - entry.getValue() >= JudgeRules.SELECTION_TICKS);
+        sessions.expire(now, JudgeRules.SELECTION_TICKS);
     }
 
     public Set<UUID> actors() {
-        return Set.copyOf(pending.keySet());
+        return sessions.actors();
     }
 
     public void clear() {
-        pending.clear();
-        lastOpened.clear();
+        sessions.clear();
     }
 
-    public record Session(UUID nonce, UUID match, Set<UUID> targets, long expiresAt) {
+    public record Session(UUID nonce, UUID match, Set<UUID> targets, long expiresAt) implements OneShotSelections.Window {
         public Session {
             targets = Set.copyOf(targets);
         }

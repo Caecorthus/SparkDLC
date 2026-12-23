@@ -40,6 +40,10 @@ public record MagicianRecordedAction(
         if (blockPos == null || blockSide == null) return null;
         return new BlockHitResult(new Vec3d(x, y, z), blockSide, blockPos, insideBlock);
     }
+    static MagicianRecordedAction simple(int tick, Type type) {
+        return simple(tick, type, null, 0);
+    }
+
     private static MagicianRecordedAction simple(int tick, Type type, @Nullable Hand hand, int value) {
         return new MagicianRecordedAction(tick, type, hand, value, 0, 0, 0, null, null, false);
     }

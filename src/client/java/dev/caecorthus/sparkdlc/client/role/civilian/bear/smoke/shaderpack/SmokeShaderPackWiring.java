@@ -2,13 +2,13 @@ package dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.shaderpack;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.compat.iris.IrisShaderPacks;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeClientState;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeVolumes;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.render.SmokeRenderer;
 import dev.caecorthus.sparkdlc.client.render.entity.SecondaryWorldPass;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientLoginConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
@@ -76,10 +76,7 @@ public final class SmokeShaderPackWiring {
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> SmokeEntityOcclusion.tick(client, fallback));
         ClientLoginConnectionEvents.INIT.register((handler, client) -> client.execute(SmokeShaderPackWiring::reset));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(SmokeShaderPackWiring::reset));
-        // Also on JOIN: a proxy backend switch re-joins without a disconnect, and play state only arrives after JOIN.
-        // JOIN 时同样重置：代理切换后端时不会断线而是重新加入，而 play 阶段的状态只会在 JOIN 之后到达。
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(SmokeShaderPackWiring::reset));
+        ClientPlaySessions.registerClientThreadReset(SmokeShaderPackWiring::reset);
         ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(
                 new SimpleSynchronousResourceReloadListener() {
                     @Override

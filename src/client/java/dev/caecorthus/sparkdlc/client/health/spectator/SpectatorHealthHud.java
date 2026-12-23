@@ -55,7 +55,7 @@ import java.util.UUID;
  * spectators' voice group, whose column of heads sits at the top-left by default. With the server's health mode off
  * the HUD shows only while some living participant this client tracks is on the pool anyway (a coverage rule,
  * {@code health.BodyPoolCoverage}), and then lists and focuses only those players.
- * Drawn by the main-HUD TAIL layer {@code RoleHudDispatcher.renderSpectatorHealth}, so hidden with F1 like the rest of
+ * Drawn by the main-HUD TAIL layer {@code RoleHudDispatcher.renderMainHudTail}, so hidden with F1 like the rest of
  * the main HUD; every gate of its own is {@link #active}. Display only: it predicts nothing.
  * 旁观者血量 HUD（所有者 2026-12-03，“在 health Mode 已出局的旁观者允许查看存活玩家的 HP”）：进行中对局的旁观者所看到的存活玩家
  * 部位血量，绘制的是服务端同步给旁观者的内容（{@code health.BodyHealthSpectators}：每名存活玩家的 {@link BodyHealthComponent}
@@ -70,7 +70,7 @@ import java.util.UUID;
  * 两者都会避开 Simple Voice Chat 的群组头像（{@link VoiceGroupHudArea}）：Wathe 把每名死亡玩家放入旁观者语音群组，其头像列默认位于
  * 左上角。服务器的血量模式关闭时，只有本客户端追踪的某名存活参与者仍处于血量池上（覆盖规则，{@code health.BodyPoolCoverage}）时
  * 才显示，并且只列出、只聚焦这些玩家。
- * 由主 HUD TAIL 层 {@code RoleHudDispatcher.renderSpectatorHealth} 绘制，因此与主 HUD 其余部分一样在 F1 时隐藏；自身的全部门槛
+ * 由主 HUD TAIL 层 {@code RoleHudDispatcher.renderMainHudTail} 绘制，因此与主 HUD 其余部分一样在 F1 时隐藏；自身的全部门槛
  * 在 {@link #active} 中。仅用于展示：不做任何预测。
  */
 public final class SpectatorHealthHud {

@@ -5,9 +5,11 @@ import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityRegistry;
 import dev.caecorthus.sparkdlc.client.hud.SpecterHudRenderer;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterEntities;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterParticles;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.UseSpecterSecondSkillC2SPacket;
+import dev.caecorthus.sparkdlc.role.killer.specter.UseSpecterSkillC2SPacket;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
@@ -51,5 +53,14 @@ public final class SpecterClientModule {
                 ClientPlayNetworking.send(new UseSpecterSecondSkillC2SPacket());
             }
         });
+    }
+
+    public static void onAbilityKey(MinecraftClient client) {
+        // The server owns the full validation; the synced cooldown only trims obviously dead presses.
+        // 完整校验在服务端；本地同步的冷却只用来过滤明显无效的按键。
+        if (!SpecterPlayerComponent.KEY.get(client.player).isOnCooldown()
+                && ClientPlayNetworking.canSend(UseSpecterSkillC2SPacket.ID)) {
+            ClientPlayNetworking.send(new UseSpecterSkillC2SPacket());
+        }
     }
 }

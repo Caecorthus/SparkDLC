@@ -1,10 +1,10 @@
 package dev.caecorthus.sparkdlc.role.killer.bellringer;
 
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import java.util.Objects;
 import java.util.UUID;
@@ -73,15 +73,7 @@ public final class BellRingerFeatureService {
         UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) ->
                 BellRingerInventoryRules.blocksEntityUse(player.getStackInHand(hand), entity)
                         ? ActionResult.FAIL : ActionResult.PASS);
-        ResetPlayer.EVENT.register(BellRingerFeatureService::clearPlayer);
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
-            if (!(world instanceof ServerWorld serverWorld)) {
-                return;
-            }
-            for (ServerPlayerEntity player : serverWorld.getPlayers()) {
-                clearPlayer(player);
-            }
-        });
+        PlayerRoundReset.registerResetAndFinalize(BellRingerFeatureService::clearPlayer);
         // The trait feature keeps terminal reasons in a live set read at kill time, so registering once the server
         // starts (every mod initialised, on the server thread) is early enough and idempotent across restarts.
         // 词条功能在击杀时实时读取终结原因集合；在服务端启动时（所有模组已初始化、位于服务端线程）

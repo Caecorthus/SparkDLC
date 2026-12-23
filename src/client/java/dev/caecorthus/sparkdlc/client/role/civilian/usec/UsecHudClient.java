@@ -2,10 +2,10 @@ package dev.caecorthus.sparkdlc.client.role.civilian.usec;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.client.scope.ScopeClient;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 
 /**
@@ -46,10 +46,7 @@ public final class UsecHudClient {
             UsecFireInput.tick(client);
             UsecScopeInput.tick(client);
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> resetInput());
-        // Also on JOIN: a proxy backend switch re-joins without a disconnect, and play state only arrives after JOIN.
-        // JOIN 时同样重置：代理切换后端时不会断线而是重新加入，而 play 阶段的状态只会在 JOIN 之后到达。
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> resetInput());
+        ClientPlaySessions.registerInlineReset(client -> resetInput());
     }
 
     private static void resetInput() {

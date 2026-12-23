@@ -1,11 +1,11 @@
 package dev.caecorthus.sparkdlc.role.civilian.knight;
 
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.CanSeeMoney;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.TaskComplete;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
@@ -30,11 +30,7 @@ public final class KnightEconomyService {
             return;
         }
         registered = true;
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                initializeBalances(serverWorld, game);
-            }
-        });
+        ServerRoundStart.registerDefault(KnightEconomyService::initializeBalances);
         TaskComplete.EVENT.register((player, task) -> onTaskComplete(player));
         CanSeeMoney.EVENT.register(KnightEconomyService::canSeeMoney);
     }

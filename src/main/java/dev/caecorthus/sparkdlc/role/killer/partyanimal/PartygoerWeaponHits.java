@@ -4,15 +4,16 @@ import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.role.WeaponRay;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeItem;
 import dev.caecorthus.sparkdlc.role.NonPlayerTargetWeapons;
 import dev.caecorthus.sparkdlc.role.killer.bomber.TimedBombService;
-import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneHitGeometry;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneWeaponHits;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneWeaponRules;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
+import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShotPath;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenRules;
 import dev.caecorthus.sparkdlc.role.killer.silencer.SilencerQuietService;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
@@ -320,7 +321,7 @@ public final class PartygoerWeaponHits {
         if (axe == null || from == null || to == null || axe.getWorld().isClient()) {
             return;
         }
-        Vec3d end = DroneHitGeometry.clipToBlocks(axe.getWorld(), from, to, axe);
+        Vec3d end = WeaponRay.clipToBlocks(axe.getWorld(), from, to, axe);
         ServerPlayerEntity attacker = thrower instanceof ServerPlayerEntity player ? player : null;
         for (PartygoerHitGeometry.PartygoerHit hit : PartygoerHitGeometry.allBefore(axe.getWorld(), from, end,
                 cutSquared, thrower)) {
@@ -578,7 +579,7 @@ public final class PartygoerWeaponHits {
                 || direction.lengthSquared() == 0.0 || PartygoerCarry.isCarried(gunner)) {
             return false;
         }
-        Vec3d end = DroneHitGeometry.clipToBlocks(gunner.getWorld(), start,
+        Vec3d end = WeaponRay.clipToBlocks(gunner.getWorld(), start,
                 start.add(direction.normalize().multiply(reach)), gunner);
         return killNearestOnSegment(gunner, start, end, reach * reach,
                 SparkDlcDeathReasons.POTION_BACKBLAST, true);
@@ -600,30 +601,21 @@ public final class PartygoerWeaponHits {
             return reach;
         }
         World world = shooter.getWorld();
-        double[] lengths = new double[path.size() - 1];
-        for (int index = 0; index < lengths.length; index++) {
-            Vec3d from = path.get(index);
-            Vec3d to = path.get(index + 1);
-            lengths[index] = from == null || to == null ? Double.NaN : from.distanceTo(to);
-        }
-        PartygoerHitGeometry.PartygoerHit[] winner = new PartygoerHitGeometry.PartygoerHit[1];
-        double distance = DroneWeaponRules.firstPathEntry(lengths, reach, (index, cut) -> {
-            Vec3d from = path.get(index);
-            Vec3d to = path.get(index + 1);
-            Vec3d end = cut < lengths[index] ? from.add(to.subtract(from).multiply(cut / lengths[index])) : to;
+        return UsecShotPath.firstFiniteStop(path, reach, (from, end, cut, travelled) -> {
             PartygoerHitGeometry.PartygoerHit hit = PartygoerHitGeometry.nearest(world, from, end, cut * cut, shooter);
             double partygoer = hit == null ? -1.0 : hit.distanceSquared();
             double drone = PartygoerHitGeometry.droneDistanceSquared(world, from, end, cut * cut);
-            winner[0] = PartygoerWeaponRules.partygoerWins(partygoer, cut * cut, drone) ? hit : null;
-            return PartygoerWeaponRules.firstEntryDistance(partygoer, drone);
+            double entry = PartygoerWeaponRules.firstEntryDistance(partygoer, drone);
+            double distance = DroneWeaponRules.strictPathEntry(travelled, cut, entry, reach);
+            if (distance < 0.0) {
+                return -1.0;
+            }
+            if (distance >= reach || hit == null || !PartygoerWeaponRules.partygoerWins(partygoer, cut * cut, drone)
+                    || !PartygoerService.killByWeapon(shooter, hit.partygoer(), GameConstants.DeathReasons.GUN)) {
+                return reach;
+            }
+            return distance;
         });
-        // The walk stops at the accepted probe, so winner[0] is that segment's Partygoer (null when a drone won).
-        // 遍历止于被接受的探测，winner[0] 即该段的派对客（无人机获胜时为 null）。
-        if (!(distance >= 0.0) || winner[0] == null
-                || !PartygoerService.killByWeapon(shooter, winner[0].partygoer(), GameConstants.DeathReasons.GUN)) {
-            return reach;
-        }
-        return distance;
     }
 
     /**
@@ -780,12 +772,8 @@ public final class PartygoerWeaponHits {
         if (!(range > 0.0) || !Double.isFinite(range)) {
             return false;
         }
-        Vec3d start = user.getEyePos();
-        Vec3d end = DroneHitGeometry.clipToBlocks(user.getWorld(), start,
-                start.add(user.getRotationVec(1.0F).multiply(range)), user);
-        double beat = target == null ? Double.POSITIVE_INFINITY
-                : DroneHitGeometry.targetDistanceSquared(start, end, target);
-        return killNearestOnSegment(user, start, end, beat, deathReason, dronesBlock);
+        WeaponRay ray = WeaponRay.onLook(user, target, range);
+        return killNearestOnSegment(user, ray.start(), ray.end(), ray.beatSquared(), deathReason, dronesBlock);
     }
 
     private static boolean killNearestOnSegment(ServerPlayerEntity user, Vec3d start, Vec3d end, double beat,

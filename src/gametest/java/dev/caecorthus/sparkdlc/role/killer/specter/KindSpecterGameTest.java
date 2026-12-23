@@ -32,10 +32,12 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.world.GameMode;
+import org.agmas.noellesroles.silencer.SilencedPlayerComponent;
 
 /**
  * The Specter holding Conscience (owner 2026-12-15). Each test fakes an ACTIVE round inside one call and puts it back.
@@ -86,6 +88,11 @@ public final class KindSpecterGameTest implements FabricGameTest {
             round.world.setBlockState(floor, Blocks.STONE.getDefaultState());
             placer.setPitch(90.0F);
             placer.setStackInHand(Hand.MAIN_HAND, sold.copy());
+            SilencedPlayerComponent silence = SilencedPlayerComponent.KEY.get(placer);
+            silence.applySilence(specter.getUuid());
+            test.assertEquals(ActionResult.FAIL, sold.getItem().use(round.world, placer, Hand.MAIN_HAND).getResult(),
+                    "silence prevents even a civilian from placing the trigger");
+            silence.reset();
             sold.getItem().use(round.world, placer, Hand.MAIN_HAND);
             List<GhostTriggerEntity> placed = round.world.getEntitiesByClass(GhostTriggerEntity.class,
                     new Box(floor).expand(1.0D), trigger -> true);

@@ -105,6 +105,56 @@ public final class UsecShotPath {
     }
 
     /**
+     * Return a path distance to stop (even reach itself for a blocked hit), or a negative value to keep flying.
+     * 返回路径距离即停下（命中被挡时也可返回射程本身），负值表示继续飞行。
+     */
+    @FunctionalInterface
+    public interface SegmentProbe {
+        double stopDistance(Vec3d from, Vec3d end, double cut, double travelled);
+    }
+
+    /**
+     * Probe the clipped segments in flight order. A miss returns the caller's sentinel (reach, or -1 for crows).
+     * 按飞行顺序探测截断后的各段。未命中时返回调用方的约定值（射程，乌鸦则为 -1）。
+     */
+    public static double firstStop(List<Vec3d> path, double reach, double miss, SegmentProbe probe) {
+        return walk(path, reach, miss, false, probe);
+    }
+
+    /**
+     * Drones and Partygoers skip missing endpoints and non-finite lengths without consuming any reach.
+     * 无人机和派对客跳过端点缺失或长度非有限的段，不消耗射程。
+     */
+    public static double firstFiniteStop(List<Vec3d> path, double reach, SegmentProbe probe) {
+        return walk(path, reach, reach, true, probe);
+    }
+
+    private static double walk(List<Vec3d> path, double reach, double miss, boolean finiteOnly, SegmentProbe probe) {
+        double travelled = 0.0;
+        for (int i = 0; i + 1 < path.size() && travelled < reach; i++) {
+            Vec3d from = path.get(i);
+            Vec3d to = path.get(i + 1);
+            if (finiteOnly && (from == null || to == null)) {
+                continue;
+            }
+            // Subtracting cumulative distances would change rounding at a strict cut.
+            // 用累计距离相减会改变严格截断处的舍入结果。
+            double length = from.distanceTo(to);
+            if (!(length > 0.0) || (finiteOnly && !Double.isFinite(length))) {
+                continue;
+            }
+            double cut = Math.min(length, reach - travelled);
+            Vec3d end = cut < length ? from.add(to.subtract(from).multiply(cut / length)) : to;
+            double stop = probe.stopDistance(from, end, cut, travelled);
+            if (stop >= 0.0) {
+                return stop;
+            }
+            travelled += length;
+        }
+        return miss;
+    }
+
+    /**
      * The vertices of the path cut at a path distance (the cut point becomes the last vertex). / 在指定路径距离处截断后的顶点
      * （截断点成为最后一个顶点）。
      */

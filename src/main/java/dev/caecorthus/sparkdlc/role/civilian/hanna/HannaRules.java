@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.hanna;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -136,11 +137,16 @@ public final class HannaRules {
     public static FloatVerdict floatVerdict(boolean hanna, boolean roundActive, boolean aliveParticipant,
                                             boolean swallowed, boolean stunned, boolean roleSkillBlocked,
                                             boolean floating, boolean ready, boolean feared, boolean hasMana) {
-        if (!hanna || !roundActive || !aliveParticipant || swallowed || stunned || roleSkillBlocked
-                || floating || !ready) {
+        ActiveSkillGate gate = ActiveSkillGate.of(hanna, roundActive, aliveParticipant, swallowed,
+                stunned, roleSkillBlocked, ready, feared);
+        return floatVerdict(gate, floating, hasMana);
+    }
+
+    static FloatVerdict floatVerdict(ActiveSkillGate gate, boolean floating, boolean hasMana) {
+        if (!gate.eligible() || floating || !gate.ready()) {
             return FloatVerdict.REFUSE;
         }
-        if (feared) {
+        if (gate.feared()) {
             return FloatVerdict.FEARED;
         }
         return hasMana ? FloatVerdict.USE : FloatVerdict.NO_MANA;

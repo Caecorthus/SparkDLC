@@ -12,7 +12,6 @@ import net.minecraft.util.math.MathHelper;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -63,8 +62,7 @@ public final class RemoteViewSessions<S extends RemoteViewSessions.Session> {
      */
     private final ChunkTicketType<Integer> ticket;
     private final Map<UUID, S> sessions = new HashMap<>();
-    /** Viewer uuid -> remaining post-session re-evaluation ticks. / 观看者 uuid -> 会话结束后剩余的重新评估刻数。 */
-    private final Map<UUID, Integer> resettling = new HashMap<>();
+    private final BodyViewResettles resettling = new BodyViewResettles(RESETTLE_TICKS);
     /** Player uuid -> server tick of its last processed start. / 玩家 uuid -> 上次被处理的开始请求所在的服务器刻。 */
     private final Map<UUID, Integer> lastStart = new HashMap<>();
 
@@ -81,7 +79,7 @@ public final class RemoteViewSessions<S extends RemoteViewSessions.Session> {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             UUID uuid = handler.player.getUuid();
             drop(uuid);
-            resettling.remove(uuid);
+            resettling.cancel(uuid);
             lastStart.remove(uuid);
         });
         ServerWorldEvents.UNLOAD.register((server, world) -> {
@@ -134,7 +132,7 @@ public final class RemoteViewSessions<S extends RemoteViewSessions.Session> {
     /** A new session; a resettle still running for the viewer stops. / 开始新会话；该观看者仍在进行的视野回归随之停止。 */
     public void open(S session) {
         sessions.put(session.viewerUuid(), session);
-        resettling.remove(session.viewerUuid());
+        resettling.cancel(session.viewerUuid());
     }
 
     /**
@@ -146,7 +144,7 @@ public final class RemoteViewSessions<S extends RemoteViewSessions.Session> {
         S session = sessions.remove(viewerUuid);
         if (session != null) {
             session.release();
-            resettling.put(viewerUuid, RESETTLE_TICKS);
+            resettling.start(viewerUuid);
         }
         return session;
     }
@@ -206,9 +204,7 @@ public final class RemoteViewSessions<S extends RemoteViewSessions.Session> {
                 live.accept(viewer, session);
             }
         }
-        if (!resettling.isEmpty()) {
-            resettle(world);
-        }
+        resettling.tick(world, sessions.keySet());
     }
 
     /**
@@ -224,29 +220,6 @@ public final class RemoteViewSessions<S extends RemoteViewSessions.Session> {
         int radius = Math.min(viewDistance, MAX_TICKET_VIEW_DISTANCE) + TICKET_MARGIN;
         world.getChunkManager().addTicket(ticket, anchor.getChunkPos(), radius, anchor.getId());
         world.getChunkManager().updatePosition(viewer);
-    }
-
-    /** Lets the view and tracking settle back on the body after a session. / 会话结束后让视野与追踪回到身体。 */
-    private void resettle(ServerWorld world) {
-        Iterator<Map.Entry<UUID, Integer>> iterator = resettling.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<UUID, Integer> entry = iterator.next();
-            ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(entry.getKey());
-            if (player == null) {
-                iterator.remove();
-                continue;
-            }
-            if (player.getServerWorld() != world || sessions.containsKey(entry.getKey())) {
-                continue;
-            }
-            world.getChunkManager().updatePosition(player);
-            int remaining = entry.getValue() - 1;
-            if (remaining <= 0) {
-                iterator.remove();
-            } else {
-                entry.setValue(remaining);
-            }
-        }
     }
 
     /**

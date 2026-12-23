@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.natsume;
 
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityHandler;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityRegistry;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
@@ -8,7 +9,6 @@ import dev.caecorthus.sparkdlc.net.UseNatsumeBookFangsC2SPacket;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeComponent;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
@@ -55,8 +55,7 @@ public final class NatsumeClientModule {
         // 特殊任务行的淡入淡出是静态状态：每个 HUD 帧结算一次，每次断开或加入连接时丢弃。
         HudRenderCallback.EVENT.register((context, tickCounter) ->
                 NatsumeTaskRows.settleFrame(MinecraftClient.getInstance().player));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> NatsumeTaskRows.reset());
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> NatsumeTaskRows.reset());
+        ClientPlaySessions.registerInlineReset(client -> NatsumeTaskRows.reset());
         // Pink outline of the players her skill 1 marked. / 她的技能一标记的玩家的粉色描边。
         NatsumeTaskMarkInstinctHooks.register();
         SecondaryAbilityRegistry.register(NatsumeRules.ROLE_ID, new SecondaryAbilityHandler() {

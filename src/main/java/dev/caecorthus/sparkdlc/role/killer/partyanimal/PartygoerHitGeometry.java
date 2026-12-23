@@ -2,12 +2,12 @@ package dev.caecorthus.sparkdlc.role.killer.partyanimal;
 
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
+import dev.caecorthus.sparkdlc.role.WeaponRay;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneHitGeometry;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
@@ -78,20 +78,8 @@ public final class PartygoerHitGeometry {
     @Nullable
     public static PartygoerHit nearest(World world, Vec3d start, Vec3d end, double beatDistanceSquared,
                                        @Nullable Entity attacker) {
-        PartygoerEntity selected = null;
-        double closest = beatDistanceSquared;
-        for (PartygoerEntity partygoer : candidates(world, start, end, attacker)) {
-            double distance = DroneHitGeometry.entryDistanceSquared(start, end, targetBox(partygoer));
-            if (distance >= 0.0 && distance < closest) {
-                closest = distance;
-                selected = partygoer;
-            }
-        }
-        if (selected == null) {
-            return null;
-        }
-        Vec3d point = DroneHitGeometry.entryPoint(start, end, targetBox(selected)).orElse(start);
-        return new PartygoerHit(selected, point, start.squaredDistanceTo(point));
+        return new WeaponRay(start, end, beatDistanceSquared).nearest(candidates(world, start, end, attacker),
+                PartygoerHitGeometry::targetBox, PartygoerHit::new);
     }
 
     /**
@@ -102,7 +90,7 @@ public final class PartygoerHitGeometry {
                                                @Nullable Entity attacker) {
         List<PartygoerHit> hits = new ArrayList<>();
         for (PartygoerEntity partygoer : candidates(world, start, end, attacker)) {
-            Optional<Vec3d> point = DroneHitGeometry.entryPoint(start, end, targetBox(partygoer));
+            Optional<Vec3d> point = WeaponRay.entryPoint(start, end, targetBox(partygoer));
             if (point.isPresent()) {
                 double distance = start.squaredDistanceTo(point.get());
                 if (PartygoerWeaponRules.beforeCut(distance, cutSquared)) {
@@ -133,37 +121,15 @@ public final class PartygoerHitGeometry {
      */
     public static boolean gunAimedAndVisible(World world, Vec3d eye, Vec3d look, double maxDistance,
                                              PartygoerEntity partygoer, @Nullable Entity context) {
-        Box box = partygoer.getBoundingBox();
-        if (DroneHitGeometry.isFinite(look) && look.lengthSquared() > 0.0) {
-            Vec3d end = eye.add(look.normalize().multiply(maxDistance));
-            Optional<Vec3d> point = DroneHitGeometry.entryPoint(eye, end, box);
-            if (point.isEmpty()) {
-                Box in = DroneHitGeometry.insetBox(box);
-                point = DroneHitGeometry.entryPoint(eye, end, targetBox(partygoer)).map(hit -> new Vec3d(
-                        MathHelper.clamp(hit.x, in.minX, in.maxX),
-                        MathHelper.clamp(hit.y, in.minY, in.maxY),
-                        MathHelper.clamp(hit.z, in.minZ, in.maxZ)));
-            }
-            if (point.isPresent() && DroneHitGeometry.segmentClear(world, eye, point.get(), context)) {
-                return true;
-            }
-        }
-        double minCosine = Math.cos(Math.toRadians(PartygoerWeaponRules.GUN_AIM_CONE_DEGREES)) - 1.0E-9;
-        for (Vec3d point : DroneHitGeometry.samplePoints(box)) {
-            Vec3d toPoint = point.subtract(eye);
-            double lengths = look.length() * toPoint.length();
-            if (lengths > 0.0 && look.dotProduct(toPoint) / lengths >= minCosine) {
-                return DroneHitGeometry.hasLineOfSight(world, eye, box, context);
-            }
-        }
-        return false;
+        return DroneHitGeometry.gunAimedAndVisible(world, eye, look, maxDistance, partygoer.getBoundingBox(),
+                PartygoerWeaponRules.TARGET_MARGIN, PartygoerWeaponRules.GUN_AIM_CONE_DEGREES, context);
     }
 
     /** Melee: box within {@code reach} of the eyes and visible. / 近战：箱体距眼睛不超过 reach 且可见。 */
     public static boolean inMeleeReach(Entity attacker, PartygoerEntity partygoer, double reach) {
         Vec3d eye = attacker.getEyePos();
         return PartygoerWeaponRules.withinReach(
-                DroneHitGeometry.squaredDistanceToBox(eye, targetBox(partygoer)), reach)
+                WeaponRay.squaredDistanceToBox(eye, targetBox(partygoer)), reach)
                 && DroneHitGeometry.hasLineOfSight(attacker.getWorld(), eye, partygoer.getBoundingBox(), attacker);
     }
 
@@ -195,11 +161,11 @@ public final class PartygoerHitGeometry {
         }
         Vec3d start = shooter.getEyePos();
         Vec3d look = shooter.getRotationVec(0.0F);
-        double limit = DroneHitGeometry.referenceDistance(start, look, original, range);
+        double limit = WeaponRay.referenceDistance(start, look, original, range);
         if (!(limit > 0.0) || !Double.isFinite(limit)) {
             return original;
         }
-        Vec3d end = DroneHitGeometry.clipToBlocks(shooter.getWorld(), start, start.add(look.multiply(limit)), shooter);
+        Vec3d end = WeaponRay.clipToBlocks(shooter.getWorld(), start, start.add(look.multiply(limit)), shooter);
         PartygoerHit hit = nearest(shooter.getWorld(), start, end, limit * limit, shooter);
         return hit == null ? original : new EntityHitResult(hit.partygoer(), hit.point());
     }

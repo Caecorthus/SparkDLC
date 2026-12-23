@@ -143,54 +143,35 @@ public final class SparkDlcClientPackets {
     /** Tarot Reader: the faction count snapshot, the selector and the reading. / 塔罗牌师：阵营人数快照、选择界面与占卜结果。 */
     private static void registerTarotDivination() {
         ClientPlayNetworking.registerGlobalReceiver(TarotDivinationSnapshotS2CPacket.ID, (payload, context) ->
-                context.client().execute(() -> {
-                    if (!SparkDlcServerConnection.isConfirmedServer()) {
-                        return;
-                    }
-                    TarotDivinationClientState.snapshotState().overwrite(
-                            payload.civilianCount(),
-                            payload.killerCount(),
-                            payload.neutralCount(),
-                            payload.witchCount(),
-                            payload.jiahaoCount()
-                    );
-                }));
+                executeIfConfirmed(context, () -> TarotDivinationClientState.snapshotState().overwrite(
+                        payload.civilianCount(),
+                        payload.killerCount(),
+                        payload.neutralCount(),
+                        payload.witchCount(),
+                        payload.jiahaoCount()
+                )));
         ClientPlayNetworking.registerGlobalReceiver(OpenTarotDivinationSelectorS2CPacket.ID, (payload, context) ->
-                context.client().execute(() -> {
-                    if (!SparkDlcServerConnection.isConfirmedServer()) {
-                        return;
-                    }
-                    context.client().setScreen(new TarotDivinationSelectorScreen(
-                            payload.mode(),
-                            payload.playerIds(),
-                            payload.playerNames()
-                    ));
-                }));
+                executeIfConfirmed(context, () -> context.client().setScreen(new TarotDivinationSelectorScreen(
+                        payload.mode(),
+                        payload.playerIds(),
+                        payload.playerNames()
+                ))));
         // Purchaser-only result; stored so the slip and the selector's stamps repeat what the server already said.
         // 仅购买者可见的结果；保存下来，供结果条与选择界面的印记重复展示服务端已给出的结论。
         ClientPlayNetworking.registerGlobalReceiver(TarotDivinationReadingS2CPacket.ID, (payload, context) ->
-                context.client().execute(() -> {
-                    if (!SparkDlcServerConnection.isConfirmedServer()) {
-                        return;
-                    }
-                    TarotDivinationClientState.readingLog().record(new TarotReadingLog.Reading(
-                            payload.mode(),
-                            payload.target(),
-                            payload.displayName(),
-                            payload.positive(),
-                            Util.getMeasuringTimeMs()
-                    ));
-                }));
+                executeIfConfirmed(context, () -> TarotDivinationClientState.readingLog().record(new TarotReadingLog.Reading(
+                        payload.mode(),
+                        payload.target(),
+                        payload.displayName(),
+                        payload.positive(),
+                        Util.getMeasuringTimeMs()
+                ))));
     }
 
     /** Black Raven: the ledger screen. / 黑羽鸦：账本界面。 */
     private static void registerBlackRavenLedger() {
         ClientPlayNetworking.registerGlobalReceiver(OpenBlackRavenLedgerS2CPacket.ID, (payload, context) ->
-                context.client().execute(() -> {
-                    if (SparkDlcServerConnection.isConfirmedServer()) {
-                        BlackRavenLedgerScreen.open(context.client());
-                    }
-                }));
+                executeIfConfirmed(context, () -> BlackRavenLedgerScreen.open(context.client())));
     }
 
     /**
@@ -199,11 +180,17 @@ public final class SparkDlcClientPackets {
      */
     private static void registerProphetNecrology() {
         ClientPlayNetworking.registerGlobalReceiver(OpenProphetNecrologyS2CPacket.ID, (payload, context) ->
-                context.client().execute(() -> {
-                    if (SparkDlcServerConnection.isConfirmedServer()) {
-                        ProphetNecrologyBookScreen.open(context.client());
-                    }
-                }));
+                executeIfConfirmed(context, () -> ProphetNecrologyBookScreen.open(context.client())));
+    }
+
+    // A session change can clear confirmation while the action is queued.
+    // 操作排队期间，切换会话可能清除服务端确认状态。
+    private static void executeIfConfirmed(ClientPlayNetworking.Context context, Runnable action) {
+        context.client().execute(() -> {
+            if (SparkDlcServerConnection.isConfirmedServer()) {
+                action.run();
+            }
+        });
     }
 
     /** Wraith: the role announcement of a player who becomes one. / 冤魂：玩家成为冤魂时的职业公告。 */

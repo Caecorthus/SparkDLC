@@ -8,16 +8,12 @@ import dev.doctor4t.wathe.index.tag.WatheItemTags;
 import dev.doctor4t.wathe.util.ShopEntry;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
-import net.minecraft.screen.ScreenHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import org.agmas.noellesroles.ModItems;
 import org.agmas.noellesroles.demonhunter.DemonHunterPistolItem;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashSet;
-import java.util.Set;
-import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
@@ -29,15 +25,6 @@ import java.util.function.Predicate;
  * NoellesRoles。
  */
 public final class DemonHunterPistolService {
-    /**
-     * Players the round's role map made a Demon Hunter, so that a later change to another role takes the pistol back
-     * from exactly them (and from nobody who merely holds one). Server thread only; emptied per player by the round
-     * reset. A leftover entry (server stopped mid-round) only costs one no-op look at that player's inventory.
-     * 被本局职业表定为猎魔人的玩家；之后改成其他职业时只从他们身上收回猎魔枪（不动其他只是拿着枪的人）。仅服务端线程访问；
-     * 回合重置时按玩家清除。残留条目（服务器在对局中途停止）只会多看一次该玩家的背包，不产生任何效果。
-     */
-    private static final Set<UUID> ASSIGNED = new HashSet<>();
-
     /**
      * The Demon Hunter whose ground gun pickup is being decided right now, else null: written by the server thread
      * around {@code ItemEntity#onPlayerCollision}, compared by identity (a client-side player object never matches).
@@ -51,24 +38,15 @@ public final class DemonHunterPistolService {
 
     /**
      * {@code RoleAssigned}, at the round start and mid-round alike (Wathe clears the inventory before any round-start
-     * assignment, so the pistol is not wiped): a new Demon Hunter gets an empty pistol unless one is already carried;
-     * a player the role map moves away from the Demon Hunter (a round-start re-deal, a mid-round role change) loses
-     * it. A frenzy that is already running adds no bullets.
-     * {@code RoleAssigned}，开局与对局中途相同（Wathe 在任何开局分配之前清空背包，所以枪不会被抹掉）：新的猎魔人拿到一把空枪，
-     * 除非身上已有；被职业表从猎魔人改成其他职业的玩家（开局重新发牌、对局中途变更）失去它。已经在进行的疯魔不会补发子弹。
+     * assignment, so the pistol is not wiped): a new Demon Hunter gets an empty pistol unless one is already carried.
+     * A frenzy that is already running adds no bullets. Reassignment never takes a pistol back.
+     * {@code RoleAssigned}，开局与对局中途相同（Wathe 在开局赋职前清空背包）：没有枪的猎魔人拿到一把空枪。
+     * 已经在进行的疯魔不会补发子弹，转职也不收枪。
      */
-    public static void assignForRole(ServerPlayerEntity player, Role role) {
+    public static void assignForRole(ServerPlayerEntity player, @Nullable Role role) {
         if (DemonHunterPistolRules.keepsPistol(role)) {
-            ASSIGNED.add(player.getUuid());
             issuePistol(player);
-        } else if (ASSIGNED.remove(player.getUuid())) {
-            takePistol(player);
         }
-    }
-
-    /** Round reset: NoellesRoles' {@code ResetPlayer} listener removes the pistol itself. / 回合重置：猎魔枪由 NoellesRoles 的 {@code ResetPlayer} 监听器自行移除。 */
-    public static void clearPlayer(ServerPlayerEntity player) {
-        ASSIGNED.remove(player.getUuid());
     }
 
     /**
@@ -192,15 +170,5 @@ public final class DemonHunterPistolService {
         // 与 NoellesRoles 自己发枪的方式相同（第一个空的快捷栏格）。没有空格时不发，届时由 NoellesRoles 在疯魔开始时对无枪
         // 猎魔人的分支处理。
         ShopEntry.insertStackInFreeSlot(player, pistol);
-    }
-
-    private static void takePistol(ServerPlayerEntity player) {
-        // Inventory and crafting grid, as NoellesRoles does at the round reset; the cursor is outside both.
-        // 背包与合成格，与 NoellesRoles 在回合重置时的做法相同；光标不在两者之内。
-        DemonHunterPistolItem.removePistol(player);
-        ScreenHandler handler = player.currentScreenHandler;
-        if (handler.getCursorStack().isOf(ModItems.DEMON_HUNTER_PISTOL)) {
-            handler.setCursorStack(ItemStack.EMPTY);
-        }
     }
 }

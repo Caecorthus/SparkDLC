@@ -6,6 +6,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.tomatohead;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -96,13 +97,19 @@ public final class TomatoHeadRules {
     public static Verdict verdict(boolean tomatoHead, boolean roundActive, boolean aliveParticipant, boolean swallowed,
                                   boolean stunned, boolean roleSkillBlocked, boolean inForm, boolean ready,
                                   boolean feared, boolean hasCoins) {
-        if (!tomatoHead || !roundActive || !aliveParticipant || swallowed || stunned || roleSkillBlocked || inForm) {
+        ActiveSkillGate gate = ActiveSkillGate.of(tomatoHead, roundActive, aliveParticipant, swallowed,
+                stunned, roleSkillBlocked, ready, feared);
+        return verdict(gate, inForm, hasCoins);
+    }
+
+    static Verdict verdict(ActiveSkillGate gate, boolean inForm, boolean hasCoins) {
+        if (!gate.eligible() || inForm) {
             return Verdict.REFUSE;
         }
-        if (!ready) {
+        if (!gate.ready()) {
             return Verdict.COOLING_DOWN;
         }
-        if (feared) {
+        if (gate.feared()) {
             return Verdict.FEARED;
         }
         return hasCoins ? Verdict.USE : Verdict.NO_COINS;

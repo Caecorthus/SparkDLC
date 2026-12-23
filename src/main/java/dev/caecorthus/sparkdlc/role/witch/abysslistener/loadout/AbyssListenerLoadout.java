@@ -2,18 +2,17 @@ package dev.caecorthus.sparkdlc.role.witch.abysslistener.loadout;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
+import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRules;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.OffMatchUse;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.util.ShopEntry;
 import java.util.ArrayList;
 import java.util.List;
-import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.entity.player.PlayerEntity;
@@ -63,12 +62,7 @@ public final class AbyssListenerLoadout {
             return;
         }
         registered = true;
-        GameEvents.ON_FINISH_INITIALIZE.addPhaseOrdering(Event.DEFAULT_PHASE, FINISH_INITIALIZE_PHASE);
-        GameEvents.ON_FINISH_INITIALIZE.register(FINISH_INITIALIZE_PHASE, (world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                grantRoundStart(serverWorld, game);
-            }
-        });
+        ServerRoundStart.registerAfterDefault(FINISH_INITIALIZE_PHASE, AbyssListenerLoadout::grantRoundStart);
         ServerTickEvents.END_WORLD_TICK.register(world -> {
             long time = world.getTime();
             for (ServerPlayerEntity player : world.getPlayers()) {
@@ -94,14 +88,7 @@ public final class AbyssListenerLoadout {
                 removeAll(victim);
             }
         });
-        ResetPlayer.EVENT.register(AbyssListenerLoadout::removeAll);
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                for (ServerPlayerEntity player : serverWorld.getPlayers()) {
-                    removeAll(player);
-                }
-            }
-        });
+        PlayerRoundReset.registerResetAndFinalize(AbyssListenerLoadout::removeAll);
     }
 
     /**

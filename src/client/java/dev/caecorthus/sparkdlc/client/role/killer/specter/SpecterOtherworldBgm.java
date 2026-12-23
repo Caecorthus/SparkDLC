@@ -1,10 +1,10 @@
 package dev.caecorthus.sparkdlc.client.role.killer.specter;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.sound.MovingSoundInstance;
@@ -42,8 +42,7 @@ public final class SpecterOtherworldBgm {
         ClientTickEvents.END_CLIENT_TICK.register(SpecterOtherworldBgm::tick);
         // Vanilla stops every sound on disconnect; forget the window so the next connection starts fresh.
         // 原版断线时会停止所有声音；同时忘掉窗口状态，让下一次连接重新开始。
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> playedThisWindow = false);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> playedThisWindow = false);
+        ClientPlaySessions.registerInlineReset(client -> playedThisWindow = false);
     }
 
     private static void tick(MinecraftClient client) {

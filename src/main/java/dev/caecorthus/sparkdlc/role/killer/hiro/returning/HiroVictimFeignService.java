@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.hiro.returning;
 
+import dev.caecorthus.sparkdlc.event.RoundStateReset;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
@@ -13,7 +14,6 @@ import dev.caecorthus.sparkdlc.role.witch.riftwalker.session.RiftSessionService;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.caecorthus.sparkdlc.util.GroundAnchor;
 import dev.doctor4t.wathe.api.Role;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -21,7 +21,6 @@ import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheEntities;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -114,9 +113,7 @@ public final class HiroVictimFeignService {
         ResetPlayer.EVENT.register(HiroVictimFeignService::onReset);
         ServerDisconnectCleanup.register((player, server) -> onDisconnect(server, player));
         ServerEntityEvents.ENTITY_LOAD.register(HiroVictimFeignService::onEntityLoad);
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> clearAll());
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> clearAll());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> clearAll());
+        RoundStateReset.registerBothEdgesAndStop(HiroVictimFeignService::clearAll);
     }
 
     // ---- Queries / 查询 ----

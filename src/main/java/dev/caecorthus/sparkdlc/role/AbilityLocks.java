@@ -1,9 +1,15 @@
 package dev.caecorthus.sparkdlc.role;
 
+import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
+import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
+import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
+import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaGrappleService;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
+import dev.doctor4t.wathe.game.GameFunctions;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.agmas.noellesroles.taotie.SwallowedPlayerComponent;
 
@@ -46,6 +52,34 @@ public final class AbilityLocks {
             }
         }
         return false;
+    }
+
+    /**
+     * Swallowed by a Taotie, stunned by a Control Expert, or role-skill-blocked by a trait (Last Escape, a silenced
+     * effective killer). The other locks are payload or interaction guards that run before this code.
+     * 被饕餮吞下、被控场专家眩晕，或被词条禁用职业技能（脱险、被沉默的有效杀手）。其余锁定是先于本代码运行的数据包
+     * 或交互拦截。
+     */
+    public static boolean isControlled(PlayerEntity player) {
+        return NoellesTaotieSeekerBridge.isSwallowed(player)
+                || ControlExpertStun.isStunned(player)
+                || SparkTraitsApi.isRoleSkillBlocked(player);
+    }
+
+    /**
+     * Opt-in gate for living participants: unlike {@link #ROLE_SKILL}, NoellesRoles silence stops even non-killers.
+     * Callers keep round state, any role requirement and Fear feedback separate so items need no role.
+     * 存活参与者按需使用的门槛：与 {@link #ROLE_SKILL} 不同，NoellesRoles 沉默也拦截非杀手。
+     * 对局状态、必要的职业限制和恐惧提示由调用方另行处理，物品不要求职业。
+     */
+    public static boolean passesHoldAndSilenceGate(ServerPlayerEntity player) {
+        return GameFunctions.isPlayerPlayingAndAlive(player)
+                && !player.isSpectator()
+                && !GameFunctions.isPlayerSpectatingOrCreative(player)
+                && !NoellesTaotieSeekerBridge.isSwallowed(player)
+                && !NinjaGrappleService.isHeld(player)
+                && !NoellesSilenceBridge.isSilenced(player)
+                && !SparkTraitsApi.isRoleSkillBlocked(player);
     }
 
     public enum Lock {

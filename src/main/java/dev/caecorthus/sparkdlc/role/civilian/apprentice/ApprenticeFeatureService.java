@@ -1,17 +1,15 @@
 package dev.caecorthus.sparkdlc.role.civilian.apprentice;
 
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.purify.PurifyAbility;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.net.UseApprenticePurifyC2SPayload;
-import dev.doctor4t.wathe.api.event.GameEvents;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.api.event.TaskComplete;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
@@ -40,14 +38,7 @@ public final class ApprenticeFeatureService {
         PurifyAbility.registerReplayFormatter();
         TaskComplete.EVENT.register((player, taskType) -> onTaskComplete(player));
         RoleAssigned.EVENT.register((player, role) -> ApprenticePlayerComponent.KEY.get(player).clear());
-        ResetPlayer.EVENT.register(player -> ApprenticePlayerComponent.KEY.get(player).clear());
-        GameEvents.ON_FINISH_FINALIZE.register((world, gameComponent) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                for (ServerPlayerEntity player : serverWorld.getPlayers()) {
-                    ApprenticePlayerComponent.KEY.get(player).clear();
-                }
-            }
-        });
+        PlayerRoundReset.registerResetAndFinalize(player -> ApprenticePlayerComponent.KEY.get(player).clear());
     }
 
     static void onTaskComplete(ServerPlayerEntity player) {

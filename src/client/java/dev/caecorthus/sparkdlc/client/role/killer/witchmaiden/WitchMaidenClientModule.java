@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.witchmaiden;
 
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.FocusedFootstepsUseResultS2CPacket;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -9,7 +10,6 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -28,10 +28,7 @@ public final class WitchMaidenClientModule {
         }
         registered = true;
         ClientTickEvents.END_CLIENT_TICK.register(WitchMaidenClientModule::tick);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> STATE.clearConnection());
-        // Also on JOIN: a proxy backend switch re-joins without a disconnect, and play state only arrives after JOIN.
-        // JOIN 时同样重置：代理切换后端时不会断线而是重新加入，而 play 阶段的状态只会在 JOIN 之后到达。
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> STATE.clearConnection());
+        ClientPlaySessions.registerInlineReset(client -> STATE.clearConnection());
         ClientPlayNetworking.registerGlobalReceiver(FocusedFootstepsUseResultS2CPacket.ID, (payload, context) ->
                 context.client().execute(() -> onUseResult(payload)));
     }

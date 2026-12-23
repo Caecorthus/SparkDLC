@@ -1,14 +1,13 @@
 package dev.caecorthus.sparkdlc.client.item.staticrope;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.entity.StaticRopeEntity;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeAscenderS2CPayload;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeReleaseC2SPayload;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeRules;
 import dev.doctor4t.wathe.api.event.ShouldAllowSuppressedKey;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -65,11 +64,7 @@ public final class PowerAscenderClient {
         registered = true;
         ClientPlayNetworking.registerGlobalReceiver(StaticRopeAscenderS2CPayload.ID,
                 (payload, context) -> context.client().execute(() -> onPayload(context.client(), payload)));
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
-                clippedRopeId = StaticRopeAscenderS2CPayload.NONE);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
-                SparkDLCClient.runSessionCleanup(client, handler,
-                        () -> clippedRopeId = StaticRopeAscenderS2CPayload.NONE));
+        ClientPlaySessions.registerGuardedReset(() -> clippedRopeId = StaticRopeAscenderS2CPayload.NONE);
         // Start of the client tick, so the velocity is in place before the player's own movement this tick.
         // 在客户端 tick 开始时执行，使速度在本刻玩家自身移动之前就位。
         ClientTickEvents.START_CLIENT_TICK.register(PowerAscenderClient::tick);

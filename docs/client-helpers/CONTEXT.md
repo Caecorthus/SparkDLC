@@ -80,6 +80,24 @@ with F1 off; the `roleCard` setting (General, "Role card") turns it off. It read
 predicts nothing and sends nothing.
 _Avoid_: role popup, intro screen (it takes no input)
 
+**Client play sessions**:
+`client.net.ClientPlaySessions` registers the same reset on both events at the feature's original position. JOIN
+also fires on a proxy backend switch without DISCONNECT. `registerInlineReset` runs on the event thread (possibly
+Netty on disconnect); `registerClientThreadReset` submits both events to the client executor. `registerGuardedReset`
+runs JOIN immediately and skips queued disconnect cleanup if a newer handler has already taken over. Do not fold
+login, world changes, disconnect-only cleanup or different actions on the two events into a matched pair.
+
+`client.net.SparkDlcClientPackets.executeIfConfirmed` checks confirmation when the queued task runs, not when the
+packet arrives. It applies only to the three Tarot receivers, Black Raven ledger and Prophet necrology. Do not
+apply it to initial syncs that can arrive before a proxy connection's play confirmation.
+
+**Role HUD layers**:
+`client.hud.RoleHudDispatcher` reads the local player separately at each of two ordered tails. `renderTail` runs
+under F1: keep the Kidnapper control screen and the Sack Ghost's Veil in place. Only the Orthopedist line uses
+Wathe's acting-role check here. Saint and Karma layout belongs to `SaintHudRenderer`; Karma is not Saint-only.
+`renderMainHudTail` is hidden by vanilla under F1. The Magician stays outside the confirmation gate, and body
+and spectator health decide their own visibility after all role layers.
+
 **Bottom-right HUD portal**:
 The one layout of the bottom-right corner (`client.hud.corner.CornerHudStack`), in two zones stacked from the bottom
 edge up: the skill zone (active skills, cooldowns, role status) and above it the equipment zone (readouts of the item in
@@ -643,6 +661,9 @@ _Avoid_: broad audio suppression, role rebalance, talent patch
 
 ## Relationships
 
+- `client/codex/roles/RoleCatalog.Entry.forceable` and command validation use `WatheForcedRoles.findForceableRole`.
+  Wathe takes the first non-special role matching the path alone in the current order. Only that exact object can
+  be offered for locking; a language-only row cannot. The codex never reads a player's actual lock.
 - **SparkAssist client settings** store one **Wathe instinct toggle** mode and
   one **Event sound volume** per **Event sound group**.
 - The **SparkDLC settings screen** is the only UI for **SparkAssist client settings** and for the scope settings; it

@@ -5,8 +5,7 @@
  */
 package dev.caecorthus.sparkdlc.role.civilian.priest;
 
-import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedService;
+import dev.caecorthus.sparkdlc.role.RoleWinPhase;
 import dev.caecorthus.sparkdlc.round.clock.RoundClockHolds;
 import dev.caecorthus.sparkdlc.round.end.RoundEndClaims;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
@@ -16,7 +15,6 @@ import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
-import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -85,12 +83,12 @@ import java.util.UUID;
  */
 public final class PriestHeavenService {
     /**
-     * {@code CheckWinCondition} phase of the sequence, ordered before {@link DualFacedService#WIN_PHASE} (which is
+     * {@code CheckWinCondition} phase of the sequence, ordered before {@link RoleWinPhase#DUAL_FACED} (which is
      * before every other role phase) and before the default phase: the first listener asked.
-     * 流程的 {@code CheckWinCondition} 阶段，排在 {@link DualFacedService#WIN_PHASE}（它先于其他所有职业阶段）与默认阶段之前：
+     * 流程的 {@code CheckWinCondition} 阶段，排在 {@link RoleWinPhase#DUAL_FACED}（它先于其他所有职业阶段）与默认阶段之前：
      * 第一个被询问的监听器。
      */
-    public static final Identifier WIN_PHASE = SparkDLC.id("priest_heaven_win");
+    public static final Identifier WIN_PHASE = RoleWinPhase.PRIEST.id();
 
     public static final String TRANSFORM_TITLE_KEY = "message.sparkdlc.priest.transform.title";
     public static final String TRANSFORM_SUBTITLE_KEY = "message.sparkdlc.priest.transform.subtitle";
@@ -161,9 +159,7 @@ public final class PriestHeavenService {
         PriestReplay.register();
 
         ServerTickEvents.END_WORLD_TICK.register(PriestHeavenService::tick);
-        CheckWinCondition.EVENT.addPhaseOrdering(WIN_PHASE, DualFacedService.WIN_PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(WIN_PHASE, Event.DEFAULT_PHASE);
-        CheckWinCondition.EVENT.register(WIN_PHASE, PriestHeavenService::checkWin);
+        RoleWinPhase.PRIEST.register(PriestHeavenService::checkWin);
         RoundEndClaims.registerOwner(PriestHeavenService::ownsRoundEnd);
         RoundEndClaims.registerVeto(PriestHeavenService::vetoesRoundEnd);
         RoundClockHolds.register(PriestHeavenView::holdsRoundClock);

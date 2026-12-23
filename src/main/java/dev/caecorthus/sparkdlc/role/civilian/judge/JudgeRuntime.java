@@ -240,6 +240,12 @@ public final class JudgeRuntime {
             message(player, "invalid_selection");
             return;
         }
+        applyJudgment(player, target, component);
+    }
+
+    private static void applyJudgment(ServerPlayerEntity player, ServerPlayerEntity target, JudgeWorldComponent component) {
+        ServerWorld world = player.getServerWorld();
+        UUID targetUuid = target.getUuid();
         component.state().admit(targetUuid);
         PlayerShopComponent shop = PlayerShopComponent.KEY.get(player);
         JudgeRoundState.Judgment result = component.state().judge(targetUuid, world.getTime(), shop.getBalance());

@@ -1,11 +1,9 @@
 package dev.caecorthus.sparkdlc.role.civilian.planner;
 
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
 import dev.caecorthus.sparkdlc.role.civilian.planner.net.UsePlannerRecommendC2SPayload;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
-import dev.doctor4t.wathe.api.event.RoleAssigned;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.server.network.ServerPlayerEntity;
 
 /**
  * Registers 规划大师 outside the witch skill dispatcher: the {@code sparkdlc:use_planner_recommend} payload (common
@@ -38,16 +36,8 @@ public final class PlannerFeatureService {
         PlannerReplay.register();
         PlannerEconomyService.register();
         PlannerLifecycleService.register();
-        RoleAssigned.EVENT.register((player, role) -> {
-            if (!(player instanceof ServerPlayerEntity serverPlayer)) {
-                return;
-            }
-            PlannerLifecycleService.clear(serverPlayer);
-            if (PlannerRules.isPlanner(role)) {
-                PlannerComponent.KEY.get(serverPlayer).setSkillReadyTick(
-                        serverPlayer.getWorld().getTime() + PlannerRules.INITIAL_COOLDOWN_TICKS);
-            }
-        });
-        ResetPlayer.EVENT.register(PlannerLifecycleService::clear);
+        PlayerRoundReset.registerOpeningCooldown(PlannerLifecycleService::clear, PlannerRules::isPlanner,
+                PlannerRules.INITIAL_COOLDOWN_TICKS,
+                (player, tick) -> PlannerComponent.KEY.get(player).setSkillReadyTick(tick));
     }
 }

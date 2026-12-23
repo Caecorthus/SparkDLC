@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.role.neutral.koko.net.KokoLiveEndS2CPayload;
 import dev.caecorthus.sparkdlc.role.neutral.koko.net.KokoLiveFrameS2CPayload;
 import dev.caecorthus.sparkdlc.role.neutral.koko.net.KokoLiveInputC2SPayload;
 import dev.caecorthus.sparkdlc.role.neutral.koko.net.KokoLiveOpenS2CPayload;
+import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -138,7 +139,7 @@ public final class KokoLiveService {
                 KokoRules.isKoko(game.getRole(player)),
                 game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
                 GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator(),
-                KokoStreamService.isControlled(player),
+                AbilityLocks.isControlled(player),
                 state.isLive() || SESSIONS.containsKey(player.getUuid()),
                 state.cooldownRemaining(now) <= 0,
                 GrandWitchFearService.isPlayerFeared(player),

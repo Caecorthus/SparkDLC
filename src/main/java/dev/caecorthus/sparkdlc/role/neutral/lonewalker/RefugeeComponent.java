@@ -2,9 +2,8 @@ package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyWorldComponent;
+import dev.caecorthus.sparkdlc.role.RoleWinPhase;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
-import dev.caecorthus.sparkdlc.role.civilian.priest.PriestHeavenService;
-import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedService;
 import dev.caecorthus.sparkdlc.role.special.wraith.conversion.WraithConversion;
 import dev.caecorthus.sparkdlc.round.end.RoundEndClaims;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
@@ -65,7 +64,6 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     public static final ComponentKey<RefugeeComponent> KEY = ComponentRegistry.getOrCreate(
             SparkDLC.id("refugee"), RefugeeComponent.class);
 
-    private static final Identifier LAST_STAND_WIN = SparkDLC.id("last_stand_lone_walker_win");
     private final World world;
     /** Dead Refugees waiting to come back. Synced (uuid and revival tick). / 等待归来的死去难民。同步（uuid 与复活 tick）。 */
     private final List<RefugeeData> pendingRevivals = new ArrayList<>();
@@ -131,9 +129,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         // Keep Wathe in charge of the announcement, rewards and replay. A Priest already ending the round wins priority.
         // 胜利公告、奖励与回放仍走 Wathe 的正常结算。已接管结局的神父优先。
         RoundEndClaims.registerOwner(world -> get(world).passengerVictoryPending);
-        CheckWinCondition.EVENT.addPhaseOrdering(PriestHeavenService.WIN_PHASE, LAST_STAND_WIN);
-        CheckWinCondition.EVENT.addPhaseOrdering(LAST_STAND_WIN, DualFacedService.WIN_PHASE);
-        CheckWinCondition.EVENT.register(LAST_STAND_WIN, (world, game, status) ->
+        RoleWinPhase.REFUGEE.register((world, game, status) ->
                 get(world).passengerVictoryPending && game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                         ? CheckWinCondition.WinResult.allow(GameFunctions.WinStatus.PASSENGERS) : null);
         SparkTraitsApi.registerLastStandRevival(RefugeeComponent::captureLateRevival);

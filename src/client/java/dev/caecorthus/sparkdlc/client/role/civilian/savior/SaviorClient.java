@@ -8,7 +8,9 @@ import dev.caecorthus.sparkdlc.net.SaviorMuzzleS2CPayload;
 import dev.caecorthus.sparkdlc.net.SaviorPistolShootC2SPayload;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorParticles;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorPistolItem;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
+import dev.caecorthus.sparkdlc.role.civilian.savior.UseSaviorSkillC2SPacket;
 import dev.doctor4t.wathe.item.RevolverItem;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -51,11 +53,22 @@ public final class SaviorClient {
         });
     }
 
+    public static void onAbilityKey(MinecraftClient client) {
+        // Client-side guard is presentation only; the server re-checks role, round, cooldown and the active domain.
+        // 客户端门槛仅用于表现；服务端会重新校验职业、回合、冷却与领域是否已展开。
+        SaviorPlayerComponent savior = SaviorPlayerComponent.KEY.get(client.player);
+        if (savior.getCooldownTicks() <= 0
+                && savior.getDomainTicks() <= 0
+                && ClientPlayNetworking.canSend(UseSaviorSkillC2SPacket.ID)) {
+            ClientPlayNetworking.send(new UseSaviorSkillC2SPacket());
+        }
+    }
+
     /**
-     * Connection edges ({@code SparkDLCClient.releaseClosedWorldPlayers}, already on the client thread): drops every
+     * Connection edges ({@code RoleClientLifecycle.releaseClosedWorldPlayers}, already on the client thread): drops every
      * Savior client cache keyed by player or held stack (hums, ignition and draw state, muzzle positions, the hand-render
      * mark), so none of them keeps a closed ClientWorld alive or leaks into the next world.
-     * 连接边界（{@code SparkDLCClient.releaseClosedWorldPlayers}，已在客户端线程）：丢弃所有按玩家或手持物品堆记录的救世主
+     * 连接边界（{@code RoleClientLifecycle.releaseClosedWorldPlayers}，已在客户端线程）：丢弃所有按玩家或手持物品堆记录的救世主
      * 客户端缓存（嗡鸣、点火与拔出状态、枪口位置、手部渲染标记），使它们都不会让已关闭的 ClientWorld 继续存活或带入下一个世界。
      */
     public static void releaseClosedWorld() {

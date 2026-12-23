@@ -1,11 +1,10 @@
 package dev.caecorthus.sparkdlc.role.civilian.recruit;
 
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.event.KillPlayer;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
-import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.api.event.TaskComplete;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -49,8 +48,7 @@ public final class RecruitRuntime {
         RecruitReplay.register();
         TaskComplete.EVENT.register(RecruitRuntime::onTaskComplete);
         KillPlayer.AFTER.register(RecruitRuntime::afterKill);
-        RoleAssigned.EVENT.register((player, role) -> RecruitPlayerComponent.KEY.get(player).clear());
-        ResetPlayer.EVENT.register(player -> RecruitPlayerComponent.KEY.get(player).clear());
+        PlayerRoundReset.registerAssignmentAndReset(player -> RecruitPlayerComponent.KEY.get(player).clear());
     }
 
     /**

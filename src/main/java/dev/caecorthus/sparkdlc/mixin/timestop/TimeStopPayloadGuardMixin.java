@@ -4,12 +4,12 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.caecorthus.sparkdlc.net.policy.GeneratedPayloadPolicy;
+import dev.caecorthus.sparkdlc.net.policy.SilentPayloadGuard;
 import dev.caecorthus.sparkdlc.timestop.TimeStopService;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.impl.networking.server.ServerPlayNetworkAddon;
 import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -47,15 +47,7 @@ public abstract class TimeStopPayloadGuardMixin {
             Operation<Void> original,
             @Local(argsOnly = true) CustomPayload payload
     ) {
-        Identifier payloadId = payload == null || payload.getId() == null ? null : payload.getId().id();
-        if (payloadId == null || !GeneratedPayloadPolicy.STUN.contains(payloadId)) {
-            original.call(server, handler);
-            return;
-        }
-        original.call(server, (Runnable) () -> {
-            if (!TimeStopService.isHeld(context.player())) {
-                handler.run();
-            }
-        });
+        original.call(server, SilentPayloadGuard.unlessLocked(payload, context, handler,
+                id -> GeneratedPayloadPolicy.STUN.contains(id), TimeStopService::isHeld));
     }
 }

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.blackraven.crow;
 
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.remote.SeekerRemoteKeyDrain;
 import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -12,7 +13,6 @@ import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.net.BlackRavenCrowMov
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.net.BlackRavenCrowUseC2SPayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameMenuScreen;
@@ -116,8 +116,7 @@ public final class BlackRavenCrowPilotClient {
         // Registering the receiver also makes the server's canSend check pass. / 注册接收器同时让服务端的 canSend 检查通过。
         ClientPlayNetworking.registerGlobalReceiver(BlackRavenCrowCorrectionS2CPayload.ID,
                 (payload, context) -> context.client().execute(() -> onCorrection(context.client(), payload)));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> forceExit());
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> forceExit());
+        ClientPlaySessions.registerInlineReset(client -> forceExit());
     }
 
     // ---- Queries / 查询 ----

@@ -1,10 +1,9 @@
 package dev.caecorthus.sparkdlc.client.hud.mapintro;
 
-import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.mapintro.MapIntroPayload;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
@@ -37,9 +36,7 @@ public final class MapIntroState {
             });
         });
         ClientTickEvents.END_CLIENT_TICK.register(MapIntroState::tick);
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> clear());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
-                SparkDLCClient.runSessionCleanup(client, handler, MapIntroState::clear));
+        ClientPlaySessions.registerGuardedReset(MapIntroState::clear);
         MapIntroHud.register();
     }
 

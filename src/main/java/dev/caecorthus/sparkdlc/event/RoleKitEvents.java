@@ -83,24 +83,55 @@ import dev.caecorthus.sparkdlc.sabotage.ImpostorLockpickService;
 import dev.caecorthus.sparkdlc.sabotage.SabotageService;
 import dev.caecorthus.sparkdlc.tablet.TabletShopService;
 import dev.caecorthus.sparkdlc.tablet.TabletStateService;
+import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
+import net.minecraft.world.World;
+import org.jetbrains.annotations.Nullable;
 import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialKillerCooldownService;
 import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialPistolGuardService;
 
 /**
- * 统一注册职业套件的服务端事件。
+ * Registers server events for role kits before the mod's own role listeners in {@link RoleEvents}.
+ * 统一注册职业套件的服务端事件，先于 {@link RoleEvents} 中的自有职业监听器。
  */
 public final class RoleKitEvents {
     private RoleKitEvents() {
     }
 
     public static void register() {
+        registerKitServices();
+        registerWorldTickServices();
+
+        RoleAssigned.EVENT.register(RoleKitEvents::onRoleAssigned);
+        // Per-player round reset (round start, round end, lobby); PlayerRoundReset lists where Wathe fires it.
+        // 单人回合重置（开局、终局、大厅）；Wathe 的触发位置见 PlayerRoundReset。
+        ResetPlayer.EVENT.register(PlayerRoundReset::reset);
+        KillPlayer.AFTER.register(RoleKitEvents::afterKill);
+
+        GameEvents.ON_FINISH_FINALIZE.register(RoleKitEvents::onRoundFinalized);
+        ServerRoundStart.registerDefault(RoleKitEvents::onRoundInitialized);
+
+        // The Detective's bow and poison arrows (PR #21): role grant, death / reset / round-end cleanup. Appended last
+        // so every existing listener keeps its order. / 侦探的弓与毒箭（PR #21）：职业发放，以及死亡、重置、回合结束清理。
+        // 追加在最后，所有既有监听器的顺序不变。
+        dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat.register();
+        // The Conductor's door control (owner 2026-12-09): request, cooldown lifecycle and the door lock. Appended
+        // last, so every existing listener keeps its order; the lock sits in its own phase ahead of the default one.
+        // 列车长的车门控制（所有者 2026-12-09）：请求、冷却生命周期与门锁。追加在最后，所有既有监听器的顺序不变；门锁位于自己的
+        // 阶段，排在默认阶段之前。
+        dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlService.register();
+    }
+
+    private static void registerKitServices() {
         // Admin /sparkdlc clearCooldown also releases the item locks that the features below re-sync every tick
         // (drones, the M67 opening, the skateboard, the democracy shield, the sabotage tablet).
         // 管理员 /sparkdlc clearCooldown 同时释放下列功能每刻重新同步的物品锁（无人机、M67 开局锁、滑板、民主盾牌、破坏平板）。
@@ -176,13 +207,16 @@ public final class RoleKitEvents {
         // Taotie swallowing a Partygoer: the 5 s kick-to-death countdown and early release on death, disconnect, round end.
         // 饕餮吞派对客：5 秒踢死倒计时，以及死亡、掉线、对局结束时提前放出。
         PartygoerTaotieService.register();
+        // The Veteran snapshots factions before death and settles coins afterwards.
         // 老兵经济服务同时注册死亡前阵营快照和死亡后金币结算。
         VeteranEconomyService.register();
         ShadowJesterShowdownService.register();
+        // Completing a task gives the Waiter a private 30-second reveal.
         // 任务完成后记录 30 秒的服务员专属透视状态。
         WaiterTaskRevealService.register();
         TimekeeperWatchService.register();
         SerialKillerCooldownService.register();
+        // Bodyguard: vest and shield shop, target death penalty, no shooter penalty for a blocked revolver shot.
         // 保镖：商店（防弹衣/民主盾牌）、目标死亡罚款、盾挡下的左轮不惩罚射手。
         BodyguardShopService.register();
         BodyguardEconomyService.register();
@@ -198,10 +232,14 @@ public final class RoleKitEvents {
         // 现实稳定锚：夜视维护与回合结束清理，然后是打掉锚的左键回调（默认攻击阶段；只对锚作答）。
         RealityAnchorAuraService.register();
         RealityAnchorHits.register();
+    }
+
+    private static void registerWorldTickServices() {
         ServerTickEvents.END_WORLD_TICK.register(BanditRevolverService::tick);
-        // 回溯者被动收入需要按世界 tick 定时结算，注册在服务端世界 tick 末尾。
         ServerTickEvents.END_WORLD_TICK.register(CoronerEconomyService::tick);
         ServerTickEvents.END_WORLD_TICK.register(CoronerService::tick);
+        // The Recaller's passive income is paid on the world clock at the end of the server world tick.
+        // 回溯者被动收入需要按世界 tick 定时结算，注册在服务端世界 tick 末尾。
         ServerTickEvents.END_WORLD_TICK.register(RecallerEconomyService::tick);
         ServerTickEvents.END_WORLD_TICK.register(TabletStateService::tick);
         // Mid-round tablet grant reconciliation (replaces a RoleAssigned-time grant; see TabletShopService#tick).
@@ -222,121 +260,112 @@ public final class RoleKitEvents {
         // An invisible Phantom runs with Speed III (owner, 2026-12-04).
         // 隐身的幽灵获得速度 III（所有者，2026-12-04）。
         PhantomInvisibilitySpeedService.register();
+    }
 
-        RoleAssigned.EVENT.register((player, role) -> {
-            if (player instanceof ServerPlayerEntity serverPlayer) {
-                CorruptCopAbilityService.reset(serverPlayer);
-                CoronerService.assignForRole(serverPlayer, role);
-                RoleEconomyService.assignForRole(serverPlayer, role);
-                UndercoverService.assignForRole(serverPlayer);
-                AttendantFlashlightService.assignForRole(serverPlayer, role);
-                DetectiveCaseService.assignForRole(serverPlayer, role);
-                DemonHunterSniffService.assignForRole(serverPlayer, role);
-                // The Demon Hunter's pistol comes with the role (empty until a frenzy starts) and leaves with it.
-                // 猎魔枪随猎魔人职业发放（有人疯魔前是空枪），职业变更时收回。
-                DemonHunterPistolService.assignForRole(serverPlayer, role);
-                VultureSuperCurseService.assignForRole(serverPlayer, role);
-                PartygoerSkillService.assignForRole(serverPlayer, role);
-                MorphlingService.assignForRole(serverPlayer, role);
-                PhantomBackpackService.clearPlayer(serverPlayer);
-                ToxicologistAntidoteService.clearPlayer(serverPlayer);
-                VeteranKnifeService.assignForRole(serverPlayer, role);
-                BodyguardShieldService.resetRound(serverPlayer);
-                if (role == org.agmas.noellesroles.Noellesroles.TIMEKEEPER) {
-                    TimekeeperWatchComponent.KEY.get(serverPlayer).reset();
-                    serverPlayer.giveItemStack(dev.caecorthus.sparkdlc.SparkDlcItems.dyingWatch().getDefaultStack());
-                }
+    private static void onRoleAssigned(PlayerEntity player, @Nullable Role role) {
+        if (player instanceof ServerPlayerEntity serverPlayer) {
+            CorruptCopAbilityService.reset(serverPlayer);
+            CoronerService.assignForRole(serverPlayer, role);
+            RoleEconomyService.assignForRole(serverPlayer, role);
+            UndercoverService.assignForRole(serverPlayer);
+            AttendantFlashlightService.assignForRole(serverPlayer, role);
+            DetectiveCaseService.assignForRole(serverPlayer, role);
+            DemonHunterSniffService.assignForRole(serverPlayer, role);
+            // Only the initial grant depends on assignment; changing roles preserves the pistol and its ammunition.
+            // 赋职只负责发放初始空枪，转职保留原枪和余弹。
+            DemonHunterPistolService.assignForRole(serverPlayer, role);
+            VultureSuperCurseService.assignForRole(serverPlayer, role);
+            PartygoerSkillService.assignForRole(serverPlayer, role);
+            MorphlingService.assignForRole(serverPlayer, role);
+            PhantomBackpackService.clearPlayer(serverPlayer);
+            ToxicologistAntidoteService.clearPlayer(serverPlayer);
+            VeteranKnifeService.assignForRole(serverPlayer, role);
+            BodyguardShieldService.resetRound(serverPlayer);
+            if (role == org.agmas.noellesroles.Noellesroles.TIMEKEEPER) {
+                TimekeeperWatchComponent.KEY.get(serverPlayer).reset();
+                serverPlayer.giveItemStack(dev.caecorthus.sparkdlc.SparkDlcItems.dyingWatch().getDefaultStack());
             }
-        });
+        }
+    }
 
-        // Per-player round reset (round start, round end, lobby); PlayerRoundReset lists where Wathe fires it.
-        // 单人回合重置（开局、终局、大厅）；Wathe 的触发位置见 PlayerRoundReset。
-        ResetPlayer.EVENT.register(PlayerRoundReset::reset);
+    private static void afterKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
+            Identifier deathReason) {
+        // The Noisemaker's 15-second killer glow is passive and stays out of the replay.
+        // 大嗓门死亡后的“杀手发光 15 秒”是被动效果，不写入回放。
+        NoisemakerGlowService.glowKillerWhenNoisemakerDies(victim, killer, deathReason);
+        CoronerService.afterKill(victim);
+        MorphlingService.afterKill(victim, killer, deathReason);
+        ToxicologistBluePassiveService.clearPlayer(victim);
+        // The vest and shield die with whoever holds them: nothing to loot or keep. / 防弹衣与盾随持有者死亡消失，无从拾取或保留。
+        BodyguardShieldService.clearGear(victim, true);
+        UndercoverService.afterDeath(victim);
+        PartyBalloonService.clearPlayer(victim);
+        // A dead holder loses the Bandit gear; a dead Bandit also leaves a plain revolver behind. / 死亡的持有者失去强盗装备；强盗死亡时另留下一把普通左轮。
+        BanditRevolverService.afterKill(victim);
+        // The pistols go at the death itself, not only in the end-of-tick sweep of online players: a holder who
+        // dies by disconnecting has left that list before the sweep, and the Ragpicker would loot a pistol.
+        // 手枪在死亡当下移除，而不只靠 tick 末对在线玩家的清扫：因断线而死的持有者在清扫前已离开该列表，拾荒者就能搜到手枪。
+        SerialPistolGuardService.removeAll(victim);
+    }
 
-        KillPlayer.AFTER.register((victim, killer, deathReason) -> {
-            // 大嗓门死亡后的“杀手发光 15 秒”是被动效果，不写入回放。
-            NoisemakerGlowService.glowKillerWhenNoisemakerDies(victim, killer, deathReason);
-            CoronerService.afterKill(victim);
-            MorphlingService.afterKill(victim, killer, deathReason);
-            ToxicologistBluePassiveService.clearPlayer(victim);
-            // The vest and shield die with whoever holds them: nothing to loot or keep. / 防弹衣与盾随持有者死亡消失，无从拾取或保留。
-            BodyguardShieldService.clearGear(victim, true);
-            UndercoverService.afterDeath(victim);
-            PartyBalloonService.clearPlayer(victim);
-            // A dead holder loses the Bandit gear; a dead Bandit also leaves a plain revolver behind. / 死亡的持有者失去强盗装备；强盗死亡时另留下一把普通左轮。
-            BanditRevolverService.afterKill(victim);
-            // The pistols go at the death itself, not only in the end-of-tick sweep of online players: a holder who
-            // dies by disconnecting has left that list before the sweep, and the Ragpicker would loot a pistol.
-            // 手枪在死亡当下移除，而不只靠 tick 末对在线玩家的清扫：因断线而死的持有者在清扫前已离开该列表，拾荒者就能搜到手枪。
-            SerialPistolGuardService.removeAll(victim);
-        });
+    private static void onRoundFinalized(World world, GameWorldComponent gameComponent) {
+        if (world instanceof ServerWorld serverWorld) {
+            DetectiveCaseService.clearRoundState(serverWorld);
+            // The next round must not inherit this round's collision grace period.
+            // 对局结束后清掉开局 tick，避免下一局开始前沿用上一局的保护时间。
+            PlayerCollisionGraceWorldComponent.KEY.get(serverWorld).clearRoundState();
+            clearRoundDevices(serverWorld);
+            VeteranBlackoutService.clear(serverWorld);
+            BlackoutSightService.clear(serverWorld);
+            VeteranEconomyService.clearRoundState();
+            BanditRevolverService.clearRoundState();
+            // Per-player state is already reset: finalizeGame runs resetPlayer, and with it PlayerRoundReset, for
+            // every player of this world just before it clears the role map and fires this event.
+            // 单人状态此时已重置：finalizeGame 在清空身份表并触发本事件之前，已对本世界每名玩家执行 resetPlayer，
+            // 也就执行了 PlayerRoundReset。
+            restoreDoors(serverWorld);
+        }
+    }
 
-        GameEvents.ON_FINISH_FINALIZE.register((world, gameComponent) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                DetectiveCaseService.clearRoundState(serverWorld);
-                // 对局结束后清掉开局 tick，避免下一局开始前沿用上一局的保护时间。
-                PlayerCollisionGraceWorldComponent.KEY.get(serverWorld).clearRoundState();
-                MorphBodyDisguiseWorldComponent.KEY.get(serverWorld).clearRoundState();
-                BomberTrapService.clearRoundState(serverWorld);
-                EngineerCaptureDeviceService.clearRoundState(serverWorld);
-                TabletStateService.clearRoundState(serverWorld);
-                VeteranBlackoutService.clear(serverWorld);
-                BlackoutSightService.clear(serverWorld);
-                VeteranEconomyService.clearRoundState();
-                BanditRevolverService.clearRoundState();
-                // Per-player state is already reset: finalizeGame runs resetPlayer, and with it PlayerRoundReset, for
-                // every player of this world just before it clears the role map and fires this event.
-                // 单人状态此时已重置：finalizeGame 在清空身份表并触发本事件之前，已对本世界每名玩家执行 resetPlayer，
-                // 也就执行了 PlayerRoundReset。
-                // Chopped-down doors come back for the next round. / 被拆掉的门在下一局前放回。
-                DoorBreachService.restoreAll(serverWorld);
-                // A door control still running lets go of the doors. / 仍在进行的车门控制放开车门。
-                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlService.clear(serverWorld);
-            }
-        });
+    private static void onRoundInitialized(ServerWorld serverWorld, GameWorldComponent gameComponent) {
+        restoreDoors(serverWorld);
+        // Grace starts after Wathe initializes roles and the map, just before ACTIVE.
+        // 该事件发生在 Wathe 完成角色/地图初始化、切换 ACTIVE 之前，正好作为本局保护期起点。
+        PlayerCollisionGraceWorldComponent.KEY.get(serverWorld).markRoundStart(serverWorld.getTime());
+        clearRoundDevices(serverWorld);
+        // After the clear (it resets the per-round grant set): every tablet-eligible player gets one free tablet.
+        // 必须在清理之后（清理会重置本局发放记录）：每名符合条件的玩家免费获得一台平板。
+        TabletShopService.grantStarterTablets(serverWorld, gameComponent);
+        // Every Impostor also gets one free pry tool for junction boxes. / 每名内鬼还免费获得一把撬接线箱的撬锁工具。
+        ImpostorLockpickService.grantStarterLockpicks(serverWorld, gameComponent);
+        // Every Bandit starts with one empty moddable revolver. / 每名强盗开局获得一把空的改装左轮。
+        BanditRevolverService.grantStarterRevolvers(serverWorld, gameComponent);
+        // Crime-scene snapshots are round state; clear before granting kits so a new round starts empty.
+        // 案发快照属于单局状态；先清空再发放侦探道具，保证新一局从空白开始。
+        DetectiveCaseService.clearRoundState(serverWorld);
+        DetectiveCaseService.grantStarterKits(serverWorld);
+        VeteranEconomyService.clearRoundState();
+        for (ServerPlayerEntity player : serverWorld.getPlayers()) {
+            // A Waiter reveal left over from the previous round must not carry over.
+            // 新一局初始化时清理上一局可能残留的服务员任务透视倒计时。
+            WaiterTaskRevealService.reset(player);
+            TimekeeperWatchComponent.KEY.get(player).reset();
+        }
+    }
 
-        GameEvents.ON_FINISH_INITIALIZE.register((world, gameComponent) -> {
-            if (world instanceof ServerWorld serverWorld) {
-                // Doors chopped down last round (or before a crash) are back before this one starts.
-                // 上一局（或崩溃前）被拆的门在本局开始前放回。
-                DoorBreachService.restoreAll(serverWorld);
-                // No door control carries over from an aborted round. / 异常结束的对局不会把车门控制带进新一局。
-                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlService.clear(serverWorld);
-                // 该事件发生在 Wathe 完成角色/地图初始化、切换 ACTIVE 之前，正好作为本局保护期起点。
-                PlayerCollisionGraceWorldComponent.KEY.get(serverWorld).markRoundStart(serverWorld.getTime());
-                MorphBodyDisguiseWorldComponent.KEY.get(serverWorld).clearRoundState();
-                BomberTrapService.clearRoundState(serverWorld);
-                EngineerCaptureDeviceService.clearRoundState(serverWorld);
-                // Also clear at round start: an aborted round or restart must not carry tablet chat/suspects forward.
-                // 开局时也清理：异常结束或重启的对局不能把平板聊天/嫌疑人带入下一局。
-                TabletStateService.clearRoundState(serverWorld);
-                // After the clear (it resets the per-round grant set): every tablet-eligible player gets one free tablet.
-                // 必须在清理之后（清理会重置本局发放记录）：每名符合条件的玩家免费获得一台平板。
-                TabletShopService.grantStarterTablets(serverWorld, gameComponent);
-                // Every Impostor also gets one free pry tool for junction boxes. / 每名内鬼还免费获得一把撬接线箱的撬锁工具。
-                ImpostorLockpickService.grantStarterLockpicks(serverWorld, gameComponent);
-                // Every Bandit starts with one empty moddable revolver. / 每名强盗开局获得一把空的改装左轮。
-                BanditRevolverService.grantStarterRevolvers(serverWorld, gameComponent);
-                // Crime-scene snapshots are round state; clear before granting kits so a new round starts empty.
-                // 案发快照属于单局状态；先清空再发放侦探道具，保证新一局从空白开始。
-                DetectiveCaseService.clearRoundState(serverWorld);
-                DetectiveCaseService.grantStarterKits(serverWorld);
-                VeteranEconomyService.clearRoundState();
-                for (ServerPlayerEntity player : serverWorld.getPlayers()) {
-                    // 新一局初始化时清理上一局可能残留的服务员任务透视倒计时。
-                    WaiterTaskRevealService.reset(player);
-                    TimekeeperWatchComponent.KEY.get(player).reset();
-                }
-            }
-        });
-        // The Detective's bow and poison arrows (PR #21): role grant, death / reset / round-end cleanup. Appended last
-        // so every existing listener keeps its order. / 侦探的弓与毒箭（PR #21）：职业发放，以及死亡、重置、回合结束清理。
-        // 追加在最后，所有既有监听器的顺序不变。
-        dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat.register();
-        // The Conductor's door control (owner 2026-12-09): request, cooldown lifecycle and the door lock. Appended
-        // last, so every existing listener keeps its order; the lock sits in its own phase ahead of the default one.
-        // 列车长的车门控制（所有者 2026-12-09）：请求、冷却生命周期与门锁。追加在最后，所有既有监听器的顺序不变；门锁位于自己的
-        // 阶段，排在默认阶段之前。
-        dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlService.register();
+    // Both edges: an aborted round or a restart must not carry tablet chat or suspects forward.
+    // 回合首尾都清理，防止异常结束或重启把平板聊天或嫌疑人带入下一局。
+    private static void clearRoundDevices(ServerWorld world) {
+        MorphBodyDisguiseWorldComponent.KEY.get(world).clearRoundState();
+        BomberTrapService.clearRoundState(world);
+        EngineerCaptureDeviceService.clearRoundState(world);
+        TabletStateService.clearRoundState(world);
+    }
+
+    // Restore breached doors before releasing control, also at the next start in case finalization was skipped.
+    // 先放回被拆掉的门，再解除车门控制。开局时也执行，以免上局跳过收尾。
+    private static void restoreDoors(ServerWorld world) {
+        DoorBreachService.restoreAll(world);
+        dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlService.clear(world);
     }
 }

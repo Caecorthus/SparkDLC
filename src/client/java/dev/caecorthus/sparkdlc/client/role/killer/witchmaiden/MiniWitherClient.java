@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.killer.witchmaiden;
 
 import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityHandler;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityRegistry;
@@ -16,7 +17,6 @@ import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.net.ToggleMiniWith
 import dev.caecorthus.sparkdlc.util.TickTime;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
@@ -80,14 +80,7 @@ public final class MiniWitherClient {
             MiniWitherFollow.tick(client);
             MiniWitherSkinAnimator.tick(client);
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            WitherGoheiFireInput.reset();
-            MiniWitherFollow.clear();
-            MiniWitherSkinAnimator.clear();
-        });
-        // Also on JOIN: a proxy backend switch re-joins without a disconnect, and play state only arrives after JOIN.
-        // JOIN 时同样重置：代理切换后端时不会断线而是重新加入，而 play 阶段的状态只会在 JOIN 之后到达。
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+        ClientPlaySessions.registerInlineReset(client -> {
             WitherGoheiFireInput.reset();
             MiniWitherFollow.clear();
             MiniWitherSkinAnimator.clear();

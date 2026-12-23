@@ -1,11 +1,9 @@
 package dev.caecorthus.sparkdlc.role.civilian.hanna;
 
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.net.UseHannaFloatC2SPayload;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
-import dev.doctor4t.wathe.api.event.RoleAssigned;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.server.network.ServerPlayerEntity;
 
 /**
  * Registers 远野汉娜 outside the witch skill dispatcher: the {@code sparkdlc:use_hanna_float} payload (common
@@ -41,16 +39,8 @@ public final class HannaFeatureService {
         HannaReplay.register();
         HannaEconomyService.register();
         HannaFloatService.register();
-        RoleAssigned.EVENT.register((player, role) -> {
-            if (!(player instanceof ServerPlayerEntity serverPlayer)) {
-                return;
-            }
-            HannaFloatService.clear(serverPlayer);
-            if (HannaRules.isHanna(role)) {
-                HannaComponent.KEY.get(serverPlayer).setFloatReadyTick(
-                        serverPlayer.getWorld().getTime() + HannaRules.INITIAL_COOLDOWN_TICKS);
-            }
-        });
-        ResetPlayer.EVENT.register(HannaFloatService::clear);
+        PlayerRoundReset.registerOpeningCooldown(HannaFloatService::clear, HannaRules::isHanna,
+                HannaRules.INITIAL_COOLDOWN_TICKS,
+                (player, tick) -> HannaComponent.KEY.get(player).setFloatReadyTick(tick));
     }
 }

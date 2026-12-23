@@ -23,23 +23,17 @@ public final class PigGodChaseRuntime {
             int freezeTicks,
             int chaseTicks
     ) {
-        component.applyPigChaseState(new WitchPlayerComponent.PigChaseState(
-                Math.max(0, freezeTicks),
-                Math.max(0, chaseTicks),
-                0,
-                player.getX(),
-                player.getY(),
-                player.getZ(),
-                false
-        ));
+        PigChaseWindow window = component.pigChase();
+        window.begin(freezeTicks, chaseTicks, player.getX(), player.getY(), player.getZ());
         if (PigGodRules.shouldStartChaseImmediately(freezeTicks, chaseTicks)) {
-            startChase(player, component);
+            startChase(player, window);
         }
         component.sync();
     }
 
     public static void tick(ServerPlayerEntity player, WitchPlayerComponent component) {
-        if (!component.hasActivePigChaseState()) {
+        PigChaseWindow window = component.pigChase();
+        if (!window.hasWindow()) {
             return;
         }
         if (!PigGodRules.isPigGod(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))
@@ -48,9 +42,9 @@ public final class PigGodChaseRuntime {
             return;
         }
 
-        int activeBeforeTick = effectiveWindowTicks(component.pigChaseState());
-        boolean shouldSync = tickActiveState(player, component);
-        if (activeBeforeTick > 0 && effectiveWindowTicks(component.pigChaseState()) == 0) {
+        int activeBeforeTick = window.effectiveWindowTicks();
+        boolean shouldSync = tickActiveState(player, window);
+        if (activeBeforeTick > 0 && window.effectiveWindowTicks() == 0) {
             component.startDeferredCooldownNow();
             shouldSync = true;
         }
@@ -61,22 +55,29 @@ public final class PigGodChaseRuntime {
 
     /** A chase can borrow an existing psycho without owning its shield. / 追杀也能沿用已有的疯魔，此时护盾不属于追杀。 */
     public static boolean ownsPsychoShield(ServerPlayerEntity player) {
-        WitchPlayerComponent component = WitchPlayerComponent.KEY.get(player);
-        return component.isPigChaseActive() && component.pigChaseState().ownsPsycho()
+        PigChaseWindow window = WitchPlayerComponent.KEY.get(player).pigChase();
+        return window.isChasing() && window.ownsPsycho()
                 && PigGodRules.isPigGod(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
     }
 
     public static void clear(ServerPlayerEntity player, WitchPlayerComponent component) {
-        clear(player, component, true);
+        PigChaseWindow window = component.pigChase();
+        if (window.effectiveWindowTicks() <= 0 && !window.ownsPsycho()) {
+            return;
+        }
+        window.music().stop(player);
+        clearPsycho(player, window);
+        window.clear();
+        component.sync();
     }
 
     public static void stopSoundBeforeComponentReset(
             ServerPlayerEntity player,
             WitchPlayerComponent component
     ) {
-        WitchPlayerComponent.PigChaseState state = component.pigChaseState();
-        if (effectiveWindowTicks(state) > 0 || state.ownsPsycho()) {
-            component.pigChaseMusic().stop(player);
+        PigChaseWindow window = component.pigChase();
+        if (window.effectiveWindowTicks() > 0 || window.ownsPsycho()) {
+            window.music().stop(player);
         }
     }
 
@@ -84,71 +85,57 @@ public final class PigGodChaseRuntime {
             ServerPlayerEntity player,
             WitchPlayerComponent component
     ) {
-        clearPsycho(player, component);
+        clearPsycho(player, component.pigChase());
     }
 
-    private static boolean tickActiveState(ServerPlayerEntity player, WitchPlayerComponent component) {
-        WitchPlayerComponent.PigChaseState state = component.pigChaseState();
-        if (state.freezeTicks() > 0) {
-            holdFreeze(player, state);
-            int remaining = state.freezeTicks() - 1;
-            component.applyPigChaseState(withFreezeTicks(state, remaining));
+    private static boolean tickActiveState(ServerPlayerEntity player, PigChaseWindow window) {
+        if (window.isFreezing()) {
+            holdFreeze(player, window);
+            int remaining = window.decrementFreezeTicks();
             if (remaining == 0) {
-                startChase(player, component);
+                startChase(player, window);
                 return true;
             }
             return remaining % 20 == 0;
         }
-        if (state.queuedTicks() > 0) {
-            startChase(player, component);
+        if (window.isQueued()) {
+            startChase(player, window);
             return true;
         }
-        if (state.chaseTicks() <= 0) {
+        if (!window.isChasing()) {
             return false;
         }
 
-        int remaining = state.chaseTicks() - 1;
-        component.applyPigChaseState(withChaseTicks(state, remaining));
+        int remaining = window.decrementChaseTicks();
         if (remaining == 0) {
-            component.pigChaseMusic().stop(player);
-            clearPsycho(player, component);
+            window.music().stop(player);
+            clearPsycho(player, window);
             return true;
         }
-        component.pigChaseMusic().tick(player, remaining);
+        window.music().tick(player, remaining);
         return remaining % 20 == 0;
     }
 
-    private static void startChase(ServerPlayerEntity player, WitchPlayerComponent component) {
-        WitchPlayerComponent.PigChaseState state = component.pigChaseState();
-        int chaseTicks = state.queuedTicks();
-        state = new WitchPlayerComponent.PigChaseState(
-                state.freezeTicks(),
-                0,
-                chaseTicks,
-                state.freezeX(),
-                state.freezeY(),
-                state.freezeZ(),
-                state.ownsPsycho()
-        );
-        component.applyPigChaseState(state);
+    private static void startChase(ServerPlayerEntity player, PigChaseWindow window) {
+        int chaseTicks = window.startQueuedChase();
         if (chaseTicks <= 0) {
             return;
         }
 
         PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
-        boolean ownsPsycho = state.ownsPsycho();
+        boolean ownsPsycho = window.ownsPsycho();
         if (psycho.getPsychoTicks() <= 0) {
             ownsPsycho = psycho.startPsycho(PsychoType.VISIBLE_QUIET);
         }
         if (!ownsPsycho && psycho.getPsychoTicks() <= 0) {
-            component.applyPigChaseState(withChaseTicks(state, 0));
+            window.cancelChase();
             return;
         }
-        component.applyPigChaseState(withPsychoOwnership(state, ownsPsycho));
+        window.setOwnsPsycho(ownsPsycho);
         // startPsycho gives the chase its one layer. Leave another source's armour alone.
         // startPsycho 自带的那一层就是追杀护盾。其他来源的疯魔护盾保持原样。
         psycho.setPsychoTicks(chaseTicks);
-        component.pigChaseMusic().start(player, chaseTicks);
+        window.music().start(player, chaseTicks);
         player.addStatusEffect(new StatusEffectInstance(
                 StatusEffects.SPEED,
                 chaseTicks,
@@ -159,91 +146,20 @@ public final class PigGodChaseRuntime {
         ));
     }
 
-    private static void clear(ServerPlayerEntity player, WitchPlayerComponent component, boolean sync) {
-        WitchPlayerComponent.PigChaseState state = component.pigChaseState();
-        if (effectiveWindowTicks(state) <= 0 && !state.ownsPsycho()) {
-            return;
-        }
-        component.pigChaseMusic().stop(player);
-        clearPsycho(player, component);
-        component.applyPigChaseState(new WitchPlayerComponent.PigChaseState(
-                0,
-                0,
-                0,
-                state.freezeX(),
-                state.freezeY(),
-                state.freezeZ(),
-                false
-        ));
-        if (sync) {
-            component.sync();
-        }
-    }
-
-    private static void clearPsycho(ServerPlayerEntity player, WitchPlayerComponent component) {
-        WitchPlayerComponent.PigChaseState state = component.pigChaseState();
-        if (!state.ownsPsycho()) {
+    private static void clearPsycho(ServerPlayerEntity player, PigChaseWindow window) {
+        if (!window.ownsPsycho()) {
             return;
         }
         PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
         if (psycho.getPsychoTicks() > 0) {
             psycho.stopPsycho();
         }
-        component.applyPigChaseState(withPsychoOwnership(state, false));
+        window.setOwnsPsycho(false);
     }
 
-    private static void holdFreeze(ServerPlayerEntity player, WitchPlayerComponent.PigChaseState state) {
-        player.teleport(state.freezeX(), state.freezeY(), state.freezeZ(), false);
+    private static void holdFreeze(ServerPlayerEntity player, PigChaseWindow window) {
+        player.teleport(window.freezeX(), window.freezeY(), window.freezeZ(), false);
         player.setVelocity(0, 0, 0);
         player.velocityModified = true;
-    }
-
-    private static int effectiveWindowTicks(WitchPlayerComponent.PigChaseState state) {
-        return state.freezeTicks() + state.queuedTicks() + state.chaseTicks();
-    }
-
-    private static WitchPlayerComponent.PigChaseState withFreezeTicks(
-            WitchPlayerComponent.PigChaseState state,
-            int freezeTicks
-    ) {
-        return new WitchPlayerComponent.PigChaseState(
-                freezeTicks,
-                state.queuedTicks(),
-                state.chaseTicks(),
-                state.freezeX(),
-                state.freezeY(),
-                state.freezeZ(),
-                state.ownsPsycho()
-        );
-    }
-
-    private static WitchPlayerComponent.PigChaseState withChaseTicks(
-            WitchPlayerComponent.PigChaseState state,
-            int chaseTicks
-    ) {
-        return new WitchPlayerComponent.PigChaseState(
-                state.freezeTicks(),
-                state.queuedTicks(),
-                chaseTicks,
-                state.freezeX(),
-                state.freezeY(),
-                state.freezeZ(),
-                state.ownsPsycho()
-        );
-    }
-
-    private static WitchPlayerComponent.PigChaseState withPsychoOwnership(
-            WitchPlayerComponent.PigChaseState state,
-            boolean ownsPsycho
-    ) {
-        return new WitchPlayerComponent.PigChaseState(
-                state.freezeTicks(),
-                state.queuedTicks(),
-                state.chaseTicks(),
-                state.freezeX(),
-                state.freezeY(),
-                state.freezeZ(),
-                ownsPsycho
-        );
     }
 }

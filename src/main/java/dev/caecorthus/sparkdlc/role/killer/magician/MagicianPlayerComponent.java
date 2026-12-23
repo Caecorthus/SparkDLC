@@ -1,7 +1,9 @@
 package dev.caecorthus.sparkdlc.role.killer.magician;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.util.TickTime;
+import dev.doctor4t.wathe.api.Role;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
@@ -81,62 +83,247 @@ public final class MagicianPlayerComponent implements AutoSyncedComponent, Serve
     public @Nullable RosterEntry rosterEntry(UUID uuid) { for (RosterEntry entry : roster) if (entry.uuid().equals(uuid)) return entry; return null; }
     /** Forced-cooldown write: only ever lengthens. / 强制冷却写入：只会延长。 */
     public void raiseCooldownTicks(int ticks) { if (ticks > cooldownTicks) { cooldownTicks = ticks; sync(); } }
+
+    /** Wathe fires this for every assignment, including a conversion after death. / Wathe 每次分配职业都会触发，包括死后转职。 */
+    public static void assignForRole(ServerPlayerEntity player, @Nullable Role role) {
+        MagicianPlayerComponent magician = KEY.get(player);
+        if (role != null && SparkDlcRoles.MAGICIAN_ID.equals(role.identifier())) {
+            // One sync with the final state instead of one per write. / 只用最终状态同步一次，而不是每次写入各同步一次。
+            magician.syncOnceAfter(() -> {
+                magician.reset();
+                magician.assignInitialCooldown();
+                // Mid-round assignments get the roster now; round start re-captures it once every role is dealt.
+                // 回合中途分配时立即记录名单；回合开始时会在全部身份发放后重新记录。
+                MagicianRoster.capture(player);
+            });
+        } else if (magician.holdsMagicianState()) {
+            // A Magician who is re-roled mid-round (admin force-role, a death that converts into a Wraith,
+            // any other conversion) must not keep a live puppet replaying shots in their name, nor a running
+            // recording, cooldown or roster: the playback tick only watches the owner's life, never the role.
+            // Everyone who holds no Magician state is skipped, so other roles see no reset and no packet.
+            // 回合中途被更换职业的魔术师（管理员强制指定、死亡后转化为冤魂或其他转化）不得保留仍以其名义重放开枪的
+            // 活皮套，也不得保留进行中的录制、冷却或名单：播放刻只检查主人是否存活，从不检查职业。不持有任何魔术师
+            // 状态的玩家会被跳过，因此其他职业既不会被重置也不会收到数据包。
+            // A dead owner's live puppet is first ended like the playback tick ends it (replay line
+            // included); the reset then clears the rest, and both go out as one sync.
+            // 已死亡主人的活皮套先按播放刻的方式结束（包含回放记录）；随后的重置清空其余状态，两者合并为一次同步。
+            magician.syncOnceAfter(() -> {
+                MagicianPlaybackManager.finishPlaybackOfDeadOwner(player);
+                magician.reset();
+            });
+        }
+    }
+
     /**
      * Whether anything a Magician owns is still held here: a running stage, a cooldown, recorded or cached frames, the
      * roster or a disguise pick. False for a player who never was the Magician this round, so the role-change cleanup
-     * in {@code RoleEvents} costs such players nothing (no reset, no sync packet).
+     * in {@link #assignForRole} costs such players nothing (no reset, no sync packet).
      * 此处是否仍持有魔术师的任何状态：进行中的阶段、冷却、已录制或已缓存的帧、名单或伪装选择。本局从未当过魔术师的玩家为
-     * false，因此 {@code RoleEvents} 中的职业变更清理对这些玩家没有任何开销（不重置、不发同步包）。
+     * false，因此 {@link #assignForRole} 中的职业变更清理对这些玩家没有任何开销（不重置、不发同步包）。
      */
     public boolean holdsMagicianState() {
         return stage != MagicianStage.IDLE || cooldownTicks > 0 || !frames.isEmpty() || !actions.isEmpty()
                 || !roster.isEmpty() || !safeOwnUuid().equals(selectedTarget())
                 || MagicianPlaybackManager.hasCachedRecording(player);
     }
-    public void reset() { MagicianPlaybackManager.stopPlaybackSilently(player); MagicianPlaybackManager.clearCachedRecording(player); MagicianAbility.forget(safeOwnUuid()); stage=MagicianStage.IDLE; stageTicks=0; recordedTicks=0; cooldownTicks=0; frames.clear(); actions.clear(); roster.clear(); selectedTarget=safeOwnUuid(); selectedName=safeOwnName(); sync(); }
-    public void assignInitialCooldown() { cooldownTicks = MagicianConstants.INITIAL_COOLDOWN_TICKS; sync(); }
-    public void startRecording() { if (cooldownTicks > 0) return; MagicianPlaybackManager.clearCachedRecording(player); frames.clear(); actions.clear(); recordedTicks=0; stage=MagicianStage.RECORDING; stageTicks=MagicianConstants.RECORD_DURATION_TICKS; frames.add(MagicianReplayFrame.capture(player)); if(player instanceof ServerPlayerEntity sp) GameRecordManager.recordGlobalEvent(sp.getServerWorld(), MagicianReplayEvents.RECORDING_STARTED, sp, null); sync(); }
-    public void finishRecording() { finishRecording(false); }
-    private void finishRecording(boolean early) { if(stage!=MagicianStage.RECORDING)return; stage=MagicianStage.READY_PLAYBACK; stageTicks=0; MagicianPlaybackManager.cache(this); if(player instanceof ServerPlayerEntity sp) GameRecordManager.recordGlobalEvent(sp.getServerWorld(), early ? MagicianReplayEvents.RECORDING_STOPPED_EARLY : MagicianReplayEvents.RECORDING_FINISHED, sp, null); sync(); }
-    public void startPlayback() { if (!(player instanceof ServerPlayerEntity serverPlayer)) return; MagicianPlaybackManager.startPlayback(serverPlayer); }
-    public void stopRecordingEarly() { finishRecording(true); }
+
+    public void reset() {
+        MagicianPlaybackManager.stopPlaybackSilently(player);
+        MagicianPlaybackManager.clearCachedRecording(player);
+        MagicianAbility.forget(safeOwnUuid());
+        clearTimeline();
+        cooldownTicks = 0;
+        roster.clear();
+        selectedTarget = safeOwnUuid();
+        selectedName = safeOwnName();
+        sync();
+    }
+
+    private void clearTimeline() {
+        stage = MagicianStage.IDLE;
+        stageTicks = 0;
+        recordedTicks = 0;
+        frames.clear();
+        actions.clear();
+    }
+
+    public void assignInitialCooldown() {
+        setCooldownTicks(MagicianConstants.INITIAL_COOLDOWN_TICKS);
+    }
+
+    public void startRecording() {
+        if (cooldownTicks > 0) {
+            return;
+        }
+        MagicianPlaybackManager.clearCachedRecording(player);
+        clearTimeline();
+        stage = MagicianStage.RECORDING;
+        stageTicks = MagicianConstants.RECORD_DURATION_TICKS;
+        frames.add(MagicianReplayFrame.capture(player));
+        if (player instanceof ServerPlayerEntity owner) {
+            GameRecordManager.recordGlobalEvent(owner.getServerWorld(), MagicianReplayEvents.RECORDING_STARTED, owner, null);
+        }
+        sync();
+    }
+
+    public void finishRecording() {
+        finishRecording(false);
+    }
+
+    public void stopRecordingEarly() {
+        finishRecording(true);
+    }
+
+    private void finishRecording(boolean early) {
+        if (stage != MagicianStage.RECORDING) {
+            return;
+        }
+        stage = MagicianStage.READY_PLAYBACK;
+        stageTicks = 0;
+        MagicianPlaybackManager.cache(this);
+        if (player instanceof ServerPlayerEntity owner) {
+            GameRecordManager.recordGlobalEvent(owner.getServerWorld(),
+                    early ? MagicianReplayEvents.RECORDING_STOPPED_EARLY : MagicianReplayEvents.RECORDING_FINISHED,
+                    owner, null);
+        }
+        sync();
+    }
+
+    public void startPlayback() {
+        if (player instanceof ServerPlayerEntity owner) {
+            MagicianPlaybackManager.startPlayback(owner);
+        }
+    }
+
     /**
-     * Appends one recorded action unless this recording already holds {@link MagicianConstants#MAX_RECORDED_ACTIONS}.
+     * Recording stops accepting actions at {@link MagicianConstants#MAX_RECORDED_ACTIONS}.
      * Frames are bounded by the recording's duration; actions are driven by client packets (swings, slot changes) that
      * vanilla does not rate-limit, so without a bound a flooding client grows this list, the cached copy and the
      * playback work without limit. The bound is far above anything an unmodified client produces in one recording.
-     * 追加一条录制动作，除非本次录制已达到 {@link MagicianConstants#MAX_RECORDED_ACTIONS}。帧数受录制时长限制；动作则由原版
+     * 本次录制达到 {@link MagicianConstants#MAX_RECORDED_ACTIONS} 后不再接收动作。帧数受录制时长限制；动作则由原版
      * 不限速的客户端数据包（挥手、切换槽位）驱动，若无上限，刷包的客户端会让该列表、其缓存副本以及播放开销无限增长。该上限
      * 远高于未修改的客户端在一次录制中能产生的数量。
      */
-    private void addAction(MagicianRecordedAction action) { if (MagicianConstants.acceptsRecordedAction(actions.size())) actions.add(action); }
-    public void record(MagicianRecordedAction.Type type) { if(stage==MagicianStage.RECORDING) addAction(switch(type) { case ATTACK -> MagicianRecordedAction.attack(recordedTicks); case RELEASE_USE_ITEM -> MagicianRecordedAction.release(recordedTicks); case GUN_SHOOT -> MagicianRecordedAction.gun(recordedTicks); case KNIFE_STAB -> MagicianRecordedAction.knife(recordedTicks); default -> new MagicianRecordedAction(recordedTicks,type,null,0,0,0,0,null,null,false); }); }
-    public void recordUse(Hand hand) { if(stage==MagicianStage.RECORDING) addAction(MagicianRecordedAction.use(recordedTicks, hand)); }
-    public void recordBlockUse(Hand hand, BlockHitResult hit) { if(stage==MagicianStage.RECORDING) addAction(MagicianRecordedAction.useBlock(recordedTicks, hand, hit)); }
-    public void recordSwing(Hand hand) { if(stage==MagicianStage.RECORDING) addAction(MagicianRecordedAction.swing(recordedTicks, hand)); }
-    public void recordSlot(int slot) { if(stage==MagicianStage.RECORDING) addAction(MagicianRecordedAction.slot(recordedTicks, slot)); }
-    @Override public void serverTick() {
-        if (!(player instanceof ServerPlayerEntity sp)) return;
+    private boolean canRecordAction() {
+        return stage == MagicianStage.RECORDING && MagicianConstants.acceptsRecordedAction(actions.size());
+    }
+
+    public void record(MagicianRecordedAction.Type type) {
+        if (canRecordAction()) {
+            actions.add(MagicianRecordedAction.simple(recordedTicks, type));
+        }
+    }
+
+    public void recordUse(Hand hand) {
+        if (canRecordAction()) {
+            actions.add(MagicianRecordedAction.use(recordedTicks, hand));
+        }
+    }
+
+    public void recordBlockUse(Hand hand, BlockHitResult hit) {
+        if (canRecordAction()) {
+            actions.add(MagicianRecordedAction.useBlock(recordedTicks, hand, hit));
+        }
+    }
+
+    public void recordSwing(Hand hand) {
+        if (canRecordAction()) {
+            actions.add(MagicianRecordedAction.swing(recordedTicks, hand));
+        }
+    }
+
+    public void recordSlot(int slot) {
+        if (canRecordAction()) {
+            actions.add(MagicianRecordedAction.slot(recordedTicks, slot));
+        }
+    }
+
+    @Override
+    public void serverTick() {
+        if (!(player instanceof ServerPlayerEntity)) {
+            return;
+        }
         // One sync per tick at most, and only when a shown second changed (finishRecording syncs everything itself).
         // 每刻至多同步一次，且只在显示的秒数变化时同步（finishRecording 自身会同步全部状态）。
         boolean resync = selectionDirty;
         selectionDirty = false;
-        if (cooldownTicks > 0) { cooldownTicks--; resync = Cadence.shownSecondChanged(cooldownTicks + 1, cooldownTicks); }
-        if (stage==MagicianStage.RECORDING) { recordedTicks++; frames.add(MagicianReplayFrame.capture(player)); if(--stageTicks<=0) { finishRecording(); return; } resync |= Cadence.shownSecondChanged(stageTicks + 1, stageTicks); }
-        else if(stage==MagicianStage.PLAYING) { int before=stageTicks; stageTicks=MagicianPlaybackManager.remaining(player); resync |= Cadence.shownSecondChanged(before, stageTicks); }
-        if (resync) sync();
+        if (cooldownTicks > 0) {
+            cooldownTicks--;
+            resync = Cadence.shownSecondChanged(cooldownTicks + 1, cooldownTicks);
+        }
+        int before = stageTicks;
+        if (stage == MagicianStage.RECORDING) {
+            recordedTicks++;
+            frames.add(MagicianReplayFrame.capture(player));
+            if (--stageTicks <= 0) {
+                finishRecording();
+                return;
+            }
+        } else if (stage == MagicianStage.PLAYING) {
+            stageTicks = MagicianPlaybackManager.remaining(player);
+        }
+        if (resync || (before != stageTicks && Cadence.shownSecondChanged(before, stageTicks))) {
+            sync();
+        }
     }
-    @Override public void clientTick() {
-        if (cooldownTicks > clientCooldownFloor) cooldownTicks--;
-        if ((stage==MagicianStage.RECORDING || stage==MagicianStage.PLAYING) && stageTicks > clientStageFloor) stageTicks--;
+
+    @Override
+    public void clientTick() {
+        if (cooldownTicks > clientCooldownFloor) {
+            cooldownTicks--;
+        }
+        if ((stage == MagicianStage.RECORDING || stage == MagicianStage.PLAYING) && stageTicks > clientStageFloor) {
+            stageTicks--;
+        }
     }
-    void beginPlaying(int ticks) { stage=MagicianStage.PLAYING; stageTicks=ticks; sync(); }
-    void finishPlaying() { finishPlaying(true); }
+
+    void beginPlaying(int ticks) {
+        stage = MagicianStage.PLAYING;
+        stageTicks = ticks;
+        sync();
+    }
+
+    void finishPlaying() {
+        finishPlaying(true);
+    }
+
     // A forced cooldown raised during playback is kept: the playback cooldown never shortens it.
     // 播放期间被强制抬高的冷却会保留：播放冷却绝不缩短它。
-    void finishPlaying(boolean applyCooldown) { stage=MagicianStage.IDLE; stageTicks=0; if (applyCooldown) cooldownTicks=Math.max(cooldownTicks, MagicianConstants.PLAYBACK_COOLDOWN_TICKS); frames.clear(); actions.clear(); sync(); }
+    void finishPlaying(boolean applyCooldown) {
+        clearTimeline();
+        if (applyCooldown) {
+            cooldownTicks = Math.max(cooldownTicks, MagicianConstants.PLAYBACK_COOLDOWN_TICKS);
+        }
+        sync();
+    }
+
     @Override public void writeToNbt(NbtCompound tag, RegistryWrapper.WrapperLookup lookup) { if(selectedTarget!=null)tag.putUuid("SelectedTarget",selectedTarget); tag.putString("SelectedName",selectedName); tag.putString("Stage",stage.name()); tag.putInt("StageTicks",stageTicks); tag.putInt("CooldownTicks",cooldownTicks); NbtList list=new NbtList(); for(RosterEntry entry:roster){NbtCompound e=new NbtCompound(); e.putUuid("Uuid",entry.uuid()); e.putString("Name",entry.name()); list.add(e);} tag.put("Roster",list); }
-    @Override public void readFromNbt(NbtCompound tag, RegistryWrapper.WrapperLookup lookup) { selectedTarget=tag.containsUuid("SelectedTarget")?tag.getUuid("SelectedTarget"):player.getUuid(); selectedName=tag.getString("SelectedName"); try{stage=MagicianStage.valueOf(tag.getString("Stage"));}catch(Exception e){stage=MagicianStage.IDLE;} stageTicks=Math.max(0,tag.getInt("StageTicks")); cooldownTicks=Math.max(0,tag.getInt("CooldownTicks")); roster.clear(); for(NbtElement element:tag.getList("Roster",NbtElement.COMPOUND_TYPE)){NbtCompound e=(NbtCompound)element; if(e.containsUuid("Uuid")) roster.add(new RosterEntry(e.getUuid("Uuid"),e.getString("Name")));} if(!player.getWorld().isClient()){frames.clear();actions.clear();stage=MagicianStage.IDLE;stageTicks=0;} }
+    @Override
+    public void readFromNbt(NbtCompound tag, RegistryWrapper.WrapperLookup lookup) {
+        selectedTarget = tag.containsUuid("SelectedTarget") ? tag.getUuid("SelectedTarget") : player.getUuid();
+        selectedName = tag.getString("SelectedName");
+        cooldownTicks = Math.max(0, tag.getInt("CooldownTicks"));
+        roster.clear();
+        for (NbtElement element : tag.getList("Roster", NbtElement.COMPOUND_TYPE)) {
+            NbtCompound entry = (NbtCompound) element;
+            if (entry.containsUuid("Uuid")) {
+                roster.add(new RosterEntry(entry.getUuid("Uuid"), entry.getString("Name")));
+            }
+        }
+        // Frames are never saved. A server reload keeps the roster and cooldown, not a stage it could not resume.
+        // 录制帧不存盘。服务端读档保留名单和冷却，不恢复无法继续的录制或播放阶段。
+        if (!player.getWorld().isClient()) {
+            clearTimeline();
+            return;
+        }
+        try {
+            stage = MagicianStage.valueOf(tag.getString("Stage"));
+        } catch (IllegalArgumentException ignored) {
+            stage = MagicianStage.IDLE;
+        }
+        stageTicks = Math.max(0, tag.getInt("StageTicks"));
+    }
+
     /** Owner-only sync. / 只同步给本人。 */
     @Override public boolean shouldSyncWith(ServerPlayerEntity recipient) { return recipient == player; }
     public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) { buf.writeUuid(selectedTarget()); buf.writeString(selectedName()); buf.writeVarInt(stage.ordinal()); buf.writeVarInt(stageTicks); buf.writeVarInt(cooldownTicks); buf.writeVarInt(roster.size()); for(RosterEntry entry:roster){buf.writeUuid(entry.uuid()); buf.writeString(entry.name());} }
@@ -147,7 +334,15 @@ public final class MagicianPlayerComponent implements AutoSyncedComponent, Serve
      * initial cooldown and roster capture of a role assignment.
      * 执行 {@code writes}（其中每次写入本会各自同步），最后只用最终状态同步一次，例如身份分配时的重置、初始冷却与名单记录。
      */
-    public void syncOnceAfter(Runnable writes) { syncHold++; try { writes.run(); } finally { syncHold--; } sync(); }
+    public void syncOnceAfter(Runnable writes) {
+        syncHold++;
+        try {
+            writes.run();
+        } finally {
+            syncHold--;
+        }
+        sync();
+    }
     /** FakePlayer 在 PlayerEntity 构造早期可能尚未注入 GameProfile，不能调用 getName。 */
     private UUID safeOwnUuid() { try { return player.getUuid(); } catch (Throwable ignored) { return new UUID(0L, 0L); } }
     private String safeOwnName() {

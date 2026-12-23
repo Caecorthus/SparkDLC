@@ -3,14 +3,15 @@ package dev.caecorthus.sparkdlc.role.killer.hiro.returning;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
+import dev.caecorthus.sparkdlc.event.RoundStateReset;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleService;
+import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
@@ -18,11 +19,9 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerInventoryRules;
 import dev.caecorthus.sparkdlc.role.killer.hiro.HiroRules;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnComponent.RecordPoint;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KidnapperControlComponent;
-import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaGrappleService;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.session.RiftSessionService;
 import dev.doctor4t.wathe.api.Role;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
@@ -33,7 +32,6 @@ import dev.doctor4t.wathe.record.GameRecordEvent;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import dev.doctor4t.wathe.record.replay.ReplayGenerator;
 import dev.doctor4t.wathe.record.replay.ReplayRegistry;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -136,8 +134,7 @@ public final class HiroReturnService {
         HiroVictimFeignService.register();
         KillPlayer.AFTER.register(HiroReturnService::afterKill);
         ServerTickEvents.END_SERVER_TICK.register(HiroReturnService::flushItemLocks);
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> PENDING_ITEM_LOCKS.clear());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> PENDING_ITEM_LOCKS.clear());
+        RoundStateReset.registerEndAndStop(PENDING_ITEM_LOCKS::clear);
         ReplayRegistry.registerSkillFormatter(HiroRules.RETURN_SKILL_ID, HiroReturnService::formatReplay);
     }
 
@@ -207,12 +204,10 @@ public final class HiroReturnService {
      * 未被词条封锁职业技能，且不在裂隙门内。{@link #use} 随后自行再检查恐惧。
      */
     static boolean mayCast(ServerPlayerEntity caster) {
-        return GameWorldComponent.KEY.get(caster.getWorld()).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
-                && HiroRules.isLivingHiro(caster)
-                && !NoellesTaotieSeekerBridge.isSwallowed(caster)
-                && !NinjaGrappleService.isHeld(caster)
-                && !NoellesSilenceBridge.isSilenced(caster)
-                && !SparkTraitsApi.isRoleSkillBlocked(caster)
+        GameWorldComponent game = GameWorldComponent.KEY.get(caster.getWorld());
+        return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                && HiroRules.isHiro(game, caster)
+                && AbilityLocks.passesHoldAndSilenceGate(caster)
                 && !RiftSessionService.isInside(caster);
     }
 

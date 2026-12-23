@@ -9,6 +9,8 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorViewing;
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
+import dev.caecorthus.sparkdlc.event.RoundStateReset;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.BodyRevival;
@@ -29,16 +31,12 @@ import dev.caecorthus.sparkdlc.util.RoleDisplayTextRules;
 import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
-import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
-import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import net.fabricmc.fabric.api.event.Event;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 import net.minecraft.entity.Entity;
@@ -172,13 +170,10 @@ public final class RemiliaConversionService {
         KillPlayer.AFTER.register(CONVERT_PHASE, RemiliaConversionService::afterKill);
         // Every role assignment and every Wathe reset starts from "ready": no opening cooldown (StarRailExpress sets
         // none). / 每次身份分配与每次 Wathe 重置都回到“就绪”：没有开局冷却（StarRailExpress 未设置）。
-        RoleAssigned.EVENT.register((player, role) -> RemiliaComponent.KEY.get(player).clear());
-        ResetPlayer.EVENT.register(player -> RemiliaComponent.KEY.get(player).clear());
+        PlayerRoundReset.registerAssignmentAndReset(player -> RemiliaComponent.KEY.get(player).clear());
         ServerTickEvents.END_WORLD_TICK.register(RemiliaConversionService::tick);
         EntityTrackingEvents.START_TRACKING.register(RemiliaConversionService::onStartTracking);
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> clearMemory());
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> clearMemory());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> clearMemory());
+        RoundStateReset.registerBothEdgesAndStop(RemiliaConversionService::clearMemory);
         RemiliaReplay.registerPair(RemiliaRules.CONVERTED_EVENT, REPLAY_KEY);
     }
 

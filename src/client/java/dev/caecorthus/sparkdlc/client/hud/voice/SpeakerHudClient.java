@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.client.hud.voice;
 
 import com.mojang.authlib.GameProfile;
-import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerHeadTextureHelper;
 import dev.caecorthus.sparkdlc.client.render.WraithClientState;
@@ -34,7 +34,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.player.PlayerEntity;
@@ -77,9 +76,7 @@ public final class SpeakerHudClient {
             });
         });
         ClientTickEvents.END_CLIENT_TICK.register(SpeakerHudClient::tick);
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> clear());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
-                SparkDLCClient.runSessionCleanup(client, handler, SpeakerHudClient::clear));
+        ClientPlaySessions.registerGuardedReset(SpeakerHudClient::clear);
         SpeakerHud.register();
     }
 

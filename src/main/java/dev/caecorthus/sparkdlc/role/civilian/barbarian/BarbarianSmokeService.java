@@ -5,17 +5,12 @@
  */
 package dev.caecorthus.sparkdlc.role.civilian.barbarian;
 
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
-import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.event.GameEvents;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
-import dev.doctor4t.wathe.api.event.RoleAssigned;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -63,8 +58,7 @@ public final class BarbarianSmokeService {
         // own tick is touched here; the berserk form has its own lifecycle.
         // 每次身份分配与每次 Wathe 重置都回到“就绪”：冷却不会跟着玩家进入下一局或另一个职业。没有开局冷却（StarRailExpress 未
         // 设置）。这里只动烟雾自己的就绪刻；魔了形态有它自己的生命周期。
-        RoleAssigned.EVENT.register((player, role) -> BarbarianComponent.KEY.get(player).setSmokeReadyTick(0L));
-        ResetPlayer.EVENT.register(player -> BarbarianComponent.KEY.get(player).setSmokeReadyTick(0L));
+        PlayerRoundReset.registerAssignmentAndReset(player -> BarbarianComponent.KEY.get(player).setSmokeReadyTick(0L));
         // A ball also leaves by itself on its first tick outside an ACTIVE round; this sweep is the round edge.
         // 烟雾球在 ACTIVE 回合之外的第一刻也会自行消失；这里是回合边界的清扫。
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
@@ -87,19 +81,11 @@ public final class BarbarianSmokeService {
         }
         ServerWorld world = player.getServerWorld();
         long now = world.getTime();
-        GameWorldComponent game = GameWorldComponent.KEY.get(world);
         BarbarianComponent state = BarbarianComponent.KEY.get(player);
         PlayerShopComponent shop = PlayerShopComponent.KEY.get(player);
         int cooldown = state.smokeCooldownRemaining(now);
         BarbarianSmokeRules.Verdict verdict = BarbarianSmokeRules.verdict(
-                BarbarianRules.isBarbarian(game.getRole(player)),
-                game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
-                GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator(),
-                NoellesTaotieSeekerBridge.isSwallowed(player),
-                ControlExpertStun.isStunned(player),
-                SparkTraitsApi.isRoleSkillBlocked(player),
-                cooldown <= 0,
-                GrandWitchFearService.isPlayerFeared(player),
+                ActiveSkillGate.check(player, BarbarianRules::isBarbarian, cooldown <= 0),
                 shop.getBalance() >= BarbarianRules.SMOKE_COST);
         switch (verdict) {
             case USE -> breathe(player, world, shop, state, now);

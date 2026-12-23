@@ -7,6 +7,7 @@ import net.minecraft.nbt.NbtElement;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.NotNull;
@@ -96,6 +97,28 @@ public class TraitWorldComponent implements AutoSyncedComponent {
         oppressiveScanTime = time;
         oppressiveScanServerTick = serverTick;
         oppressiveScanActive = active;
+    }
+
+    /** Map overrides apply to this copy, not the lobby. / 地图覆盖项只改这份副本，不改大厅。 */
+    public static NbtCompound selectionSnapshot(ServerWorld world) {
+        NbtCompound settings = new NbtCompound();
+        KEY.get(world).writeToNbt(settings, world.getRegistryManager());
+        return settings;
+    }
+
+    /** Loading also clears Last Escape and Final Moment. / 载入时也会清空绝处逢生与终局时刻的状态。 */
+    public static void initializeArenaSelection(ServerWorld arena, NbtCompound settings) {
+        KEY.get(arena).readFromNbt(settings, arena.getRegistryManager());
+    }
+
+    /** Live edits preserve round state and sync only on change. / 实时编辑保留本局状态，开关有变化才触发同步。 */
+    public static void applyLiveSelectionChanges(ServerWorld world, Map<Identifier, Boolean> changes) {
+        TraitWorldComponent component = KEY.get(world);
+        changes.forEach((id, enabled) -> {
+            if (component.isTraitEnabled(id) != enabled) {
+                component.setTraitEnabled(id, enabled);
+            }
+        });
     }
 
     public boolean isTraitEnabled(Identifier traitId) {

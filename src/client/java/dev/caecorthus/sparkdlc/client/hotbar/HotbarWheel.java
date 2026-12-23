@@ -1,11 +1,10 @@
 package dev.caecorthus.sparkdlc.client.hotbar;
 
-import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
 import dev.caecorthus.sparkdlc.client.mixin.hotbar.HotbarKeyPressAccessor;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -64,9 +63,7 @@ public final class HotbarWheel {
         // 在 tick 开始时运行：选择变成的数字键按下，会在同一 tick 稍后由 handleInputEvents 读取。
         ClientTickEvents.START_CLIENT_TICK.register(HotbarWheel::tick);
         HudRenderCallback.EVENT.register(HotbarWheelHud::render);
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> reset());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
-                SparkDLCClient.runSessionCleanup(client, handler, HotbarWheel::reset));
+        ClientPlaySessions.registerGuardedReset(HotbarWheel::reset);
     }
 
     /** True while the wheel is on screen. 轮盘显示中时为真。 */

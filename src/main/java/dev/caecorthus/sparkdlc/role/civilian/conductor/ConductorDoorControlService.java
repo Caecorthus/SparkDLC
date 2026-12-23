@@ -2,22 +2,17 @@ package dev.caecorthus.sparkdlc.role.civilian.conductor;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
-import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.event.PlayerRoundReset;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.event.DoorInteraction;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
-import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.block.DoorPartBlock;
 import dev.doctor4t.wathe.block.SmallDoorBlock;
 import dev.doctor4t.wathe.block.WatheButtonBlock;
 import dev.doctor4t.wathe.block_entity.SmallDoorBlockEntity;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
-import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -90,8 +85,7 @@ public final class ConductorDoorControlService {
                 (payload, context) -> tryUse(context.player(), payload.open()));
         // The cooldown never follows a player into another round or another role; there is no opening cooldown.
         // 冷却不会跟着玩家进入下一局或另一个职业；没有开局冷却。
-        RoleAssigned.EVENT.register((player, role) -> ConductorComponent.KEY.get(player).clear());
-        ResetPlayer.EVENT.register(player -> ConductorComponent.KEY.get(player).clear());
+        PlayerRoundReset.registerAssignmentAndReset(player -> ConductorComponent.KEY.get(player).clear());
         UseBlockCallback.EVENT.addPhaseOrdering(LOCK_PHASE, Event.DEFAULT_PHASE);
         UseBlockCallback.EVENT.register(LOCK_PHASE, (player, world, hand, hit) ->
                 refusesUse(player, world, hit.getBlockPos()) ? ActionResult.FAIL : ActionResult.PASS);
@@ -162,21 +156,13 @@ public final class ConductorDoorControlService {
         }
         ServerWorld world = player.getServerWorld();
         long now = world.getTime();
-        GameWorldComponent game = GameWorldComponent.KEY.get(world);
         ConductorComponent state = ConductorComponent.KEY.get(player);
         ConductorDoorControlComponent control = ConductorDoorControlComponent.KEY.get(world);
         int cooldown = state.cooldownRemaining(now);
         ConductorRules.Verdict verdict = ConductorRules.verdict(
-                ConductorRules.isConductor(game.getRole(player)),
-                game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
-                GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator(),
-                NoellesTaotieSeekerBridge.isSwallowed(player),
-                ControlExpertStun.isStunned(player),
-                SparkTraitsApi.isRoleSkillBlocked(player),
+                ActiveSkillGate.check(player, ConductorRules::isConductor, cooldown <= 0),
                 NoellesSilenceBridge.isSilenced(player),
-                cooldown <= 0,
-                control.isActive(),
-                GrandWitchFearService.isPlayerFeared(player));
+                control.isActive());
         switch (verdict) {
             case START -> {
                 ConductorRules.DoorMode mode = ConductorRules.DoorMode.of(open);

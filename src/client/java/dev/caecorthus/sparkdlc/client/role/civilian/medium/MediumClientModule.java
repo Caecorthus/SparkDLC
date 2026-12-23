@@ -1,12 +1,12 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.medium;
 
-import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityHandler;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityRegistry;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumSeanceResultS2CPacket;
 import dev.caecorthus.sparkdlc.role.civilian.medium.OpenMediumSeanceInputS2CPacket;
 import dev.caecorthus.sparkdlc.role.civilian.medium.UseMediumBlessingC2SPacket;
+import dev.caecorthus.sparkdlc.role.civilian.medium.UseMediumSkillC2SPacket;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
@@ -50,23 +50,21 @@ public final class MediumClientModule {
             MediumResultCard.render(context);
         });
         MediumCorpseSightHighlights.register();
-        SecondaryAbilityRegistry.register(MediumRules.ROLE_ID, new SecondaryAbilityHandler() {
-            /**
-             * 幽灵的加护: the empty request IS the paid act (no confirm box, owner 2026-11-13); the server checks every
-             * gate, the price, both cooldowns and that no window is live. Never sent over an open screen.
-             * 幽灵的加护：空请求即付费行为（没有确认框，所有者 2026-11-13）；服务端检查全部门槛、价格、两个冷却以及当前没有
-             * 进行中的窗口。界面打开时绝不发送。
-             */
-            @Override
-            public void onPressed(MinecraftClient client) {
-                if (client.player == null
-                        || client.currentScreen != null
-                        || !ClientPlayNetworking.canSend(UseMediumBlessingC2SPacket.ID)) {
-                    return;
-                }
-                ClientPlayNetworking.send(new UseMediumBlessingC2SPacket());
-            }
-        });
+        // 幽灵的加护: the empty request IS the paid act (no confirm box, owner 2026-11-13); the server checks every
+        // gate, the price, both cooldowns and that no window is live. Never sent over an open screen.
+        // 幽灵的加护：空请求即付费行为（没有确认框，所有者 2026-11-13）；服务端检查全部门槛、价格、两个冷却以及当前没有
+        // 进行中的窗口。界面打开时绝不发送。
+        SecondaryAbilityRegistry.registerScreenClosedRequest(MediumRules.ROLE_ID, new UseMediumBlessingC2SPacket());
+    }
+
+    public static void onAbilityKey(MinecraftClient client) {
+        // 通灵 (the shared ability key): empty request, the server owns every check and opens the box.
+        // 幽灵的加护 is on the Role Skill 2 key (MediumClientModule) and 招魂 in the inventory drawer.
+        // 通灵（共享技能键）：空请求，全部校验在服务端，并由服务端打开提问框。幽灵的加护在“职业技能 2”键上
+        // （MediumClientModule），招魂在背包抽屉中。
+        if (ClientPlayNetworking.canSend(UseMediumSkillC2SPacket.ID)) {
+            ClientPlayNetworking.send(new UseMediumSkillC2SPacket());
+        }
     }
 
     /**

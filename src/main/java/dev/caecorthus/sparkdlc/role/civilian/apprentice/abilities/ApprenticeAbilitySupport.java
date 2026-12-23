@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.skill.api.WitchSkillUseContext;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillUseResult;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 public final class ApprenticeAbilitySupport {
     private ApprenticeAbilitySupport() {
@@ -21,16 +22,8 @@ public final class ApprenticeAbilitySupport {
             String successMessageKey,
             Runnable effect
     ) {
-        if (context.role() != SparkDlcRoles.apprenticeWitch()) {
-            return WitchSkillUseResult.fail("message.sparkdlc.skill.unavailable");
-        }
-        WitchPlayerComponent component = WitchPlayerComponent.KEY.get(context.player());
-        if (!component.spendMana(manaCost)) {
-            return WitchSkillUseResult.fail("message.sparkdlc.skill.not_enough_mana");
-        }
-
-        effect.run();
-        return WitchSkillUseResult.successAfterActiveWindow(cooldownTicks, successMessageKey);
+        return activate(context, manaCost, effect,
+                () -> WitchSkillUseResult.successAfterActiveWindow(cooldownTicks, successMessageKey));
     }
 
     /**
@@ -45,15 +38,19 @@ public final class ApprenticeAbilitySupport {
             Runnable effect,
             IntSupplier cooldownAfter
     ) {
+        return activate(context, manaCost, effect,
+                () -> WitchSkillUseResult.success(cooldownAfter.getAsInt(), successMessageKey));
+    }
+
+    private static WitchSkillUseResult activate(WitchSkillUseContext context, int manaCost, Runnable effect,
+                                                Supplier<WitchSkillUseResult> afterEffect) {
         if (context.role() != SparkDlcRoles.apprenticeWitch()) {
             return WitchSkillUseResult.fail("message.sparkdlc.skill.unavailable");
         }
-        WitchPlayerComponent component = WitchPlayerComponent.KEY.get(context.player());
-        if (!component.spendMana(manaCost)) {
+        if (!WitchPlayerComponent.KEY.get(context.player()).spendMana(manaCost)) {
             return WitchSkillUseResult.fail("message.sparkdlc.skill.not_enough_mana");
         }
-
         effect.run();
-        return WitchSkillUseResult.success(Math.max(0, cooldownAfter.getAsInt()), successMessageKey);
+        return afterEffect.get();
     }
 }

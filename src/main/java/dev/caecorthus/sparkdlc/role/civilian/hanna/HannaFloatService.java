@@ -4,10 +4,8 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
-import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.ActiveSkillGate;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -118,19 +116,11 @@ public final class HannaFloatService {
         }
         ServerWorld world = player.getServerWorld();
         long now = world.getTime();
-        GameWorldComponent game = GameWorldComponent.KEY.get(world);
         HannaComponent state = HannaComponent.KEY.get(player);
         WitchPlayerComponent mana = WitchPlayerComponent.KEY.get(player);
         HannaRules.FloatVerdict verdict = HannaRules.floatVerdict(
-                HannaRules.isHanna(game.getRole(player)),
-                game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
-                GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator(),
-                NoellesTaotieSeekerBridge.isSwallowed(player),
-                ControlExpertStun.isStunned(player),
-                SparkTraitsApi.isRoleSkillBlocked(player),
+                ActiveSkillGate.check(player, HannaRules::isHanna, state.floatCooldownRemaining(now) <= 0),
                 state.isFloating(),
-                state.floatCooldownRemaining(now) <= 0,
-                GrandWitchFearService.isPlayerFeared(player),
                 mana.hasManaSystem() && mana.getMana() >= HannaRules.FLOAT_MANA);
         switch (verdict) {
             case USE -> {

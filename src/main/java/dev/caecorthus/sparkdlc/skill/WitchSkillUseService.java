@@ -21,6 +21,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import org.jetbrains.annotations.Nullable;
 
 
 public final class WitchSkillUseService {
@@ -31,19 +32,49 @@ public final class WitchSkillUseService {
     }
 
     public static boolean use(ServerPlayerEntity player, Optional<UUID> targetUuid) {
+        if (protectedTarget(player, targetUuid)) {
+            return false;
+        }
+        ServerWorld world = player.getServerWorld();
+        GameWorldComponent gameComponent = GameWorldComponent.KEY.get(world);
+        Role role = gameComponent.getRole(player);
+        if (!canCast(player, role)) {
+            return false;
+        }
+        WitchPlayerComponent component = WitchPlayerComponent.KEY.get(player);
+        WitchSkillDefinition skill = readySkill(player, role, component, component.getActiveSkillId());
+        if (skill == null) {
+            return false;
+        }
+
+        // The global veto is silent. A missing target in this world is reported only once the skill is ready.
+        // 全服目标保护静默拒绝；本世界找不到目标时，只有技能已就绪才提示。
+        ServerPlayerEntity target = null;
+        if (targetUuid.isPresent()) {
+            if (world.getPlayerByUuid(targetUuid.get()) instanceof ServerPlayerEntity serverTarget) {
+                target = serverTarget;
+            } else {
+                send(player, "message.sparkdlc.skill.unavailable");
+                return false;
+            }
+        }
+
+        WitchSkillUseResult result = skill.use(new WitchSkillUseContext(world, gameComponent, player, role, skill, target));
+        return settle(player, component, skill, result);
+    }
+
+    private static boolean protectedTarget(ServerPlayerEntity player, Optional<UUID> targetUuid) {
         // Guards targeted witch skills before the skill body and cooldown policy run: an online target the
         // player-affect policies protect ends the use here, silently and at no cost.
         // 在目标型魔女技能主体与冷却策略运行前拦截使用：受玩家影响策略保护的在线目标让这次使用就此结束，没有提示也没有代价。
         ServerPlayerEntity guardedTarget = targetUuid
                 .map(uuid -> player.getServer().getPlayerManager().getPlayer(uuid))
                 .orElse(null);
-        if (guardedTarget != null && (!DirectSkillTargeting.allows(player, guardedTarget)
-                || !SparkFactionApi.allowsPlayerAction(player, guardedTarget, SKILL_ACTION))) {
-            return false;
-        }
-        ServerWorld world = player.getServerWorld();
-        GameWorldComponent gameComponent = GameWorldComponent.KEY.get(world);
-        Role role = gameComponent.getRole(player);
+        return guardedTarget != null && (!DirectSkillTargeting.allows(player, guardedTarget)
+                || !SparkFactionApi.allowsPlayerAction(player, guardedTarget, SKILL_ACTION));
+    }
+
+    private static boolean canCast(ServerPlayerEntity player, @Nullable Role role) {
         if (!SparkDlcRoles.isSkillRole(role)) {
             send(player, "message.sparkdlc.skill.not_witch");
             return false;
@@ -66,35 +97,31 @@ public final class WitchSkillUseService {
             send(player, "message.sparkdlc.skill.unavailable");
             return false;
         }
-        WitchPlayerComponent component = WitchPlayerComponent.KEY.get(player);
-        Identifier skillId = component.getActiveSkillId();
-        WitchSkillDefinition skill = skillId == null ? null : WitchSkillRegistry.get(skillId);
-        WitchSkillUseReadiness.Result readiness = WitchSkillUseReadiness.check(role, component, skillId, skill);
-        if (!readiness.accepted()) {
-            send(player, readiness.messageKey(), readiness.messageArgs());
-            if (readiness.clearComponent()) {
-                component.clear();
-            }
-            return false;
-        }
+        return true;
+    }
 
-        ServerPlayerEntity target = null;
-        if (targetUuid.isPresent()) {
-            if (world.getPlayerByUuid(targetUuid.get()) instanceof ServerPlayerEntity serverTarget) {
-                target = serverTarget;
-            } else {
-                send(player, "message.sparkdlc.skill.unavailable");
-                return false;
-            }
+    private static @Nullable WitchSkillDefinition readySkill(ServerPlayerEntity player, @Nullable Role role,
+                                                             WitchPlayerComponent component, @Nullable Identifier id) {
+        WitchSkillDefinition skill = id == null ? null : WitchSkillRegistry.get(id);
+        WitchSkillUseReadiness.Refusal refusal = WitchSkillUseReadiness.refusal(role, component, id, skill);
+        if (refusal == null) {
+            return skill;
         }
+        send(player, refusal.messageKey(), refusal.messageArgs());
+        if (refusal.clearComponent()) {
+            component.clear();
+        }
+        return null;
+    }
 
-        WitchSkillUseResult result = skill.use(new WitchSkillUseContext(world, gameComponent, player, role, skill, target));
+    private static boolean settle(ServerPlayerEntity player, WitchPlayerComponent component,
+                                  WitchSkillDefinition skill, WitchSkillUseResult result) {
         if (!result.accepted()) {
             send(player, result.messageKey() == null ? "message.sparkdlc.skill.unavailable" : result.messageKey());
             return false;
         }
 
-        WitchSkillCooldownPolicy.apply(component, WitchSkillCooldownPolicy.decide(skill, result));
+        WitchSkillCooldownPolicy.afterUse(component, skill, result);
         // Apprentice Magic Resonance (owner D1); it filters the caster's role itself.
         // 预备魔女的魔力共鸣（所有者 D1）；施法者职业由其自行过滤。
         ApprenticeResonance.onWitchCast(player, player.getPos());
@@ -111,7 +138,7 @@ public final class WitchSkillUseService {
      * 供使用自有请求/会话数据包（而非 {@link #use}）的职业技能使用的就绪检查：当前技能必须为 {@code skillId}，
      * 且共享冷却已结束。拒绝时发送与 {@link #use} 相同的动作栏提示；职业、存活与恐惧检查由调用方负责。
      */
-    public static boolean checkDedicatedSkillReady(ServerPlayerEntity player, Identifier skillId) {
+    public static boolean checkDedicatedSkillReady(ServerPlayerEntity player, @Nullable Identifier skillId) {
         WitchPlayerComponent component = WitchPlayerComponent.KEY.get(player);
         Identifier activeSkillId = component.getActiveSkillId();
         if (skillId == null || !skillId.equals(activeSkillId)) {
@@ -119,16 +146,7 @@ public final class WitchSkillUseService {
             return false;
         }
         Role role = GameWorldComponent.KEY.get(player.getServerWorld()).getRole(player);
-        WitchSkillUseReadiness.Result readiness = WitchSkillUseReadiness.check(
-                role, component, activeSkillId, WitchSkillRegistry.get(activeSkillId));
-        if (!readiness.accepted()) {
-            send(player, readiness.messageKey(), readiness.messageArgs());
-            if (readiness.clearComponent()) {
-                component.clear();
-            }
-            return false;
-        }
-        return true;
+        return readySkill(player, role, component, activeSkillId) != null;
     }
 
     /**
@@ -136,14 +154,12 @@ public final class WitchSkillUseService {
      * bottom-right HUD shows it exactly like a generic use.
      * 在共享技能冷却上为自有流程技能启动注册的使用后冷却，右下角 HUD 的显示与通用使用完全一致。
      */
-    public static void startDedicatedSkillCooldown(ServerPlayerEntity player, Identifier skillId) {
+    public static void startDedicatedSkillCooldown(ServerPlayerEntity player, @Nullable Identifier skillId) {
         WitchSkillDefinition skill = skillId == null ? null : WitchSkillRegistry.get(skillId);
         if (skill == null) {
             return;
         }
-        WitchSkillCooldownPolicy.apply(
-                WitchPlayerComponent.KEY.get(player),
-                WitchSkillCooldownPolicy.decide(skill, WitchSkillUseResult.success(0)));
+        WitchPlayerComponent.KEY.get(player).setCooldownTicks(skill.cooldownTicks());
     }
 
     private static void send(ServerPlayerEntity player, String translationKey, Object... args) {

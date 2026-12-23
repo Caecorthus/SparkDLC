@@ -4,11 +4,13 @@ import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
+import dev.caecorthus.sparkdlc.role.WeaponRay;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceService;
+import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShotPath;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneWeaponHits;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverItem;
@@ -186,14 +188,10 @@ public final class SeekerDeviceHits {
      */
     @Nullable
     public static <T extends PlayerEntity> T onShotgunFired(PlayerEntity shooter, @Nullable T target, double range) {
-        if (PartygoerWeaponHits.onShotgun(shooter, target, range)
-                || DroneWeaponHits.onRay(shooter, target, range)) {
+        if (PartygoerWeaponHits.onShotgun(shooter, target, range)) {
             return null;
         }
-        if (!(shooter instanceof ServerPlayerEntity serverShooter) || shooter.getWorld().isClient()) {
-            return target;
-        }
-        return rayBlocks(serverShooter, target, range, SeekerBreakSource.SHOTGUN) ? null : target;
+        return pastDroneAndDevice(shooter, target, range, SeekerBreakSource.SHOTGUN);
     }
 
     /**
@@ -305,13 +303,7 @@ public final class SeekerDeviceHits {
     /** Control Expert taser server targeting; a device hit stuns nobody. / 控场专家电击枪；命中设备时不眩晕任何人。 */
     @Nullable
     public static <T extends PlayerEntity> T onTaserFired(ServerPlayerEntity user, @Nullable T target, double range) {
-        if (DroneWeaponHits.onRay(user, target, range)) {
-            return null;
-        }
-        if (user == null || user.getWorld().isClient()) {
-            return target;
-        }
-        return rayBlocks(user, target, range, SeekerBreakSource.TASER) ? null : target;
+        return pastDroneAndDevice(user, target, range, SeekerBreakSource.TASER);
     }
 
     /**
@@ -353,14 +345,10 @@ public final class SeekerDeviceHits {
     @Nullable
     public static <T extends PlayerEntity> T onFeatherBladeFired(ServerPlayerEntity user, @Nullable T target,
                                                                  double range) {
-        if (PartygoerWeaponHits.onFeatherBlade(user, target, range)
-                || DroneWeaponHits.onRay(user, target, range)) {
+        if (PartygoerWeaponHits.onFeatherBlade(user, target, range)) {
             return null;
         }
-        if (user == null || user.getWorld().isClient()) {
-            return target;
-        }
-        return rayBlocks(user, target, range, SeekerBreakSource.FEATHER_BLADE) ? null : target;
+        return pastDroneAndDevice(user, target, range, SeekerBreakSource.FEATHER_BLADE);
     }
 
     /**
@@ -500,13 +488,7 @@ public final class SeekerDeviceHits {
     @Nullable
     public static <T extends PlayerEntity> T onShriekGunFired(ServerPlayerEntity user, @Nullable T target,
                                                               double range) {
-        if (DroneWeaponHits.onRay(user, target, range)) {
-            return null;
-        }
-        if (user == null || user.getWorld().isClient()) {
-            return target;
-        }
-        return rayBlocks(user, target, range, SeekerBreakSource.SHRIEK_GUN) ? null : target;
+        return pastDroneAndDevice(user, target, range, SeekerBreakSource.SHRIEK_GUN);
     }
 
     /**
@@ -521,14 +503,10 @@ public final class SeekerDeviceHits {
     @Nullable
     public static <T extends PlayerEntity> T onSphinxHaoFistFired(ServerPlayerEntity shooter, @Nullable T target,
                                                                   double range) {
-        if (PartygoerWeaponHits.onSphinxHaoFist(shooter, target, range)
-                || DroneWeaponHits.onRay(shooter, target, range)) {
+        if (PartygoerWeaponHits.onSphinxHaoFist(shooter, target, range)) {
             return null;
         }
-        if (shooter == null || shooter.getWorld().isClient()) {
-            return target;
-        }
-        return rayBlocks(shooter, target, range, SeekerBreakSource.SPHINX_HAO_FIST) ? null : target;
+        return pastDroneAndDevice(shooter, target, range, SeekerBreakSource.SPHINX_HAO_FIST);
     }
 
     /**
@@ -542,11 +520,7 @@ public final class SeekerDeviceHits {
     @Nullable
     public static SeekerDeviceEntity sphinxHaoFistAbsorber(ServerPlayerEntity user, @Nullable PlayerEntity target,
                                                           double range) {
-        if (user == null || user.getWorld().isClient()) {
-            return null;
-        }
-        SeekerDeviceRaycast.DeviceHit hit = rayBlockingHit(user, target, range);
-        return hit == null ? null : hit.device();
+        return absorbingDevice(user, target, range);
     }
 
     /**
@@ -563,14 +537,10 @@ public final class SeekerDeviceHits {
     @Nullable
     public static <T extends PlayerEntity> T onM1903A4Fired(ServerPlayerEntity shooter, @Nullable T target,
                                                             double range) {
-        if (PartygoerWeaponHits.onM1903A4(shooter, target, range)
-                || DroneWeaponHits.onRay(shooter, target, range)) {
+        if (PartygoerWeaponHits.onM1903A4(shooter, target, range)) {
             return null;
         }
-        if (shooter == null || shooter.getWorld().isClient()) {
-            return target;
-        }
-        return rayBlocks(shooter, target, range, SeekerBreakSource.M1903A4) ? null : target;
+        return pastDroneAndDevice(shooter, target, range, SeekerBreakSource.M1903A4);
     }
 
     /**
@@ -583,11 +553,7 @@ public final class SeekerDeviceHits {
     @Nullable
     public static SeekerDeviceEntity m1903a4Absorber(ServerPlayerEntity user, @Nullable PlayerEntity target,
                                                      double range) {
-        if (user == null || user.getWorld().isClient()) {
-            return null;
-        }
-        SeekerDeviceRaycast.DeviceHit hit = rayBlockingHit(user, target, range);
-        return hit == null ? null : hit.device();
+        return absorbingDevice(user, target, range);
     }
 
     /**
@@ -602,15 +568,7 @@ public final class SeekerDeviceHits {
     @Nullable
     public static SeekerDeviceEntity shriekGunAbsorber(ServerPlayerEntity user, @Nullable PlayerEntity target,
                                                        double range) {
-        if (user == null || user.getWorld().isClient() || !(range > 0.0)
-                || !GameWorldComponent.KEY.get(user.getWorld()).isRunning()) {
-            return null;
-        }
-        Vec3d start = user.getEyePos();
-        Vec3d end = start.add(user.getRotationVec(1.0F).multiply(range));
-        SeekerDeviceRaycast.DeviceHit hit = SeekerDeviceRaycast.blockingHit(user, start, end, target,
-                breakableBy(user));
-        return hit == null ? null : hit.device();
+        return absorbingDevice(user, target, range);
     }
 
     /**
@@ -718,28 +676,47 @@ public final class SeekerDeviceHits {
                 || !GameWorldComponent.KEY.get(shooter.getWorld()).isRunning()) {
             return reach;
         }
-        double travelled = 0.0;
-        for (int i = 0; i + 1 < path.size() && travelled < reach; i++) {
-            Vec3d from = path.get(i);
-            Vec3d to = path.get(i + 1);
-            double length = from.distanceTo(to);
-            if (!(length > 0.0)) {
-                continue;
-            }
-            double cut = Math.min(length, reach - travelled);
-            Vec3d end = cut < length ? from.add(to.subtract(from).multiply(cut / length)) : to;
+        return UsecShotPath.firstStop(path, reach, reach, (from, end, cut, travelled) -> {
             SeekerDeviceRaycast.DeviceHit hit = SeekerDeviceRaycast.nearestDevice(shooter.getWorld(), from, end,
                     cut * cut, breakableBy(shooter));
-            if (hit != null) {
-                SeekerDeviceService.breakDevice(hit.device(), SeekerBreakSource.USEC_RIFLE, shooter);
-                return Math.min(reach, travelled + Math.sqrt(hit.distanceSquared()));
+            if (hit == null) {
+                return -1.0;
             }
-            travelled += length;
-        }
-        return reach;
+            SeekerDeviceService.breakDevice(hit.device(), SeekerBreakSource.USEC_RIFLE, shooter);
+            return Math.min(reach, travelled + Math.sqrt(hit.distanceSquared()));
+        });
     }
 
     // ---- Internal ----
+
+    /**
+     * A drone gets first refusal even when a device is closer. Both compare to the same player on the same ray.
+     * 即使设备更近也先让无人机拦截。两者都与同一条射线上的同一玩家比较。
+     */
+    private static <T extends PlayerEntity> @Nullable T pastDroneAndDevice(@Nullable PlayerEntity shooter,
+                                                                          @Nullable T target, double range,
+                                                                          SeekerBreakSource source) {
+        if (!(shooter instanceof ServerPlayerEntity user) || !(range > 0.0)) {
+            return target;
+        }
+        WeaponRay ray = WeaponRay.onLook(user, target, range);
+        if (Double.isFinite(range) && DroneWeaponHits.onRay(user, ray)) {
+            return null;
+        }
+        if (user.getWorld().isClient()) {
+            return target;
+        }
+        return breakOnLine(user, ray.start(), ray.end(), ray.beatSquared(), source) == null ? target : null;
+    }
+
+    private static @Nullable SeekerDeviceEntity absorbingDevice(@Nullable ServerPlayerEntity user,
+                                                                 @Nullable PlayerEntity target, double range) {
+        if (user == null || user.getWorld().isClient()) {
+            return null;
+        }
+        SeekerDeviceRaycast.DeviceHit hit = rayBlockingHit(user, target, range);
+        return hit == null ? null : hit.device();
+    }
 
     /**
      * A shot from {@code start} to {@code end}, already cut where the weapon's own line stops, for a weapon that picks
@@ -771,16 +748,16 @@ public final class SeekerDeviceHits {
      */
     public static boolean breakOnDash(ServerPlayerEntity attacker, Vec3d from, Vec3d to, double halfWidth,
                                       double halfHeight, @Nullable PlayerEntity victim) {
-        double met = victim == null ? -1.0 : SeekerDeviceRaycast.entryDistanceSquared(from, to,
+        double met = victim == null ? -1.0 : WeaponRay.entryDistanceSquared(from, to,
                 victim.getBoundingBox().expand(halfWidth, halfHeight, halfWidth));
         Box path = new Box(from, to).expand(halfWidth, halfHeight, halfWidth);
-        SeekerDeviceEntity device = SeekerDeviceRaycast.nearest(from, to,
+        WeaponRay ray = new WeaponRay(from, to, met < 0.0 ? Double.POSITIVE_INFINITY : met);
+        SeekerDeviceEntity device = ray.nearest(
                 attacker.getWorld().getEntitiesByClass(SeekerDeviceEntity.class, path,
                         candidate -> isLive(candidate) && breakableBy(attacker).test(candidate)
                                 && SeekerDamageRules.hasLineOfSight(attacker.getWorld(), attacker.getEyePos(),
                                 candidate.getBoundingBox(), attacker)),
-                candidate -> candidate.getBoundingBox().expand(halfWidth, halfHeight, halfWidth),
-                met < 0.0 ? Double.POSITIVE_INFINITY : met);
+                candidate -> candidate.getBoundingBox().expand(halfWidth, halfHeight, halfWidth));
         if (device == null) {
             return false;
         }
@@ -892,9 +869,9 @@ public final class SeekerDeviceHits {
         if (!(range > 0.0) || !GameWorldComponent.KEY.get(shooter.getWorld()).isRunning()) {
             return null;
         }
-        Vec3d start = shooter.getEyePos();
-        Vec3d end = start.add(shooter.getRotationVec(1.0F).multiply(range));
-        return SeekerDeviceRaycast.blockingHit(shooter, start, end, target, breakableBy(shooter));
+        WeaponRay ray = WeaponRay.onLook(shooter, target, range);
+        return SeekerDeviceRaycast.nearestDevice(shooter.getWorld(), ray.start(), ray.end(), ray.beatSquared(),
+                breakableBy(shooter));
     }
 
     /**
@@ -929,7 +906,7 @@ public final class SeekerDeviceHits {
                 SeekerDeviceHits::isLive).isEmpty()) {
             return null;
         }
-        Vec3d end = SeekerDeviceRaycast.clipToBlocks(projectile.getWorld(), from, to, projectile);
+        Vec3d end = WeaponRay.clipToBlocks(projectile.getWorld(), from, to, projectile);
         double beat = playersBlock ? nearestPlayerDistanceSquared(projectile, breaker, from, end, bodyMargin)
                 : Double.POSITIVE_INFINITY;
         SeekerDeviceRaycast.DeviceHit hit = SeekerDeviceRaycast.nearestDevice(projectile.getWorld(), from, end,

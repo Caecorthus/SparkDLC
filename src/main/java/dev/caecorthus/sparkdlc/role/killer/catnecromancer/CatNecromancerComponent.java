@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.catnecromancer;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -39,7 +40,7 @@ public final class CatNecromancerComponent implements AutoSyncedComponent {
 
     /** Ticks until the next revival is allowed at world time {@code now}; 0 when ready. / 在世界时间 now 时距下次可复活的刻数，就绪为 0。 */
     public int reviveCooldownRemaining(long now) {
-        return (int) Math.clamp(reviveReadyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(reviveReadyTick, now);
     }
 
     /** Server only: moves the ready tick and syncs a change. / 仅服务端：设置就绪刻，有变化时同步。 */

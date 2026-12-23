@@ -2,11 +2,13 @@ package dev.caecorthus.sparkdlc.role.civilian.xiake;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.gametest.parity.JudgeSentenceParityFixture;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.role.civilian.judge.PoliceSlotAssignmentService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRifleFireService;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaDeathCauseService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits;
@@ -395,9 +397,17 @@ public final class XiaKeGameTest implements FabricGameTest {
                 var shop = PlayerShopComponent.KEY.get(actor);
                 shop.setBalance(1000);
                 GameFunctions.killPlayer(goodVictim, true, goodKiller, GameConstants.DeathReasons.KNIFE);
-                test.assertTrue(XiaKeInquest.submit(actor, new XiaKePackets.Submit(XiaKeInquest.open(actor, game.body(goodVictim)),
+                PlayerBodyEntity body = game.body(goodVictim);
+                UUID beforeChange = XiaKeInquest.open(actor, body);
+                test.assertTrue(beforeChange != null, "the original evidence opens an inquest");
+                RemiliaDeathCauseService.tryChange(game.add(SparkDlcRoles.remilia(), 1, 2), body);
+                test.assertFalse(XiaKeInquest.submit(actor, new XiaKePackets.Submit(beforeChange,
                         GameConstants.DeathReasons.KNIFE, goodKiller.getUuid(), WatheRoles.CIVILIAN.identifier())),
-                        "a good-side killer can be named correctly");
+                        "a change to the displayed cause invalidates the old evidence");
+                test.assertEquals(1000, shop.getBalance(), "stale evidence costs nothing");
+                test.assertTrue(XiaKeInquest.submit(actor, new XiaKePackets.Submit(XiaKeInquest.open(actor, body),
+                        body.getDeathReason(), goodKiller.getUuid(), WatheRoles.CIVILIAN.identifier())),
+                        "the new cause still leads to the recorded good-side killer");
                 test.assertEquals(850, shop.getBalance(), "a correct verdict on the good side still costs 150");
                 GameFunctions.killPlayer(selfVictim, true, actor, GameConstants.DeathReasons.KNIFE);
                 test.assertTrue(XiaKeInquest.submit(actor, new XiaKePackets.Submit(XiaKeInquest.open(actor, game.body(selfVictim)),

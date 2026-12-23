@@ -6,8 +6,8 @@ import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.compat.wathe.WathePsychoArmourCompat;
 import dev.caecorthus.sparkdlc.role.FeigningVictims;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.RoleWinPhase;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
-import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendWinService;
 import dev.caecorthus.sparkdlc.role.special.wraith.runtime.WraithRoleAnnouncementService;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -21,7 +21,6 @@ import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.index.WatheSounds;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import dev.doctor4t.wathe.record.GameRecordTypes;
-import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.entity.effect.StatusEffectInstance;
@@ -62,7 +61,7 @@ public final class DualFacedService {
      * （因而也在亡魂时刻、可可、犯罪推理者与所有默认阶段胜利之前）。它处于偷渡客胜负作用域内，只回答本职业自己的终局（见
      * {@link #checkWin}）；否则返回 {@code null}，其他所有胜利条件照常结算。
      */
-    public static final Identifier WIN_PHASE = SparkDLC.id("dual_faced_win");
+    public static final Identifier WIN_PHASE = RoleWinPhase.DUAL_FACED.id();
 
     private DualFacedService() {}
 
@@ -83,9 +82,7 @@ public final class DualFacedService {
             if (world instanceof ServerWorld) DualFacedRound.KEY.sync(world);
         });
         KillPlayer.AFTER.register(DualFacedService::afterDeath);
-        CheckWinCondition.EVENT.addPhaseOrdering(WIN_PHASE, FiendWinService.PHASE);
-        CheckWinCondition.EVENT.addPhaseOrdering(WIN_PHASE, Event.DEFAULT_PHASE);
-        CheckWinCondition.EVENT.register(WIN_PHASE, DualFacedService::checkWin);
+        RoleWinPhase.DUAL_FACED.register(DualFacedService::checkWin);
         // Deferred so Wathe's own join handling (spawn, spectator teleport) has run first.
         // 延后执行，先让 Wathe 自己的加入处理（出生点、旁观传送）完成。
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {

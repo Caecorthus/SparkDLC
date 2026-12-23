@@ -1,13 +1,13 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.role.civilian.bear.smoke.SmokeCloudSnapshot;
 import dev.caecorthus.sparkdlc.role.civilian.bear.smoke.SmokeHole;
 import dev.caecorthus.sparkdlc.role.civilian.bear.smoke.net.SmokeClearS2CPayload;
 import dev.caecorthus.sparkdlc.role.civilian.bear.smoke.net.SmokeCloudRemoveS2CPayload;
 import dev.caecorthus.sparkdlc.role.civilian.bear.smoke.net.SmokeCloudS2CPayload;
 import dev.caecorthus.sparkdlc.role.civilian.bear.smoke.net.SmokeHoleS2CPayload;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 
@@ -59,10 +59,7 @@ public final class SmokeNetworkClient {
                     SmokeClientState.clear();
                     releaseIfEmpty();
                 }));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(SmokeNetworkClient::reset));
-        // Also on JOIN: a proxy backend switch re-joins without a disconnect, and play state only arrives after JOIN.
-        // JOIN 时同样重置：代理切换后端时不会断线而是重新加入，而 play 阶段的状态只会在 JOIN 之后到达。
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(SmokeNetworkClient::reset));
+        ClientPlaySessions.registerClientThreadReset(SmokeNetworkClient::reset);
     }
 
     /** Clears every cloud and hole and frees their textures (render thread). / 清空全部烟团与空洞并释放其纹理（渲染线程）。 */

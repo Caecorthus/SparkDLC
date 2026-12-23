@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.jiahao.sphinxhao;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -53,12 +54,12 @@ public final class SphinxHaoPlayerComponent implements AutoSyncedComponent {
 
     /** Ticks until skill 1 is ready at world time {@code now}; 0 when ready. / 距技能一就绪的刻数，就绪为 0。 */
     public int infectCooldownRemaining(long now) {
-        return (int) Math.clamp(infectReadyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(infectReadyTick, now);
     }
 
     /** Ticks until skill 2 is ready at world time {@code now}; 0 when ready. / 距技能二就绪的刻数，就绪为 0。 */
     public int roarCooldownRemaining(long now) {
-        return (int) Math.clamp(roarReadyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(roarReadyTick, now);
     }
 
     /** Server only: adds hao (never below 0) and tells the owner. / 仅服务端：增加豪度值（不低于 0）并通知本人。 */

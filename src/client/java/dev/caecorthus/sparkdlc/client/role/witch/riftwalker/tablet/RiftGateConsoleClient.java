@@ -1,8 +1,8 @@
 package dev.caecorthus.sparkdlc.client.role.witch.riftwalker.tablet;
 
+import dev.caecorthus.sparkdlc.client.net.ClientPlaySessions;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.net.RiftGateConsoleRequestC2SPacket;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.net.RiftGateConsoleS2CPacket;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
@@ -51,8 +51,7 @@ public final class RiftGateConsoleClient {
         }
         initialized = true;
         RiftGateConsoleOpener.register();
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> reset());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
+        ClientPlaySessions.registerInlineReset(client -> reset());
     }
 
     /**

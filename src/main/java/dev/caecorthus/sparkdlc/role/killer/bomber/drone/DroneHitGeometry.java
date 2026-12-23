@@ -4,15 +4,12 @@ import dev.caecorthus.sparkdlc.entity.DroneEntity;
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastRules;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
-import net.minecraft.block.ShapeContext;
+import dev.caecorthus.sparkdlc.role.WeaponRay;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
@@ -31,8 +28,6 @@ import java.util.function.Predicate;
  */
 public final class DroneHitGeometry {
     private static final double SEARCH_PADDING = 1.0;
-    private static final double SAMPLE_INSET = 0.01;
-    private static final double LOS_EPSILON = 1.0E-4;
 
     private DroneHitGeometry() {
     }
@@ -51,25 +46,21 @@ public final class DroneHitGeometry {
     }
 
     public static double squaredDistanceToBox(Vec3d point, Box box) {
-        double dx = Math.max(Math.max(box.minX - point.x, 0.0), point.x - box.maxX);
-        double dy = Math.max(Math.max(box.minY - point.y, 0.0), point.y - box.maxY);
-        double dz = Math.max(Math.max(box.minZ - point.z, 0.0), point.z - box.maxZ);
-        return dx * dx + dy * dy + dz * dz;
+        return WeaponRay.squaredDistanceToBox(point, box);
     }
 
     public static Optional<Vec3d> entryPoint(Vec3d start, Vec3d end, Box box) {
-        return box.contains(start) ? Optional.of(start) : box.raycast(start, end);
+        return WeaponRay.entryPoint(start, end, box);
     }
 
     /** Squared distance to where the segment enters {@code box}; -1 on a miss. / 线段进入箱体处的平方距离，未命中为 -1。 */
     public static double entryDistanceSquared(Vec3d start, Vec3d end, Box box) {
-        return entryPoint(start, end, box).map(start::squaredDistanceTo).orElse(-1.0);
+        return WeaponRay.entryDistanceSquared(start, end, box);
     }
 
     /** Ray entry into a target's box, else its closest point. / 射线进入目标箱体处，未相交时取最近点。 */
     public static double targetDistanceSquared(Vec3d start, Vec3d end, Box targetBox) {
-        double entry = entryDistanceSquared(start, end, targetBox);
-        return entry >= 0.0 ? entry : squaredDistanceToBox(start, targetBox);
+        return WeaponRay.targetDistanceSquared(start, end, targetBox);
     }
 
     /**
@@ -81,27 +72,17 @@ public final class DroneHitGeometry {
      * 的部位相比较；其他实体为其自身箱体。
      */
     public static double targetDistanceSquared(Vec3d start, Vec3d end, Entity target) {
-        if (!(target instanceof PlayerEntity player)) {
-            return targetDistanceSquared(start, end, target.getBoundingBox());
-        }
-        double entry = PlayerHitVolumes.entrySquared(player, start, end, 0.0);
-        return entry >= 0.0 ? entry : PlayerHitVolumes.squaredDistanceTo(player, start, 0.0);
+        return WeaponRay.targetDistanceSquared(start, end, target);
     }
 
     /** Cuts {@code end} at the first COLLIDER block. / 在第一个 COLLIDER 方块处截断终点。 */
     public static Vec3d clipToBlocks(World world, Vec3d start, Vec3d end, @Nullable Entity context) {
-        HitResult block = world.raycast(raycastContext(start, end, context));
-        return block.getType() == HitResult.Type.MISS ? end : block.getPos();
+        return WeaponRay.clipToBlocks(world, start, end, context);
     }
 
     /** No COLLIDER block between the two points. / 两点之间没有 COLLIDER 方块。 */
     public static boolean segmentClear(World world, Vec3d from, Vec3d to, @Nullable Entity context) {
-        if (from.squaredDistanceTo(to) < LOS_EPSILON * LOS_EPSILON) {
-            return true;
-        }
-        HitResult hit = world.raycast(raycastContext(from, to, context));
-        return hit.getType() == HitResult.Type.MISS
-                || from.squaredDistanceTo(hit.getPos()) >= from.squaredDistanceTo(to) - LOS_EPSILON;
+        return WeaponRay.segmentClear(world, from, to, context);
     }
 
     /** Some sample point of {@code box} is visible from {@code from}. / 能从 from 看到箱体的任一采样点。 */
@@ -122,32 +103,30 @@ public final class DroneHitGeometry {
      */
     public static boolean gunAimedAndVisible(World world, Vec3d eye, Vec3d look, double maxDistance, DroneEntity drone,
                                              @Nullable Entity context) {
-        Box box = drone.getBoundingBox();
+        return gunAimedAndVisible(world, eye, look, maxDistance, drone.getBoundingBox(),
+                DroneWeaponRules.TARGET_MARGIN, DroneWeaponRules.GUN_AIM_CONE_DEGREES, context);
+    }
+
+    /** Drones and Partygoers use the same samples, but supply their own margins and angles.
+     * 无人机与派对客使用相同的采样点，各自提供命中余量与角度。 */
+    public static boolean gunAimedAndVisible(World world, Vec3d eye, Vec3d look, double maxDistance, Box box,
+                                             double margin, double coneDegrees, @Nullable Entity context) {
         if (isFinite(look) && look.lengthSquared() > 0.0) {
             Vec3d end = eye.add(look.normalize().multiply(maxDistance));
-            Optional<Vec3d> point = entryPoint(eye, end, box);
-            if (point.isEmpty()) {
-                Box in = insetBox(box);
-                point = entryPoint(eye, end, targetBox(drone)).map(hit -> new Vec3d(
-                        MathHelper.clamp(hit.x, in.minX, in.maxX),
-                        MathHelper.clamp(hit.y, in.minY, in.maxY),
-                        MathHelper.clamp(hit.z, in.minZ, in.maxZ)));
-            }
+            Optional<Vec3d> point = WeaponRay.aimPoint(eye, end, box, box.expand(margin));
             if (point.isPresent() && segmentClear(world, eye, point.get(), context)) {
                 return true;
             }
         }
-        double minCosine = Math.cos(Math.toRadians(DroneWeaponRules.GUN_AIM_CONE_DEGREES)) - 1.0E-9;
-        boolean aimed = false;
+        double minCosine = Math.cos(Math.toRadians(coneDegrees)) - 1.0E-9;
         for (Vec3d point : samplePoints(box)) {
             Vec3d toPoint = point.subtract(eye);
             double lengths = look.length() * toPoint.length();
             if (lengths > 0.0 && look.dotProduct(toPoint) / lengths >= minCosine) {
-                aimed = true;
-                break;
+                return hasLineOfSight(world, eye, box, context);
             }
         }
-        return aimed && hasLineOfSight(world, eye, box, context);
+        return false;
     }
 
     /**
@@ -160,20 +139,7 @@ public final class DroneHitGeometry {
                                         Predicate<DroneEntity> eligible) {
         List<DroneEntity> drones = world.getEntitiesByClass(DroneEntity.class,
                 new Box(start, end).expand(SEARCH_PADDING), drone -> isLive(drone) && eligible.test(drone));
-        DroneEntity selected = null;
-        double closest = beatDistanceSquared;
-        for (DroneEntity drone : drones) {
-            double distance = entryDistanceSquared(start, end, targetBox(drone));
-            if (DroneWeaponRules.droneWins(distance, closest)) {
-                closest = distance;
-                selected = drone;
-            }
-        }
-        if (selected == null) {
-            return null;
-        }
-        Vec3d point = entryPoint(start, end, targetBox(selected)).orElse(start);
-        return new DroneHit(selected, point, start.squaredDistanceTo(point));
+        return new WeaponRay(start, end, beatDistanceSquared).nearest(drones, DroneHitGeometry::targetBox, DroneHit::new);
     }
 
     /**
@@ -218,25 +184,7 @@ public final class DroneHitGeometry {
      * 命中体积（{@link PlayerHitVolumes}：健康模式开启时为其身体部位箱体，Wathe 的选取正是据此找到它），其他实体为其自身箱体。
      */
     public static double referenceDistance(Vec3d start, Vec3d look, HitResult original, double range) {
-        if (original instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof PlayerEntity player) {
-            double reach = Math.max(range, Math.sqrt(PlayerHitVolumes.squaredDistanceTo(player, start, 0.0)) + 2.0);
-            double entry = PlayerHitVolumes.entrySquared(player, start, start.add(look.multiply(reach)), 0.0);
-            return Math.sqrt(entry >= 0.0 ? entry : PlayerHitVolumes.squaredDistanceTo(player, start, 0.0));
-        }
-        if (original instanceof EntityHitResult entityHit) {
-            Box box = entityHit.getEntity().getBoundingBox();
-            double reach = Math.max(range, Math.sqrt(squaredDistanceToBox(start, box)) + 2.0);
-            double entry = entryDistanceSquared(start, start.add(look.multiply(reach)), box);
-            return Math.sqrt(entry >= 0.0 ? entry : squaredDistanceToBox(start, box));
-        }
-        Vec3d position = original.getPos();
-        if (position != null) {
-            double distance = start.distanceTo(position);
-            if (Double.isFinite(distance) && distance > 0.0) {
-                return distance;
-            }
-        }
-        return range;
+        return WeaponRay.referenceDistance(start, look, original, range);
     }
 
     /** Centre, 6 face centres and 8 corners, inset so none touches a block face. / 中心、6 个面中心与 8 个角，均内缩。 */
@@ -263,17 +211,7 @@ public final class DroneHitGeometry {
 
     /** {@code box} shrunk by 0.01, or by half its thinnest side if smaller. / 箱体内缩 0.01（若最薄边的一半更小则取之）。 */
     public static Box insetBox(Box box) {
-        double inset = Math.min(SAMPLE_INSET,
-                Math.min(box.getLengthX(), Math.min(box.getLengthY(), box.getLengthZ())) / 2.0);
-        return box.expand(-inset);
-    }
-
-    private static RaycastContext raycastContext(Vec3d from, Vec3d to, @Nullable Entity context) {
-        return context == null
-                ? new RaycastContext(from, to, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE,
-                ShapeContext.absent())
-                : new RaycastContext(from, to, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE,
-                context);
+        return WeaponRay.insetBox(box);
     }
 
     /** All three components finite. / 三个分量均为有限数。 */

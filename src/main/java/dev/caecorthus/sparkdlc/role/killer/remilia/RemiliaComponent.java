@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.remilia;
 
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -41,7 +42,7 @@ public final class RemiliaComponent implements AutoSyncedComponent {
 
     /** Ticks until a kill makes a servant again at world time {@code now}; 0 when ready. / 在世界时间 now 时距下次可转换的刻数，就绪为 0。 */
     public int convertCooldownRemaining(long now) {
-        return (int) Math.clamp(convertReadyTick - now, 0L, Integer.MAX_VALUE);
+        return RoleSkillCooldownStore.remainingUntil(convertReadyTick, now);
     }
 
     /** Server only: moves the ready tick and syncs a change. / 仅服务端：设置就绪刻，有变化时同步。 */

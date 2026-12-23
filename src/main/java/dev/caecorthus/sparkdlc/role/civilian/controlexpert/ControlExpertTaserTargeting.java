@@ -1,13 +1,11 @@
 package dev.caecorthus.sparkdlc.role.civilian.controlexpert;
 
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
+import dev.caecorthus.sparkdlc.role.WeaponRay;
 import dev.caecorthus.sparkdlc.util.hitscan.HitscanLagRules;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -52,14 +50,9 @@ public final class ControlExpertTaserTargeting {
                                                                   Iterable<? extends T> candidates,
                                                                   Predicate<? super T> eligible,
                                                                   Function<PlayerEntity, List<Box>> hitVolumes) {
-        Vec3d start = user.getEyePos();
-        Vec3d end = start.add(user.getRotationVec(1.0F).multiply(range));
-        BlockHitResult block = user.getWorld().raycast(new RaycastContext(
-                start, end, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, user));
-        if (block.getType() != HitResult.Type.MISS) {
-            end = block.getPos();
-        }
-        return nearest(start, end, candidates, candidate -> candidate != user && eligible.test(candidate), hitVolumes);
+        WeaponRay ray = WeaponRay.onLook(user, null, range);
+        return nearest(ray.start(), ray.end(), candidates, candidate -> candidate != user && eligible.test(candidate),
+                hitVolumes);
     }
 
     /**
@@ -84,8 +77,8 @@ public final class ControlExpertTaserTargeting {
      * 在线段 {@code start..end} 上的纯选择。资格判定先于任何几何计算，因此不合格的玩家是透明的，
      * 永远不会替身后的玩家挡下射线。
      */
-    static <T> @Nullable T nearest(Vec3d start, Vec3d end, Iterable<? extends T> candidates,
-                                   Predicate<? super T> eligible, Function<? super T, List<Box>> volumesOf) {
+    public static <T> @Nullable T nearest(Vec3d start, Vec3d end, Iterable<? extends T> candidates,
+                                          Predicate<? super T> eligible, Function<? super T, List<Box>> volumesOf) {
         T selected = null;
         double closest = Double.POSITIVE_INFINITY;
         for (T candidate : candidates) {

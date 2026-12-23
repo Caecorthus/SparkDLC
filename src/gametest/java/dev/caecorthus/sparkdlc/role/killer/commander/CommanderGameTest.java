@@ -14,6 +14,7 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.item.m67.M67ShopService;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeRules;
+import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.tablet.TabletAnonymousAliases;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoleRules;
 import dev.caecorthus.sparkdlc.tablet.TabletChannel;
@@ -246,6 +247,16 @@ public final class CommanderGameTest implements FabricGameTest {
             test.assertEquals(normalShare, wallet.getBalance(), "Commander death immediately clears the remaining marks");
             test.assertEquals(400, ExactItemCooldowns.remainingTicks(replacement, WatheItems.KNIFE),
                     "cleared marks yield no cooldown reward");
+
+            // A Lone Walker rewind revives an unchanged role without firing RoleAssigned.
+            // 孤行者回溯时，原身份复活不会触发 RoleAssigned。
+            ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(commander.getUuid());
+            commander.changeGameMode(GameMode.ADVENTURE);
+            kill(replacement, fifth);
+            CommanderRole.tick(world);
+            test.assertTrue(ShopUtils.getShopEntriesForPlayer(commander).stream()
+                    .anyMatch(entry -> entry.id().equals("psycho_mode")),
+                    "a revived last Commander unlocks psycho without opening the threat menu");
         } finally {
             DepressionFakeKillCooldowns.flushAll(world.getServer());
             for (var player : players) {

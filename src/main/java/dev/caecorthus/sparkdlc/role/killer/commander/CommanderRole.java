@@ -221,10 +221,12 @@ public final class CommanderRole {
 
     private static void syncRound(ServerWorld world, GameWorldComponent game, Round round,
                                   List<ServerPlayerEntity> killers) {
-        if (killers.size() == 1 && livingKillerCount(world, game) == 1) {
+        if (killers.size() == 1 && isCommander(game.getRole(killers.getFirst())) && livingKillerCount(world, game) == 1) {
             ServerPlayerEntity last = killers.getFirst();
-            State state = round.commanders.get(last.getUuid());
-            if (state != null && isCommander(game.getRole(last)) && !state.lastKiller) {
+            // Death clears the marks, but a same-role revival skips RoleAssigned.
+            // 死亡会清掉标记，原身份复活却不会触发 RoleAssigned。
+            State state = stateFor(last);
+            if (!state.lastKiller) {
                 state.lastKiller = true;
                 int remaining = ExactItemCooldowns.remainingTicks(last, WatheItems.REVOLVER);
                 if (remaining > 0) ExactItemCooldowns.setPastModifiers(last, WatheItems.REVOLVER, remaining * 7 / 10);

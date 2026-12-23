@@ -2822,7 +2822,9 @@ Current build baseline:
     view. Every non-killer choice adds 1 shield. KILLER
     makes a real Wathe Killer under replay cause `sparkdlc:rival_blades_killer` (Schrödinger's Cat steps, balance 150,
     starter ascender if eligible after trait replacement). No timeout, NONE refused. 「角争」 (any winner, gates of a role skill,
-    Glowing 5 s on every living player, bell, 45 s). Cooldown stores 39–41 in `RoleForcedCooldowns` (dodge, heavy,
+    Glowing 5 s on participants of any side including the caster, bell, 45 s). Only connected role holders outside
+    the Taotie's belly who pass the area skill's player-affect policies are marked; living spectators and active
+    Wraiths are not participants. Cooldown stores 39–41 in `RoleForcedCooldowns` (dodge, heavy,
     「角争」, gated on the duel row).
   - `RivalBladesFactions`: `SettlementExclusions` for the role; an effective-faction resolver (civilian pick →
     civilians, so the Savior and every effective-faction reader treat him as good); a gun-punishment policy that clears

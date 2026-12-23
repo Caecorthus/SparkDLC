@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeAreas;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
@@ -24,6 +25,7 @@ import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.tablet.TabletItemLookup;
 import dev.caecorthus.sparkdlc.tablet.TabletStateService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.util.RoundParticipants;
 import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -225,11 +227,13 @@ public final class RivalDuelVictory {
     }
 
     /**
-     * 「角争」 (spec §8.3): any winner (pending or decided, whatever its side) makes every living player glow for
+     * 「角争」 (spec §8.3): any winner (pending or decided, whatever its side) makes eligible participants glow for
      * {@link RivalBladesRules#JIAO_ZHENG_GLOW_TICKS}; {@link RivalBladesRules#JIAO_ZHENG_COOLDOWN_TICKS} cooldown.
      * Refused while DUELING; the round, life, stuns, the Taotie, skill blocks and fear are checked as for any role skill.
-     * 「角争」（规格 §8.3）：任何胜者（待选择或已选择，不论阵营）让所有存活玩家发光 {@link RivalBladesRules#JIAO_ZHENG_GLOW_TICKS}；
+     * Wathe still counts held spectators as alive; a mark would follow them out of the hold.
+     * 「角争」（规格 §8.3）：任何胜者（待选择或已选择，不论阵营）让可受影响的参战者发光 {@link RivalBladesRules#JIAO_ZHENG_GLOW_TICKS}；
      * 冷却 {@link RivalBladesRules#JIAO_ZHENG_COOLDOWN_TICKS}。决斗中拒绝；对局、存活、眩晕、饕餮、技能封锁与恐惧照任何职业技能检查。
+     * 临时旁观者在 Wathe 中仍算存活，发光会随他们回到场上。
      */
     public static void jiaoZheng(ServerPlayerEntity player) {
         Duellist row = RivalDuelWorldComponent.entry(player);
@@ -261,9 +265,11 @@ public final class RivalDuelVictory {
         state.setJiaoZhengReadyTick(now + RivalBladesRules.JIAO_ZHENG_COOLDOWN_TICKS);
         state.sync();
         for (ServerPlayerEntity target : List.copyOf(world.getPlayers())) {
-            if (GameFunctions.isPlayerPlayingAndAlive(target)) {
+            if (RoundParticipants.CONNECTED_ROLE_HOLDER.test(target, game)
+                    && !NoellesTaotieSeekerBridge.isSwallowed(target)
+                    && SparkFactionApi.canAffectPlayer(player, target, RivalBladesRules.JIAO_ZHENG_SKILL_ID, game)) {
                 target.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING,
-                        RivalBladesRules.JIAO_ZHENG_GLOW_TICKS, 0, false, false, true));
+                        RivalBladesRules.JIAO_ZHENG_GLOW_TICKS, 0, false, false, true), player);
             }
         }
         world.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_BELL_RESONATE,

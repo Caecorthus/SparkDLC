@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
@@ -45,6 +46,7 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Choice;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Duellist;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Phase;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithState;
 import dev.caecorthus.sparkdlc.round.end.FactionWinnerCollector;
 import dev.caecorthus.sparkdlc.tablet.TabletAccess;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -89,6 +91,7 @@ import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameMode;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -948,11 +951,11 @@ public final class RivalBladesGameTest implements FabricGameTest {
     }
 
     /**
-     * 「角争」: every living player glows 5 s, then a 45 s cooldown; refused in a duel.
-     * 「角争」：全场存活玩家发光 5 秒，随后冷却 45 秒；决斗中被拒绝。
+     * 「角争」: 5 s of glow for participants on all sides, not Wraiths or living spectators; 45 s cooldown.
+     * 「角争」：各阵营参战者发光 5 秒，冤魂和存活旁观者除外；冷却 45 秒。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void jiaoZhengMakesEveryoneGlow(TestContext context) {
+    public void jiaoZhengOnlyMarksParticipants(TestContext context) {
         Stage stage = new Stage(context);
         try {
             List<String> heard = new ArrayList<>();
@@ -961,8 +964,16 @@ public final class RivalBladesGameTest implements FabricGameTest {
             ServerPlayerEntity cop = stage.join("rb_jz_v", WatheRoles.VIGILANTE, 0.0, 2.0, null);
             RivalDuelService.pairRound(stage.world, stage.game);
             RivalDuelWorldComponent.KEY.get(stage.world).serverTick();
+            ServerPlayerEntity wraith = stage.join("rb_jz_w", SparkDlcRoles.wraith(), 0.0, -2.0, null);
+            WraithPlayerComponent.KEY.get(wraith).activate(WraithState.Alignment.GOOD);
+            ServerPlayerEntity held = stage.join("rb_jz_held", WatheRoles.CIVILIAN, 2.0, 2.0, null);
+            check(held.changeGameMode(GameMode.SPECTATOR) && GameFunctions.isPlayerPlayingAndAlive(held),
+                    "a living participant held in spectator mode");
             check(!killer.hasStatusEffect(StatusEffects.GLOWING), "nobody glows yet");
             RivalBladesVictoryInputs.jiaoZheng(lone);
+            check(!wraith.hasStatusEffect(StatusEffects.GLOWING), "Jiao Zheng must not mark an active Wraith");
+            check(held.changeGameMode(GameMode.ADVENTURE) && !held.hasStatusEffect(StatusEffects.GLOWING),
+                    "a released player must not carry a glow from spectator mode");
             for (ServerPlayerEntity player : List.of(lone, killer, cop)) {
                 StatusEffectInstance glow = player.getStatusEffect(StatusEffects.GLOWING);
                 check(glow != null && glow.getDuration() == RivalBladesRules.JIAO_ZHENG_GLOW_TICKS,

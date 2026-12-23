@@ -19,7 +19,7 @@ public final class RivalBladesVictoryInputs {
         RivalDuelVictory.chooseFaction(player, choice);
     }
 
-    /** 「角争」: every living player glows for 5 s, 45 s cooldown. / 「角争」：全场存活玩家发光 5 秒，冷却 45 秒。 */
+    /** 「角争」: eligible participants glow for 5 s, 45 s cooldown. / 「角争」：可受影响的参战者发光 5 秒，冷却 45 秒。 */
     public static void jiaoZheng(ServerPlayerEntity player) {
         RivalDuelVictory.jiaoZheng(player);
     }

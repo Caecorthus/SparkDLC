@@ -11,11 +11,11 @@ import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.util.Identifier;
 
 /**
- * Stable C2S contract {@code sparkdlc:use_rival_blades_jiao_zheng}: the winner's 「角争」 (every living player glows for 5 s) on the shared ability key G. An empty request; the server reads the sender's duel state,
- * every lock and the cooldown itself. Registered by {@link RivalBladesNetworking}; classified in
- * {@code config/payload-policy/actions.tsv}.
- * 稳定 C2S 契约 {@code sparkdlc:use_rival_blades_jiao_zheng}：胜者在共享技能键 G 上的「角争」（全场存活玩家发光 5 秒）。空请求；决斗状态、各种锁与冷却都由服务端自己读取。由
- * {@link RivalBladesNetworking} 注册；在 {@code config/payload-policy/actions.tsv} 中归类。
+ * Stable C2S contract {@code sparkdlc:use_rival_blades_jiao_zheng}: the winner's 「角争」 on the shared ability key G.
+ * An empty request; the server determines the targets and reads the sender's duel state, every lock and the cooldown.
+ * Registered by {@link RivalBladesNetworking}; classified in {@code config/payload-policy/actions.tsv}.
+ * 稳定 C2S 契约 {@code sparkdlc:use_rival_blades_jiao_zheng}：胜者在共享技能键 G 上的「角争」。空请求；服务端自行判定目标，
+ * 读取决斗状态、各种锁与冷却。由 {@link RivalBladesNetworking} 注册；在 {@code config/payload-policy/actions.tsv} 中归类。
  */
 public record UseRivalBladesJiaoZhengC2SPayload() implements CustomPayload {
     public static final Identifier PAYLOAD_ID = SparkDLC.id("use_rival_blades_jiao_zheng");

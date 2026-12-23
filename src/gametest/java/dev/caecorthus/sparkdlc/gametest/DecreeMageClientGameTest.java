@@ -281,8 +281,8 @@ public final class DecreeMageClientGameTest implements FabricGameTest {
 
     /**
      * Every text of the list, the corner, the banners and the voice exists in both languages with the arguments the
-     * client passes, and the guide page is listed with the sixteen decrees at their prices.
-     * 词库、角落、横幅与念白的每条文字在两种语言中都存在，且参数个数与客户端传入的一致；指南页已列入目录，并写有十六条律令及其价格。
+     * client passes, and the guide page lists the sixteen decrees and their shared price.
+     * 词库、角落、横幅与念白的每条文字在两种语言中都存在，且参数个数与客户端传入的一致；指南页列出十六条律令及其统一价格。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void everyTextIsTranslatedAndTheGuidePageListsTheDecrees(TestContext context) {
@@ -325,16 +325,24 @@ public final class DecreeMageClientGameTest implements FabricGameTest {
                 .getAsJsonObject();
         check(entry.get("id").getAsString().equals("sparkdlc:decree_mage") && entry.get("order").getAsInt() == 34
                 && entry.get("color").getAsString().equals("#EED796"), "the page's id, order and colour");
-        StringBuilder text = new StringBuilder();
+        List<String> bullets = new ArrayList<>();
         for (JsonElement block : entry.getAsJsonArray("pages").get(0).getAsJsonObject().getAsJsonArray("blocks")) {
-            text.append(block.getAsJsonObject().get("text").getAsString()).append('\n');
+            JsonObject line = block.getAsJsonObject();
+            if ("bullet".equals(line.get("type").getAsString())) {
+                bullets.add(line.get("text").getAsString());
+            }
         }
+        String price = Decree.COST + " 金币";
+        check(bullets.stream().anyMatch(line -> line.startsWith("每条律令") && line.contains(" " + price)),
+                "the guide gives the shared decree price: " + price);
+        List<String> labels = bullets.stream().map(line -> line.split("[：。]", 2)[0]).toList();
         for (Decree decree : Decree.values()) {
-            String line = zh.get(decree.translationKey()).getAsString() + "（" + decree.cost() + " 金币）";
-            check(text.indexOf(line) >= 0, "the guide page lists " + line);
+            String word = zh.get(decree.translationKey()).getAsString();
+            check(labels.contains(word) || labels.contains(word + "（" + price + "）"), "the guide page lists " + word);
         }
-        check(text.indexOf("80 秒") >= 0 && text.indexOf("65 秒") >= 0 && text.indexOf("15 格") >= 0
-                && text.indexOf("15 秒") >= 0, "and the role's own numbers");
+        String text = String.join("\n", bullets);
+        check(text.contains("80 秒") && text.contains("65 秒") && text.contains("15 格") && text.contains("15 秒"),
+                "and the role's own numbers");
         context.complete();
     }
 

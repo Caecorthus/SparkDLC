@@ -1,9 +1,11 @@
 package dev.caecorthus.sparkdlc.role.neutral.rivalblades;
 
+import dev.caecorthus.sparkdlc.SparkDlcFactions;
 import dev.caecorthus.sparkdlc.faction.api.FactionGunPunishmentPolicy;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.InnocentKnifeKillRules;
+import dev.caecorthus.sparkdlc.role.jiahao.insider.JiahaoTeamWinRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Choice;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Duellist;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Phase;
@@ -19,6 +21,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -41,6 +44,7 @@ import java.util.UUID;
  *   Blades shooter, so Wathe's revolver never drops nor kills him for shooting an innocent, whatever the phase or pick;
  *   {@code GameFunctionsRivalBladesGunDropMixin} keeps his guns out of the death drop. Melee weapons that judge 小脑
  *   themselves call {@link #punishesFriendlyFire} / {@link #innocentKillPunishment} (the blank longblade).</li>
+ *   <li>Witch and Team Jiahao picks share only their chosen team's win without occupying a team role.</li>
  *   <li>Round end: a civilian-choice row wins with PASSENGERS / TIME; a neutral-choice row wins with an independent win
  *   (Wathe's NEUTRAL or LOOSE_END with another winner, or a custom faction's win as a co-winner); an undecided or
  *   DUELING row wins nothing (StarRailExpress: no timeout, no default).</li>
@@ -55,6 +59,7 @@ import java.util.UUID;
  *   模组里每条“好人”规则都把他看作好人。枪是例外（所有者 2026-12-12，“对立双刃应该不会掉枪”）：一条枪罚策略豁免所有对立双刃开枪者，
  *   因此无论处于哪个阶段、选了哪一边，他用 Wathe 左轮射杀无辜者既不掉枪也不赔命；{@code GameFunctionsRivalBladesGunDropMixin}
  *   让他的枪不在死亡时掉落。自行判定小脑的近战武器调用 {@link #punishesFriendlyFire} / {@link #innocentKillPunishment}（白板长刀）。</li>
+ *   <li>选魔女或嘉豪只随所选阵营获胜，不占用该阵营的职业名额。</li>
  *   <li>对局结束：选平民的行随 PASSENGERS / TIME 获胜；选中立的行随独立胜利获胜（Wathe 的 NEUTRAL 或 LOOSE_END 且另有胜者，
  *   或自定义阵营胜利时作为共同赢家）；未选择或仍在决斗的行什么也赢不到（StarRailExpress：没有超时、没有默认）。</li>
  * </ul>
@@ -71,8 +76,7 @@ public final class RivalBladesFactions {
         }
         registered = true;
         SettlementExclusions.registerRole(RivalBladesRules.ROLE_ID);
-        SparkFactionApi.registerEffectiveFactionResolver((player, game, current) ->
-                choseCivilian(player) ? FactionIds.CIVILIAN : null);
+        SparkFactionApi.registerEffectiveFactionResolver((player, game, current) -> chosenFaction(player, game));
         // A Rival Blades never drops the gun (owner 2026-12-12, "对立双刃应该不会掉枪"): whatever his phase or pick, shooting
         // an innocent with Wathe's revolver is never punished. The killer pick is a real Killer and no longer this role.
         // 对立双刃永不掉枪（所有者 2026-12-12，“对立双刃应该不会掉枪”）：无论处于哪个阶段、选了哪一边，用 Wathe 左轮射杀无辜者都
@@ -80,11 +84,13 @@ public final class RivalBladesFactions {
         SparkFactionApi.registerGunPunishmentPolicy((player, subject, game) ->
                 subject == FactionGunPunishmentPolicy.Subject.SHOOTER
                         && RivalBladesRules.isRivalBlades(game.getRole(player)) ? Boolean.FALSE : null);
-        // A custom faction's win (Witch, Team Jiahao …) is an independent win: neutral-choice winners share it.
-        // 自定义阵营（魔女、嘉豪……）的胜利属于独立胜利：选择中立的胜者共享它。
+        // Offline winners have no effective-faction lookup. Their round rows still carry the pick.
+        // 离线胜者无法查询有效阵营，仍按本局决斗表里的选择结算。
         SparkFactionApi.registerFactionCoWinnerRule((world, game, faction, winners) -> {
             for (Duellist row : RivalDuelWorldComponent.KEY.get(world).duellists()) {
-                if (row.phase() == Phase.WON_DECIDED && row.chosen() == Choice.NEUTRAL) {
+                if (row.phase() == Phase.WON_DECIDED && (row.chosen() == Choice.NEUTRAL
+                        || row.chosen() == Choice.WITCH && SparkDlcFactions.WITCH.equals(faction)
+                        && RivalBladesRules.isRivalBlades(game.getRole(row.id())))) {
                     winners.add(row.id());
                 }
             }
@@ -102,10 +108,30 @@ public final class RivalBladesFactions {
                 && RivalBladesRules.isRivalBlades(GameWorldComponent.KEY.get(victim.getWorld()).getRole(victim));
     }
 
+    /**
+     * A pick changes alignment, not the role's kit. The duel row outlives a later role change.
+     * 选边只改变阵营，不授予该方职业装备。后续换身份不会清除决斗记录。
+     */
+    public static @Nullable Identifier chosenFaction(PlayerEntity player, GameWorldComponent game) {
+        if (!RivalBladesRules.isRivalBlades(game.getRole(player))) {
+            return null;
+        }
+        Duellist row = RivalDuelWorldComponent.entry(player);
+        if (row == null || row.phase() != Phase.WON_DECIDED) {
+            return null;
+        }
+        return switch (row.chosen()) {
+            case CIVILIAN -> FactionIds.CIVILIAN;
+            case WITCH -> SparkDlcFactions.WITCH;
+            case JIAHAO -> SparkDlcFactions.JIAHAO;
+            default -> null;
+        };
+    }
+
     /** Both sides: a winner who chose the civilian side. / 两端通用：选择了平民阵营的胜者。 */
     public static boolean choseCivilian(@Nullable PlayerEntity player) {
-        Duellist row = RivalDuelWorldComponent.entry(player);
-        return row != null && row.phase() == Phase.WON_DECIDED && row.chosen() == Choice.CIVILIAN;
+        return player != null
+                && FactionIds.CIVILIAN.equals(chosenFaction(player, GameWorldComponent.KEY.get(player.getWorld())));
     }
 
     /**
@@ -159,29 +185,23 @@ public final class RivalBladesFactions {
      * 结算行之后调用。可重复执行。
      */
     public static void completeRoundEndRows(Iterable<ServerWorld> worlds, List<GameRoundEndComponent.RoundEndData> rows,
-                                            GameFunctions.WinStatus status) {
+                                            GameFunctions.WinStatus status, @Nullable Identifier customWinner) {
         Map<UUID, Duellist> table = new java.util.HashMap<>();
         for (ServerWorld world : worlds) {
             for (Duellist row : RivalDuelWorldComponent.KEY.get(world).duellists()) {
                 table.put(row.id(), row);
             }
         }
-        completeRoundEndRows(table, rows, status);
+        completeRoundEndRows(table, rows, status, customWinner);
     }
 
-    /** Pure form of {@link #completeRoundEndRows(Iterable, List, GameFunctions.WinStatus)}. / 纯规则形式。 */
+    /** Pure settlement from the duel table and Wathe rows. / 按决斗表与 Wathe 结算行判胜。 */
     public static void completeRoundEndRows(Map<UUID, Duellist> table, List<GameRoundEndComponent.RoundEndData> rows,
-                                            GameFunctions.WinStatus status) {
+                                            GameFunctions.WinStatus status, @Nullable Identifier customWinner) {
         if (status == GameFunctions.WinStatus.NONE || rows.isEmpty() || table.isEmpty()) {
             return;
         }
-        boolean independentWinner = false;
-        for (GameRoundEndComponent.RoundEndData row : rows) {
-            if (row.isWinner() && !RivalBladesRules.ROLE_ID.equals(row.role())) {
-                independentWinner = true;
-                break;
-            }
-        }
+        Identifier independentWinner = customWinner != null ? customWinner : independentWinner(rows, status);
         List<GameRoundEndComponent.RoundEndData> winners = new ArrayList<>();
         Iterator<GameRoundEndComponent.RoundEndData> iterator = rows.iterator();
         List<GameRoundEndComponent.RoundEndData> rewritten = new ArrayList<>();
@@ -207,15 +227,39 @@ public final class RivalBladesFactions {
     }
 
     /**
+     * Wathe reports both teams as NEUTRAL. Without a custom win, only an explicit Jiahao winner identifies a team.
+     * 两方在 Wathe 中均为 NEUTRAL。没有自定义胜利时，仅嘉豪成员的获胜行能识别出嘉豪阵营。
+     */
+    private static @Nullable Identifier independentWinner(List<GameRoundEndComponent.RoundEndData> rows,
+                                                           GameFunctions.WinStatus status) {
+        if (status != GameFunctions.WinStatus.NEUTRAL && status != GameFunctions.WinStatus.LOOSE_END) {
+            return null;
+        }
+        Identifier winner = null;
+        for (GameRoundEndComponent.RoundEndData row : rows) {
+            if (!row.isWinner() || RivalBladesRules.ROLE_ID.equals(row.role())) {
+                continue;
+            }
+            if (JiahaoTeamWinRules.Kind.of(row.role()) != null) {
+                return SparkDlcFactions.JIAHAO;
+            }
+            winner = FactionIds.NEUTRAL;
+        }
+        return winner;
+    }
+
+    /**
      * Pure: whether a Rival Blades row wins with the round's result. / 纯规则：对立双刃的行是否随本局结果获胜。
      */
-    public static boolean winsWith(Duellist row, GameFunctions.WinStatus status, boolean independentWinner) {
+    public static boolean winsWith(Duellist row, GameFunctions.WinStatus status, @Nullable Identifier winner) {
         if (row.phase() != Phase.WON_DECIDED) {
             return false;
         }
         return switch (row.chosen()) {
             case CIVILIAN -> status == GameFunctions.WinStatus.PASSENGERS || status == GameFunctions.WinStatus.TIME;
-            case NEUTRAL -> independentWinner && (status == GameFunctions.WinStatus.NEUTRAL
+            case WITCH -> status == GameFunctions.WinStatus.NEUTRAL && SparkDlcFactions.WITCH.equals(winner);
+            case JIAHAO -> status == GameFunctions.WinStatus.NEUTRAL && SparkDlcFactions.JIAHAO.equals(winner);
+            case NEUTRAL -> winner != null && (status == GameFunctions.WinStatus.NEUTRAL
                     || status == GameFunctions.WinStatus.LOOSE_END);
             // The killer choice is the real Killer role: its row carries that role, not this one.
             // 杀手选择是真正的杀手职业：其行记录的是该职业，而不是本职业。

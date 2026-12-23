@@ -73,7 +73,7 @@ public final class RivalBladesRules {
     // ---- Shields / 护盾 ----
     /** The duel winner keeps one shield (owner text). / 决斗胜者保留一层护盾（所有者原文）。 */
     public static final int WINNER_SHIELDS = 1;
-    /** The civilian or neutral choice adds one shield (owner text). / 选择平民或中立额外获得一层护盾（所有者原文）。 */
+    /** Every pick but killer adds one shield. / 除杀手外，选定阵营后额外获得一层护盾。 */
     public static final int CHOICE_BONUS_SHIELDS = 1;
     /** Shields a fall off the train costs (free at 0). / 坠出列车扣除的护盾层数（0 层时免费）。 */
     public static final int FALL_SHIELD_COST = 1;

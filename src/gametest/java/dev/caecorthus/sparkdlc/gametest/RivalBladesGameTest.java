@@ -25,15 +25,19 @@ import net.minecraft.item.Items;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import java.util.EnumSet;
+import dev.caecorthus.sparkdlc.SparkDlcFactions;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.command.settings.GameSettingsCommandRules;
 import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
+import dev.caecorthus.sparkdlc.faction.api.FactionWinContext;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.faction.witch.WitchWinConditions;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeForm;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.jiahao.insider.JiahaoTeamWinSeam;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelService;
@@ -41,6 +45,7 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Choice;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Duellist;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Phase;
+import dev.caecorthus.sparkdlc.round.end.FactionWinnerCollector;
 import dev.caecorthus.sparkdlc.tablet.TabletAccess;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
@@ -53,6 +58,7 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
+import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.entity.GrenadeEntity;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
@@ -702,10 +708,11 @@ public final class RivalBladesGameTest implements FabricGameTest {
             check(RivalBladesFactions.choseCivilian(lone) && RivalBladesFactions.punishesFriendlyFire(lone)
                     && FactionIds.CIVILIAN.equals(SparkFactionApi.resolveEffectiveFaction(lone, stage.game)),
                     "a good player now");
-            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.PASSENGERS, false)
-                    && RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.TIME, false)
-                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.KILLERS, false)
-                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, true), "the civilians' wins");
+            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.PASSENGERS, null)
+                    && RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.TIME, null)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.KILLERS, null)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, FactionIds.NEUTRAL),
+                    "the civilians' wins");
             RivalBladesVictoryInputs.chooseFaction(lone, Choice.KILLER);
             check(RivalDuelWorldComponent.entry(lone).chosen() == Choice.CIVILIAN
                     && stage.game.getRole(lone) == SparkDlcRoles.rivalBlades(), "a pick is final");
@@ -732,14 +739,73 @@ public final class RivalBladesGameTest implements FabricGameTest {
                     "decided neutral: " + row);
             check(RivalBladesPlayerComponent.KEY.get(lone).shields() == RivalBladesRules.WINNER_SHIELDS + 1, "+1 shield");
             check(!RivalBladesFactions.punishesFriendlyFire(lone), "no 小脑");
-            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, true)
-                    && RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.LOOSE_END, true)
-                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, false)
-                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.PASSENGERS, true), "independent wins only");
+            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, FactionIds.NEUTRAL)
+                    && RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.LOOSE_END, FactionIds.NEUTRAL)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, null)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.PASSENGERS, null), "independent wins only");
         } finally {
             stage.restore();
         }
         context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aWitchPickFollowsTheWitchesWithoutBlockingThem(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity winner = pickBeside(stage, Choice.WITCH, SparkDlcRoles.grandWitch(), SparkDlcFactions.WITCH);
+            FactionWinContext win = new FactionWinContext(stage.world, stage.game, GameFunctions.WinStatus.NONE,
+                    SparkDlcFactions.WITCH);
+            check(SparkDlcFactions.WITCH.equals(WitchWinConditions.checkWin(win).winningFaction()),
+                    "a living follower does not block the witches");
+            check(FactionWinnerCollector.collectFactionWinners(stage.world, stage.game, SparkDlcFactions.WITCH)
+                    .contains(winner.getUuid()), "included in the witch win");
+            Duellist row = RivalDuelWorldComponent.entry(winner);
+            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, SparkDlcFactions.WITCH)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, SparkDlcFactions.MURDEROUS_WITCH)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, SparkDlcFactions.JIAHAO),
+                    "only the witch faction");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aJiahaoPickSharesOnlyTheTeamWin(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity winner = pickBeside(stage, Choice.JIAHAO, SparkDlcRoles.insider(), SparkDlcFactions.JIAHAO);
+            check(!JiahaoTeamWinSeam.countsTowardAliveCount(true, winner), "not an opponent in the Cop's count");
+            GameRoundEndComponent.PlayerEndStatus alive = GameRoundEndComponent.PlayerEndStatus.ALIVE;
+            GameRoundEndComponent.RoundEndData insider = new GameRoundEndComponent.RoundEndData(
+                    stage.cast.getFirst().getGameProfile(), SparkDlcRoles.insider().identifier(), alive, true);
+            List<GameRoundEndComponent.RoundEndData> rows = new ArrayList<>();
+            rows.add(new GameRoundEndComponent.RoundEndData(winner.getGameProfile(), RivalBladesRules.ROLE_ID, alive, false));
+            rows.add(insider);
+            RivalBladesFactions.completeRoundEndRows(List.of(stage.world), rows, GameFunctions.WinStatus.NEUTRAL, null);
+            check(rows.getFirst() == insider && rows.getLast().isWinner(), "shares the win without taking the title");
+            Duellist row = RivalDuelWorldComponent.entry(winner);
+            check(!RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, SparkDlcFactions.WITCH)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, FactionIds.NEUTRAL),
+                    "not a witch or solo neutral win");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    private static ServerPlayerEntity pickBeside(Stage stage, Choice choice, Role ally, Identifier faction) {
+        stage.join("rb_ally", ally, 2.0, 0.0, null);
+        ServerPlayerEntity winner = stage.join("rb_pick", SparkDlcRoles.rivalBlades(), -2.0, 0.0, null);
+        RivalDuelService.pairRound(stage.world, stage.game);
+        RivalDuelWorldComponent.KEY.get(stage.world).serverTick();
+        RivalBladesVictoryInputs.chooseFaction(winner, choice);
+        check(stage.game.getRole(winner) == SparkDlcRoles.rivalBlades()
+                && faction.equals(SparkFactionApi.resolveEffectiveFaction(winner, stage.game)), "joined " + faction);
+        check(RivalBladesPlayerComponent.KEY.get(winner).shields() == RivalBladesRules.WINNER_SHIELDS + 1
+                && !RivalDuelWorldComponent.seesAll(winner), "one bonus shield, no neutral see-all");
+        return winner;
     }
 
     /**
@@ -752,7 +818,7 @@ public final class RivalBladesGameTest implements FabricGameTest {
         try {
             ServerPlayerEntity lone = loneWinner(stage, "rb_kilpick");
             check(!RivalBladesFactions.winsWith(RivalDuelWorldComponent.entry(lone), GameFunctions.WinStatus.PASSENGERS,
-                    true), "pending wins nothing");
+                    null), "pending wins nothing");
             RivalBladesVictoryInputs.chooseFaction(lone, Choice.NONE);
             check(RivalDuelWorldComponent.phase(lone) == Phase.WON_PENDING, "NONE is refused");
             check(lone.getInventory().count(SparkDlcItems.tablet()) == 1
@@ -766,7 +832,7 @@ public final class RivalBladesGameTest implements FabricGameTest {
             check(PlayerShopComponent.KEY.get(lone).getBalance() == RivalBladesRules.KILLER_CHOICE_COINS,
                     "150 coins: " + PlayerShopComponent.KEY.get(lone).getBalance());
             check(RivalBladesPlayerComponent.KEY.get(lone).shields() == RivalBladesRules.WINNER_SHIELDS, "no bonus shield");
-            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.KILLERS, false)
+            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.KILLERS, null)
                     && !RivalDuelWorldComponent.seesAll(lone), "wins with the killers, no see-all");
         } finally {
             stage.restore();

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.jiahao.insider;
 
+import dev.caecorthus.sparkdlc.SparkDlcFactions;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFactions;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
@@ -22,12 +24,12 @@ import java.util.UUID;
  * to players. Snapshots follow Wathe's role map order, which is also the order NoellesRoles' own
  * {@code getAllWithRole} walks. Members are every Corrupt Cop, Insider, Sphinx Hao and Sniper
  * ({@link InsiderParticipation#isTeamRole}); in a round without a partner (Insider, Sphinx Hao or Sniper,
- * {@link JiahaoTeamWinRules.Kind#partner}) every entry point returns the host value (C13). Server only.
+ * {@link JiahaoTeamWinRules.Kind#partner}) the host rules apply except for the Rival Blades follower. Server only.
  * 嘉豪阵营 mixin 与 {@link JiahaoTeamWinRules} 之间的服务端适配器：读取 Wathe 职业表与存活状态以及 NoellesRoles 的
  * 吞噬标记（硬依赖，固定 {@code b58fa5f}），再把规则给出的 UUID 映射回玩家。快照沿用 Wathe 职业表的顺序，也就是
  * NoellesRoles 自身 {@code getAllWithRole} 的遍历顺序。成员为所有黑警、内应、狮身豪与狙击手
  * （{@link InsiderParticipation#isTeamRole}）；本局没有搭档（内应、狮身豪或狙击手，{@link JiahaoTeamWinRules.Kind#partner}）
- * 时，每个入口都返回宿主原值（C13）。仅服务端。
+ * 时，除跟随嘉豪的对立双刃外，沿用宿主规则。仅服务端。
  */
 public final class JiahaoTeamWinSeam {
     private JiahaoTeamWinSeam() {
@@ -43,11 +45,17 @@ public final class JiahaoTeamWinSeam {
 
     /** One per-player answer of the Corrupt Cop {@code aliveCount} loop. / 黑警 {@code aliveCount} 循环中的逐人结果。 */
     public static boolean countsTowardAliveCount(boolean hostAlive, PlayerEntity player) {
-        if (!hostAlive || !(player.getWorld() instanceof ServerWorld world) || !InsiderParticipation.isTeamMember(player)) {
+        if (!hostAlive || !(player.getWorld() instanceof ServerWorld world)) {
             return hostAlive;
         }
-        return JiahaoTeamWinRules.countsTowardAliveCount(true, player.getUuid(),
-                members(world, GameWorldComponent.KEY.get(world)));
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        // A follower isn't an opponent or a partner seat, even beside a lone Cop.
+        // 即使只有一名黑警，跟随嘉豪的双刃也不算对手，不占搭档名额。
+        if (SparkDlcFactions.JIAHAO.equals(RivalBladesFactions.chosenFaction(player, game))) {
+            return false;
+        }
+        return !InsiderParticipation.isTeamMember(player)
+                || JiahaoTeamWinRules.countsTowardAliveCount(true, player.getUuid(), members(world, game));
     }
 
     /**

@@ -52,8 +52,8 @@ import java.util.UUID;
 
 /**
  * The duel's winner: the aftermath of a won duel (spec §8.2, with the owner's single winner shield), the faction pick
- * (§8.4: civilian or neutral +1 shield, killer a real Killer with 150 coins) and 「角争」 (§8.3).
- * 决斗胜者：赢下决斗后的后续（规格 §8.2，附所有者定下的一层胜者护盾）、阵营选择（§8.4：平民或中立 +1 层护盾，杀手则真正成为
+ * (§8.4: non-killer +1 shield, killer a real Killer with 150 coins) and 「角争」 (§8.3).
+ * 决斗胜者：赢下决斗后的后续（规格 §8.2，附所有者定下的一层胜者护盾）、阵营选择（§8.4：杀手以外 +1 层护盾，杀手则真正成为
  * 杀手并获得 150 金币）与「角争」（§8.3）。
  */
 public final class RivalDuelVictory {
@@ -139,10 +139,10 @@ public final class RivalDuelVictory {
     }
 
     /**
-     * Server: a pending winner's pick (spec §8.4). CIVILIAN and NEUTRAL add a shield; KILLER makes him a real Wathe
+     * Server: a pending winner's pick (spec §8.4). Non-killer picks add a shield; KILLER makes him a real Wathe
      * Killer (Schrödinger's Cat role-change steps) with {@link RivalBladesRules#KILLER_CHOICE_COINS} coins. NONE, or
      * anyone not pending, is refused. No timeout: a winner who never picks wins nothing.
-     * 服务端：待选择胜者的选择（规格 §8.4）。平民与中立加一层护盾；杀手则让他真正成为 Wathe 杀手（薛定谔之猫的身份变更步骤），
+     * 服务端：待选择胜者的选择（规格 §8.4）。除杀手外都加一层护盾；杀手则让他真正成为 Wathe 杀手（薛定谔之猫的身份变更步骤），
      * 并给 {@link RivalBladesRules#KILLER_CHOICE_COINS} 金币。NONE 或不处于待选择状态者被拒绝。没有时限：始终不选的胜者什么也赢不到。
      */
     public static void chooseFaction(ServerPlayerEntity player, Choice choice) {
@@ -167,7 +167,7 @@ public final class RivalDuelVictory {
         // are synced. / 胜出时已补回平板；待选择期间丢失的在此补回，并同步新阵营的频道。
         restoreTablet(player);
         Formatting color = choice == Choice.KILLER ? Formatting.RED : Formatting.GREEN;
-        player.sendMessage(Text.translatable(CHOSE_KEY_PREFIX + choice.name().toLowerCase(java.util.Locale.ROOT))
+        player.sendMessage(Text.translatable(CHOSE_KEY_PREFIX + choice.keySuffix())
                 .formatted(color), false);
         player.playSoundToPlayer(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 1.0F, 1.0F);
     }

@@ -27,7 +27,7 @@ variant that shares the Vigilante slots, carries a revolver, buys the Throwing K
 time for 5 s with the shared ability key (G); listRoles lists her in 【联动-残月】 after the Magic Apprentice.
 The Rival Blades (`sparkdlc:rival_blades`, 对立双刃, 2026-12-08) is the third StarRailExpress crossover: a neutral
 dealt as a pair from 12 players up; the two rivals duel on the train with the Rival Longblade until one kills the
-other, and the winner then picks the civilian, killer or neutral side to win with.
+other, and the winner then picks civilians, killers, neutrals, witches or Team Jiahao to win with.
 The Lone Walker (`sparkdlc:lone_walker`, 孤行者, PR #53, 2026-12-08) is the fourth StarRailExpress crossover, its
 亡命徒 renamed so it does not clash with Wathe's Loose End: a neutral never dealt, made only by the hidden civilian trait
 难民 Refugee (`sparkdlc:refugee`) two minutes after its holder's death; it must kill everyone else, and its death or the
@@ -2768,14 +2768,14 @@ Current build baseline:
 - `role/neutral/rivalblades/`: the Rival Blades (`sparkdlc:rival_blades`, 对立双刃), owner 2026-12-08: a crossover
   role adapted from StarRailExpress's `rival_blades` (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Rival Blades"); the
   owner's pasted Chinese text is the spec where it differs from the upstream code (shields = starting player count,
-  the winner keeps 1 shield, +1 shield for the civilian or neutral choice, the duel on the train with no arena, the
+  the winner keeps 1 shield, +1 shield for a non-killer choice, the duel on the train with no arena, the
   body-part pool instead of virtual health).
   - `RivalBladesRules`: ids, colours (role colour, crimson / azure side colours, gold after the duel), every number
     (tiers, combo, parry, clash, dodge, heavy strike, item grants, out-of-combat drain, 「角争」) and the pure predicates.
   - `RivalDuelWorldComponent` (world CCA `sparkdlc:rival_duel`, auto-synced to every client): the pair table
     `Duellist(id, rival, side, phase, chosen, cloak)`, `Phase {DUELING, WON_PENDING, WON_DECIDED}`,
-    `Choice {NONE, CIVILIAN, KILLER, NEUTRAL}`. Its static helpers answer on both sides: `isDueling`, `isDuelPair`,
-    `rivalOf`, `side`, `phase`, `seesAll`. Everything else that asks "is this a duel" reads these, never the role.
+    `Choice {NONE, CIVILIAN, KILLER, NEUTRAL, WITCH, JIAHAO}` (append-only wire order). Its static helpers answer on
+    both sides: `isDueling`, `isDuelPair`, `rivalOf`, `side`, `phase`, `seesAll`. Everything else that asks "is this a duel" reads these, never the role.
   - `RivalBladesPlayerComponent` (player CCA `sparkdlc:rival_blades_player`, `NEVER_COPY`): the server-authoritative
     duel and combat state (shields, tier, duel clock, combat clock, item grant stage, combo, parry, stagger, dodge
     frames, clash); never saved across rounds.
@@ -2819,7 +2819,7 @@ Current build baseline:
     attack speed gone, pool back to base and uncovered, WON_PENDING, a title + chat line + toast sound to everyone,
     `RivalBladesPresentation.victory`, the faction screen opened and its counts refreshed every second). The win gives
     the tablet back at once (owner 2026-12-12); a successful pick restores one lost while pending and syncs the new
-    view. CIVILIAN or NEUTRAL adds 1 shield. KILLER
+    view. Every non-killer choice adds 1 shield. KILLER
     makes a real Wathe Killer under replay cause `sparkdlc:rival_blades_killer` (Schrödinger's Cat steps, balance 150,
     starter ascender if eligible after trait replacement). No timeout, NONE refused. 「角争」 (any winner, gates of a role skill,
     Glowing 5 s on every living player, bell, 45 s). Cooldown stores 39–41 in `RoleForcedCooldowns` (dodge, heavy,
@@ -2835,6 +2835,11 @@ Current build baseline:
     `GameRoundEndComponent.sync()` by `mixin/role/neutral/rivalblades/GameRoundEndComponentRivalBladesWinnerMixin`
     (priority 510, after the Stowaway's): civilian pick wins on PASSENGERS / TIME, neutral pick on NEUTRAL /
     LOOSE_END beside another winner, undecided never; the killer pick is a Killer row.
+    The witch and Team Jiahao picks (2026-12-23) keep the role and take the chosen effective faction. They follow
+    the actual witches (custom winner `sparkdlc:witch`) or Team Jiahao (a winning team role row on NEUTRAL),
+    not other neutral wins. `WitchWinConditions` and `JiahaoTeamWinSeam` ignore their own follower in the last-player
+    count: the follower neither blocks that team nor wins alone. Only a neutral pick keeps the winner's see-all.
+    The screen shows five choices with the original three living counts (civilians, killers, all others).
   - Client keys (`client/role/neutral/rivalblades/RivalBladesSkillKeys`, by the duel row): G = dodge in a duel,
     「角争」 after it; Role Skill 2 = heavy strike in a duel, the faction screen while pending.
   - Payloads (records and their registration in `net/`; rows in `config/payload-policy/actions.tsv`): S2C `sparkdlc:rival_blades_combat_fx`,

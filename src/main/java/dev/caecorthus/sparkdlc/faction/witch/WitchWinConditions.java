@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.faction.witch;
 
+import dev.caecorthus.sparkdlc.SparkDlcFactions;
 import dev.caecorthus.sparkdlc.faction.api.FactionWinContext;
 import dev.caecorthus.sparkdlc.faction.api.FactionWinResult;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
@@ -7,6 +8,7 @@ import dev.caecorthus.sparkdlc.compat.noellesroles.ShadowJesterShowdownBridge;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenSettlement;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFactions;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -115,6 +117,10 @@ public final class WitchWinConditions {
             // Plan v2 §3.3: the Black Raven never counts as alive for settlement (Witch win and showdown gate alike).
             // 计划 v2 §3.3：黑羽鸦在结算中永不算存活（魔女胜利与双影谢幕门槛均如此）。
             if (BlackRavenSettlement.isExcluded(player)) {
+                continue;
+            }
+            // A follower neither blocks a witch victory nor wins it alone. / 跟随魔女的双刃不阻碍魔女获胜，也不能独自取胜。
+            if (SparkDlcFactions.WITCH.equals(RivalBladesFactions.chosenFaction(player, context.gameComponent()))) {
                 continue;
             }
             livingPlayerCount++;

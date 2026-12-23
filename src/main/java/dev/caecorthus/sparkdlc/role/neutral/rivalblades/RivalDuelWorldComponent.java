@@ -67,13 +67,21 @@ public final class RivalDuelWorldComponent implements AutoSyncedComponent, Serve
 
     /**
      * The winner's final side. The ordinal is on the wire ({@code rival_blades_choose_faction}: 1 civilian, 2 killer,
-     * 3 neutral, StarRailExpress's codes). / 胜者最终选择的阵营。序号会上线路（沿用 StarRailExpress 的编码）。
+     * 3 neutral, 4 witches, 5 Team Jiahao). Append only. / 胜者的阵营序号用于网络同步，只能在末尾追加。
      */
     public enum Choice {
         NONE,
         CIVILIAN,
         KILLER,
-        NEUTRAL;
+        NEUTRAL,
+        WITCH,
+        JIAHAO;
+
+        private final String keySuffix = name().toLowerCase(java.util.Locale.ROOT);
+
+        public String keySuffix() {
+            return keySuffix;
+        }
 
         public static Choice byOrdinal(int ordinal) {
             Choice[] values = values();

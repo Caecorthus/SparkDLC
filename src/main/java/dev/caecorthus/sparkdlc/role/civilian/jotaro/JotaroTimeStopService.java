@@ -98,8 +98,8 @@ public final class JotaroTimeStopService {
 
     private static void start(ServerPlayerEntity player, JotaroComponent state, long now) {
         boolean started = TimeStops.start(player, JotaroRules.TIME_STOP_TICKS,
-                Text.translatable(JotaroRules.TIME_STOP_TITLE_KEY).formatted(Formatting.GOLD, Formatting.BOLD));
-        state.setTimeStopReadyTick(JotaroRules.readyTickAfterStart(started, now, state.timeStopReadyTick()));
+                Text.translatable(JotaroRules.TIME_STOP_TITLE_KEY).formatted(Formatting.GOLD, Formatting.BOLD),
+                () -> state.setTimeStopReadyTick(JotaroRules.readyTickAfterStart(true, now, state.timeStopReadyTick())));
         if (!started) {
             tell(player, Text.translatable(BUSY_KEY));
         }

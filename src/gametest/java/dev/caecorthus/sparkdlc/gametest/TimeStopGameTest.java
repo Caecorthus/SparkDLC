@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.gametest;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules;
+import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroTimeStopService;
 import dev.caecorthus.sparkdlc.timestop.TimeStopService;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
@@ -24,6 +26,7 @@ import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
+import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.ServerTickManager;
@@ -107,6 +110,37 @@ public final class TimeStopGameTest implements FabricGameTest {
             check(TimeStops.remainingTicks(owner) == 100, "100 ticks left: " + TimeStops.remainingTicks(owner));
             check(!TimeStops.start(other, 100, TITLE) && !TimeStops.start(owner, 100, TITLE),
                     "a second stop is refused while one runs");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /** A failed announcement cannot make a running stop free. / 播报失败也不能让已发动的时停免掉冷却。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFailedTitleDoesNotAllowAnImmediateSecondStop(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity owner = stage.join("cast_owner", SparkDlcRoles.jotaro(), -2.0, 0.0);
+            ServerPlayerEntity other = stage.join("cast_other", WatheRoles.KILLER, 2.0, 0.0);
+            SilentNetworkHandler recipient = (SilentNetworkHandler) other.networkHandler;
+            recipient.titleFailure = new IllegalStateException("failed to send the time stop title");
+            try {
+                JotaroTimeStopService.tryUse(owner);
+                throw new GameTestException("the simulated title failure did not fire");
+            } catch (IllegalStateException failure) {
+                if (failure != recipient.titleFailure) {
+                    throw failure;
+                }
+            }
+            recipient.titleFailure = null;
+            check(TimeStops.isActive(owner) && stage.server.getTickManager().isFrozen(), "the first stop started");
+            for (int tick = 0; tick < JotaroRules.TIME_STOP_TICKS; tick++) {
+                TimeStopService.tick(stage.server);
+            }
+            check(!TimeStops.isActive(owner), "the first stop ended");
+            JotaroTimeStopService.tryUse(owner);
+            check(!TimeStops.isActive(owner), "the caster could stop time again immediately after the failed title");
         } finally {
             stage.restore();
         }
@@ -540,6 +574,8 @@ public final class TimeStopGameTest implements FabricGameTest {
 
     /** Sends nothing; its superclass makes it the player's handler. / 不发送任何数据；其父类会把它设为该玩家的处理器。 */
     private static final class SilentNetworkHandler extends ServerPlayNetworkHandler {
+        private @Nullable IllegalStateException titleFailure;
+
         SilentNetworkHandler(ServerPlayerEntity player) {
             super(player.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), player,
                     ConnectedClientData.createDefault(player.getGameProfile(), false));
@@ -547,6 +583,9 @@ public final class TimeStopGameTest implements FabricGameTest {
 
         @Override
         public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+            if (packet instanceof TitleS2CPacket && titleFailure != null) {
+                throw titleFailure;
+            }
         }
     }
 

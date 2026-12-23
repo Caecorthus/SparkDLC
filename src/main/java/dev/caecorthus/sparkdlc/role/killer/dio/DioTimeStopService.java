@@ -97,12 +97,12 @@ public final class DioTimeStopService {
 
     private static void start(ServerPlayerEntity player, DioComponent state, long now) {
         boolean started = TimeStops.start(player, DioRules.timeStopTicks(state.uses()),
-                Text.translatable(DioRules.TIME_STOP_TITLE_KEY).formatted(Formatting.GOLD, Formatting.BOLD));
+                Text.translatable(DioRules.TIME_STOP_TITLE_KEY).formatted(Formatting.GOLD, Formatting.BOLD),
+                () -> state.recordTimeStop(now + DioRules.TIME_STOP_COOLDOWN_TICKS));
         if (!started) {
             tell(player, Text.translatable("message.sparkdlc.dio.time_stop.busy"));
             return;
         }
-        state.recordTimeStop(now + DioRules.TIME_STOP_COOLDOWN_TICKS);
         player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.ENTITY_WARDEN_SONIC_BOOM, SoundCategory.PLAYERS, 1.0F, 1.0F);
         tell(player, Text.translatable("message.sparkdlc.dio.time_stop.activate")

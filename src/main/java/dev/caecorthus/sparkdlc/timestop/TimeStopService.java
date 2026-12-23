@@ -163,6 +163,10 @@ public final class TimeStopService {
 
     /** See {@link TimeStops#start}. / 见 {@link TimeStops#start}。 */
     public static boolean start(ServerPlayerEntity owner, int ticks, Text title) {
+        return start(owner, ticks, title, () -> {});
+    }
+
+    public static boolean start(ServerPlayerEntity owner, int ticks, Text title, Runnable spend) {
         MinecraftServer server = owner.getServer();
         if (server == null || session != null || ticks <= 0 || !TimeStopRules.isAffected(owner)) {
             return false;
@@ -185,6 +189,7 @@ public final class TimeStopService {
         Session started = new Session(server, world.getRegistryKey(), owner.getUuid(), movers, ticks,
                 new int[]{ticks}, tickManager.isFrozen());
         session = started;
+        spend.run();
         for (ServerPlayerEntity player : players) {
             if (isFrozen(player)) {
                 holdStill(player);

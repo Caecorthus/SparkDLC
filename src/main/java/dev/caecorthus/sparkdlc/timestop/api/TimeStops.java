@@ -40,6 +40,14 @@ public final class TimeStops {
         return TimeStopService.start(owner, ticks, title);
     }
 
+    /**
+     * Runs the role's cost once when the stop starts, before freezing players or sending announcements. A refused
+     * request spends nothing. / 时停开始时，在冻结玩家和播报前结算一次职业消耗。请求被拒绝时不消耗。
+     */
+    public static boolean start(ServerPlayerEntity owner, int ticks, Text title, Runnable spend) {
+        return TimeStopService.start(owner, ticks, title, spend);
+    }
+
     /** Whether a time stop runs on this player's server. / 该玩家所在服务器是否正在时停。 */
     public static boolean isActive(ServerPlayerEntity anyPlayer) {
         return TimeStopService.isActive(anyPlayer);

@@ -110,8 +110,8 @@ public final class MaidSakuyaTimeStopService {
 
     private static void start(ServerPlayerEntity player, MaidSakuyaComponent state, long now) {
         boolean started = TimeStops.start(player, MaidSakuyaRules.TIME_STOP_TICKS,
-                Text.translatable(MaidSakuyaRules.TIME_STOP_TITLE_KEY).formatted(Formatting.GOLD, Formatting.BOLD));
-        state.setTimeStopReadyTick(MaidSakuyaRules.readyTickAfterStart(started, now, state.timeStopReadyTick()));
+                Text.translatable(MaidSakuyaRules.TIME_STOP_TITLE_KEY).formatted(Formatting.GOLD, Formatting.BOLD),
+                () -> state.setTimeStopReadyTick(MaidSakuyaRules.readyTickAfterStart(true, now, state.timeStopReadyTick())));
         if (!started) {
             tell(player, Text.translatable("message.sparkdlc.maid_sakuya.time_stop.busy"));
         }

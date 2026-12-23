@@ -4032,7 +4032,7 @@ Current build baseline:
   - Time stop (`DioTimeStopService`, `sparkdlc:use_dio_time_stop`, classified like the Maid Sakuya's in
     `config/payload-policy/actions.tsv`): silent refusals first (role, round, alive, swallowed, stunned, role skills
     blocked), then "busy" while any time stop runs, the cooldown, "no charges", Fear. `TimeStops.start(dio, 200 + 10
-    × uses, 「世界」)`; only a stop that started spends a charge, counts a use and sets the ready tick 300 ticks of
+    × uses, 「世界」, spend)`; only a stop that started spends a charge, counts a use and sets the ready tick 300 ticks of
     world time ahead, that is 15 s from the stop's end. The core ends a stop when its owner dies. Forced-cooldown
     store `sparkdlc:dio_time_stop` (store 49) only raises the ready tick.
   - Daylight (`DioSunlightService`): every 20 server ticks, for a living Dio of an ACTIVE round, never in a time
@@ -5251,7 +5251,7 @@ Current build baseline:
     `sparkdlc:use_maid_sakuya_time_stop` (classified like `discoverer_night_vision` in
     `config/payload-policy/actions.tsv`) is gated by `MaidSakuyaRules.timeStopVerdict` (real role, ACTIVE round,
     playing, alive and not a spectator, not swallowed, not Control Expert stunned, not role-skill blocked; then the
-    cooldown with a hint; Fear last), then asks the core `TimeStops.start(player, 100, title)` with the gold bold
+    cooldown with a hint; Fear last), then asks the core `TimeStops.start(player, 100, title, spend)` with the gold bold
     title `title.sparkdlc.maid_sakuya.timestopper`. Only a time stop that started spends the 240 s cooldown; a refused
     start (one already running) says so and costs nothing. No opening cooldown (StarRailExpress sets none; the safe
     time drops the payload). `MaidSakuyaComponent` (`sparkdlc:maid_sakuya_player`, `NEVER_COPY`, appended last in the
@@ -5573,7 +5573,7 @@ Current build baseline:
   - Time stop, 白金之星 世界 (`JotaroTimeStopService`, `JotaroComponent` = `sparkdlc:jotaro_player`, owner-synced
     ready tick, `UseJotaroTimeStopC2SPacket` = `sparkdlc:use_jotaro_time_stop`, classified like the Maid Sakuya's in
     `config/payload-policy/actions.tsv`): the Maid Sakuya's scaffold line for line. The shared ability key asks
-    `TimeStops.start(jotaro, 100, "白金之星 The World" gold bold)`; only a time stop that started spends the 240 s;
+    `TimeStops.start(jotaro, 100, "白金之星 The World" gold bold, spend)`; only a time stop that started spends the 240 s;
     another one running is refused with `message.sparkdlc.jotaro.time_stop.busy` and costs nothing. No opening
     cooldown. A Jotaro who answers for a death (`DeathCause.of`) while any time stop runs loses his freedom for the
     rest of it (`TimeStops.revokeMovement`). Forced-cooldown store 48, `sparkdlc:jotaro_time_stop`.

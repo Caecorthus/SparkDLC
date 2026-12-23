@@ -725,8 +725,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
 The time stop ("The World") is a shared service a role starts; it names no role. Ported from StarRailExpress
 (`THIRD_PARTY_NOTICES.md`, "StarRailExpress time stop") and adapted to Wathe rounds.
 
-- **Contract** `timestop.api.TimeStops`: `start(owner, ticks, title)` (refused while a stop runs, outside an ACTIVE
-  round, for a non-positive length, or when the owner is not a living participant in survival or adventure),
+- **Contract** `timestop.api.TimeStops`: `start(owner, ticks, title, spend)` runs the role's cost once as the session
+  starts, before player callbacks or broadcasts can interrupt it. The three-argument form has no cost. Both refuse
+  a request while a stop runs, outside an ACTIVE round, for a non-positive length, or when the owner is not a living
+  participant in survival or adventure. Other queries:
   `isActive`, `isFrozen`, `revokeMovement`, `grantMovement`, `remainingTicks`, `registerMoverRule`, and for a freeze
   without a time stop `registerHoldRule` / `isHeld` / `holdStill`: a player a hold rule names is refused movement,
   drop / swap, STUN-class payloads and interactions by the same server seams as a frozen one (`isHeld` = frozen or

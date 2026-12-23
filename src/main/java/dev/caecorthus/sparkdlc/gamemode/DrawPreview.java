@@ -3,8 +3,10 @@ package dev.caecorthus.sparkdlc.gamemode;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameFunctionsAccessor;
 import dev.caecorthus.sparkdlc.round.mapreset.OpeningPositions;
 import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
+import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.AutoStartComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.ScoreboardRoleSelectorComponent;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
@@ -32,6 +34,23 @@ public final class DrawPreview {
     private static @Nullable PlannedRoundTraits plannedTraits;
 
     private DrawPreview() {
+    }
+
+    /** Wathe looks up forced players only in the destination and then clears the locks, even before transfer.
+     * Wathe 只在目标世界查找强制身份的玩家，随后清空锁定，即使预抽时名单仍在大厅。 */
+    public static void assignLobbyLocks(ScoreboardRoleSelectorComponent selector, ServerWorld destination,
+                                        GameWorldComponent game, List<ServerPlayerEntity> players) {
+        if (!previewing || selector.forcedRoles.isEmpty()) {
+            return;
+        }
+        for (ServerPlayerEntity player : players) {
+            if (player.getServerWorld() != destination) {
+                Role role = selector.getForcedRoleForPlayer(player.getUuid());
+                if (role != null) {
+                    game.addRole(player, role);
+                }
+            }
+        }
     }
 
     /** Only same-world rounds read the live ready area. / 只有同世界开局才实时读取准备区。 */

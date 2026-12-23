@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.gamemode.dualselect;
 
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
 import dev.caecorthus.sparkdlc.mixin.wathe.MurderGameModeAccessor;
 import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
@@ -8,6 +9,7 @@ import com.mojang.authlib.GameProfile;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.RoleHistoryComponent;
 import dev.doctor4t.wathe.cca.ScoreboardRoleSelectorComponent;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -120,6 +122,84 @@ public final class DualSelectDraw {
             selector.forcedRoles.clear();
             forcedBefore.forEach((role, uuids) -> selector.forcedRoles.put(role, new ArrayList<>(uuids)));
         }
+    }
+
+    // Both stages travel with a swapped seat: even a displaced compensation Hunter must land after pairing.
+    // 换位时两阶段身份一起移动：即使被顶替的是补偿猎人，也必须在配对之后才发放。
+    record Seat(Role dealt, @Nullable Role compensation) {
+        Role shown() {
+            return compensation == null ? dealt : compensation;
+        }
+    }
+
+    /**
+     * A late lock takes the matching seat, not an extra seat. Move the displaced role, never its player's locks.
+     * Start from the original deal each time so withdrawing a lock also undoes its swap.
+     * 中途锁定占用对应名额，不额外加人。只换走被顶替的身份，不转移玩家的锁定。每次从原方案出发，撤锁也能撤销换位。
+     */
+    static Map<UUID, Seat> reconcile(Map<UUID, Seat> plan, List<ServerPlayerEntity> players, Map<UUID, Role> forced,
+                                     @Nullable Boarding boarding) {
+        Map<UUID, Seat> seats = plan;
+        for (ServerPlayerEntity player : players) {
+            UUID uuid = player.getUuid();
+            Role lock = forced.get(uuid);
+            Seat displaced = seats.get(uuid);
+            if (lock == null || lock == WatheRoles.NO_ROLE || displaced != null && lock == displaced.shown()) {
+                continue;
+            }
+            if (seats == plan) {
+                seats = new LinkedHashMap<>(plan);
+            }
+            UUID other = matchingSeat(players, seats, forced, boarding, lock, displaced);
+            if (other != null) {
+                if (displaced == null) {
+                    // A new arrival has no old seat to exchange. Wathe fills the vacancy.
+                    // 中途加入者没有原座位可交换，空位交给 Wathe 补齐。
+                    seats.remove(other);
+                } else {
+                    seats.put(other, displaced);
+                }
+            }
+            seats.put(uuid, new Seat(lock, null));
+        }
+        return seats;
+    }
+
+    private static @Nullable UUID matchingSeat(List<ServerPlayerEntity> players, Map<UUID, Seat> seats,
+                                               Map<UUID, Role> forced, @Nullable Boarding boarding,
+                                               Role lock, @Nullable Seat displaced) {
+        UUID substitute = null;
+        boolean changesGroup = displaced != null && !sameSeat(lock, displaced.shown());
+        if (!changesGroup && WatheRoles.VANILLA_ROLES.contains(lock)) {
+            return null;
+        }
+        Set<Role> tied = DualSelectOffers.tiedRoles();
+        for (ServerPlayerEntity player : players) {
+            UUID uuid = player.getUuid();
+            Seat seat = seats.get(uuid);
+            if (seat == null || forced.get(uuid) == seat.shown()
+                    || boarding != null && boarding.traits().carriesConscience(uuid)
+                    || WitchPlayerComponent.KEY.get(player).getForcedSkillId() != null) {
+                continue;
+            }
+            Role role = seat.shown();
+            if (role == lock) {
+                return uuid;
+            }
+            // The real draw need not iterate players in the lobby's order. / 正式发牌的玩家顺序未必与大厅相同。
+            if (changesGroup && (substitute == null || uuid.compareTo(substitute) < 0)
+                    && sameSeat(role, lock) && DualSelectOffers.isSingleSeat(role, tied)) {
+                substitute = uuid;
+            }
+        }
+        return substitute;
+    }
+
+    // Police rotation counts Savior but not Jotaro. Third factions can share a rotation category, not a seat.
+    // 警位轮换包括救世主而不包括承太郎。第三方阵营可以共用轮换分类，但不共用名额。
+    private static boolean sameSeat(Role first, Role second) {
+        return RoleHistoryComponent.categoryOf(first) == RoleHistoryComponent.categoryOf(second)
+                && SparkFactionApi.resolveBaseFaction(first).equals(SparkFactionApi.resolveBaseFaction(second));
     }
 
     /**

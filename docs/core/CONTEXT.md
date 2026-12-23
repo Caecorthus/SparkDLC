@@ -101,7 +101,11 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   hides chat in-game. Clients stay locked until the server's close sync arrives.
 - **Shared lobby and published arenas**: `round/mapreset/slime/SlimeMaps` keeps voting and countdown in the
   overworld and locks its ready-area roster at full black. The lobby asks the game modes' `SlimeRuntimeAccess.registerStartHold`
-  rules each tick with the frozen match copy's settings. `OpeningPositions` separates overlapping players before
+  rules each tick with the frozen match copy's settings. During previews `DrawPreview.assignLobbyLocks` seats
+  players still in the lobby before Wathe looks up forced players in the empty copy and clears its selector.
+  Classic boarding reconciles late locks on the shared platform; classic and dual select check again at the deal
+  (`DualSelectDraw.reconcile`). The displaced role goes to the matching seat, not an additional player.
+  `OpeningPositions` separates overlapping players before
   the lobby hold and reserves distinct entries in the play area, using room spawns or the absolute spawn first,
   then nearby standing space. If either area cannot fit the roster, the start is cancelled before transfer.
   Roomless maps keep these positions; Wathe still assigns rooms on maps that have them. The copy stays

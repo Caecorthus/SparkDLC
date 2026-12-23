@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gamemode.dualselect;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
+import dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectDraw.Seat;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.nbt.NbtCompound;
@@ -68,7 +69,8 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     private final Map<UUID, Offer> offers = new LinkedHashMap<>();
     private final Map<UUID, Integer> choices = new LinkedHashMap<>();
     private final Map<UUID, Vec3d> anchors = new LinkedHashMap<>();
-    private final Map<UUID, Role> plan = new LinkedHashMap<>();
+    private final Map<UUID, Seat> plan = new LinkedHashMap<>();
+    private Map<UUID, Seat> seats = plan;
     private @Nullable DualSelectDraw.Boarding boarding;
     private @Nullable RegistryKey<World> worldKey;
     private int lastHoldTick = Integer.MIN_VALUE;
@@ -156,10 +158,15 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
         return plan.size() == players.size() && players.stream().allMatch(player -> plan.containsKey(player.getUuid()));
     }
 
-    void replaceBoarding(Map<UUID, Role> seats, DualSelectDraw.Boarding fixed) {
+    void replaceBoarding(Map<UUID, Role> dealt, DualSelectDraw.Boarding fixed) {
         plan.clear();
-        plan.putAll(seats);
+        dealt.forEach((uuid, role) -> plan.put(uuid, new Seat(role, fixed.compensation().get(uuid))));
+        seats = plan;
         boarding = fixed;
+    }
+
+    void reconcileLocks(List<ServerPlayerEntity> players, Map<UUID, Role> forced) {
+        seats = DualSelectDraw.reconcile(plan, players, forced, boarding);
     }
 
     private void hold(ServerWorld world, Map<UUID, Vec3d> playerAnchors) {
@@ -215,7 +222,7 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     }
 
     private void resolve() {
-        offers.forEach((player, offer) -> plan.put(player, offer.finalRole(choices.getOrDefault(player, 0))));
+        offers.forEach((player, offer) -> plan.put(player, new Seat(offer.finalRole(choices.getOrDefault(player, 0)), null)));
         offers.clear();
         choices.clear();
         anchors.clear();
@@ -226,7 +233,13 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
 
     /** The planned role of a player for the real deal, or null. / 真正发牌时某名玩家的计划身份，或 null。 */
     @Nullable Role plannedRole(UUID player) {
-        return phase == Phase.READY ? plan.get(player) : null;
+        Seat seat = seats.get(player);
+        return phase == Phase.READY && seat != null ? seat.dealt() : null;
+    }
+
+    @Nullable Role compensationRole(UUID player) {
+        Seat seat = seats.get(player);
+        return seat == null ? null : seat.compensation();
     }
 
     void reset() {
@@ -235,6 +248,7 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
         choices.clear();
         anchors.clear();
         plan.clear();
+        seats = plan;
         boarding = null;
         worldKey = null;
         phase = Phase.IDLE;
@@ -250,9 +264,9 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
 
     private List<Identifier> idsFor(UUID player) {
         if (phase == Phase.BOARDING && boarding != null) {
-            Role role = boarding.compensation().getOrDefault(player, plan.get(player));
-            return role == null ? List.of() : List.of(SparkTraitsApi.previewFaction(
-                    SparkFactionApi.resolveBaseFaction(role), boarding.traits().shownTraitsOf(player)));
+            Seat seat = seats.get(player);
+            return seat == null ? List.of() : List.of(SparkTraitsApi.previewFaction(
+                    SparkFactionApi.resolveBaseFaction(seat.shown()), boarding.traits().shownTraitsOf(player)));
         }
         Offer offer = phase == Phase.CHOOSING ? offers.get(player) : null;
         return offer == null ? List.of() : offer.ids();

@@ -8,6 +8,7 @@ import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.ScoreboardRoleSelectorComponent;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -119,7 +120,14 @@ public final class DualSelectService {
             return;
         }
         List<ServerPlayerEntity> players = DrawPreview.readyPlayers(world, roster);
-        if (players.isEmpty() || pick.matchesRoster(players)) {
+        if (players.isEmpty()) {
+            return;
+        }
+        if (pick.matchesRoster(players)) {
+            Map<UUID, Role> forced = new LinkedHashMap<>();
+            ScoreboardRoleSelectorComponent.KEY.get(world.getScoreboard()).forcedRoles.forEach((role, uuids) ->
+                    uuids.forEach(uuid -> forced.put(uuid, role)));
+            pick.reconcileLocks(players, forced);
             return;
         }
         DualSelectDraw.Deal deal = DualSelectDraw.preview(world, game, players);
@@ -164,9 +172,15 @@ public final class DualSelectService {
             pick.reset();
             return;
         }
+        // A lock can still change after the last sync. Only Wathe's forced seats are occupied at this point.
+        // 最后一次同步之后仍可能改锁。此刻身份表里只有 Wathe 的强制身份。
+        pick.reconcileLocks(players, game.getRoles());
         for (ServerPlayerEntity player : players) {
+            if (game.hasAnyRole(player)) {
+                continue;
+            }
             Role role = pick.plannedRole(player.getUuid());
-            if (role != null && !game.hasAnyRole(player)) {
+            if (role != null) {
                 game.addRole(player, role);
             }
         }
@@ -189,7 +203,7 @@ public final class DualSelectService {
         DualSelectDraw.Boarding boarding = pick.boarding();
         for (ServerPlayerEntity player : players) {
             UUID uuid = player.getUuid();
-            Role role = boarding.compensation().get(uuid);
+            Role role = pick.compensationRole(uuid);
             if (role != null && !forced.contains(uuid)) {
                 game.addRole(player, role);
             }

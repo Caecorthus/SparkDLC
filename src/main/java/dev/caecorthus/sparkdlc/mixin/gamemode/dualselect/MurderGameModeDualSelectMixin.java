@@ -42,6 +42,7 @@ public abstract class MurderGameModeDualSelectMixin {
     private static void sparkdlc$dealPickedRoles(ScoreboardRoleSelectorComponent selector, ServerWorld world,
                                                  GameWorldComponent game, List<ServerPlayerEntity> players,
                                                  Operation<Void> original) {
+        DrawPreview.assignLobbyLocks(selector, world, game, players);
         original.call(selector, world, game, players);
         DualSelectService.dealPickedRoles(world, game, players);
     }

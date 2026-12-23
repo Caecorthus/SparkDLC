@@ -124,10 +124,11 @@ final class DualSelectOffers {
         return (category == FactionCategory.CIVILIAN
                 || category == FactionCategory.KILLER
                 || category == FactionCategory.NEUTRAL)
-                && !PoliceRoles.contains(role)
-                && Math.max(1, role.getSpawnGroupSize()) == 1
-                && Math.max(1, role.getSlotCost()) == 1
-                && !tied.contains(role);
+                && !PoliceRoles.contains(role) && isSingleSeat(role, tied);
+    }
+
+    static boolean isSingleSeat(Role role, Set<Role> tied) {
+        return role.getSpawnGroupSize() <= 1 && role.getSlotCost() <= 1 && !tied.contains(role);
     }
 
     private static Group groupOf(Role role) {
@@ -145,7 +146,7 @@ final class DualSelectOffers {
      * 身份），尽管它的 Wathe 阵营是中立；迪奥总会带来一名承太郎，承太郎只作为迪奥的搭档存在
      * （{@code DioJotaroPairingService}），换入或换出其中任何一个都会留下半对搭档。
      */
-    private static Set<Role> tiedRoles() {
+    static Set<Role> tiedRoles() {
         return Set.of(
                 SparkDlcRoles.hunter(),
                 SparkDlcRoles.orthopedist(),

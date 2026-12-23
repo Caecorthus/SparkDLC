@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.faction.api.PoliceRoles;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
 import dev.caecorthus.sparkdlc.mixin.wathe.MurderGameModeAccessor;
+import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
@@ -23,6 +24,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.RoleHistoryComponent;
 import dev.doctor4t.wathe.cca.ScoreboardRoleSelectorComponent;
+import dev.doctor4t.wathe.game.rotation.RoleCategory;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
@@ -38,6 +40,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
 import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -194,6 +197,118 @@ public final class DualSelectGameTest implements FabricGameTest {
                 require(table.pick.phase() == DualRoleSelectionComponent.Phase.IDLE
                                 && viewFor(table, kind).localBoardingFaction() == null,
                         "the real deal ends the boarding display");
+            } finally {
+                traits.clearPendingTraits();
+                table.traits.setTraitEnabled(TraitIds.CONSCIENCE, enabled);
+            }
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void lobbyLocksDecideBoardingAndConscienceBeforeTransfer(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.game.setGameMode(WatheGameModes.MURDER);
+            table.traits.setTraitSlotRollChance(0.0F);
+            List<ServerPlayerEntity> players = table.add(18);
+            ServerPlayerEntity kind = players.getFirst();
+            ServerPlayerEntity savior = players.get(1);
+            table.selector.addForcedRole(WatheRoles.KILLER, kind.getUuid());
+            table.selector.addForcedRole(SparkDlcRoles.savior(), savior.getUuid());
+            TraitPlayerComponent traits = TraitPlayerComponent.KEY.get(kind);
+            boolean enabled = table.traits.isTraitEnabled(TraitIds.CONSCIENCE);
+            ServerWorld lobby = table.world.getServer().getWorld(World.NETHER);
+            try {
+                table.traits.setTraitEnabled(TraitIds.CONSCIENCE, true);
+                traits.addPendingTrait(TraitIds.CONSCIENCE);
+                for (ServerPlayerEntity player : players) {
+                    player.teleport(lobby, player.getX(), 70, player.getZ(), 0, 0);
+                }
+                require(SlimeRuntimeAccess.holdsStart(table.world, players), "the lobby holds the start before transfer");
+                require(FactionIds.CIVILIAN.equals(viewFor(table, kind).localBoardingFaction())
+                                && FactionIds.CIVILIAN.equals(viewFor(table, savior).localBoardingFaction()),
+                        "the Conscience killer and the Savior both board as civilians");
+                countDownToReady(table.pick, table);
+                require(table.pick.plannedRole(kind.getUuid()) == WatheRoles.KILLER
+                                && table.pick.plannedRole(savior.getUuid()) == SparkDlcRoles.savior()
+                                && table.pick.boarding().compensation().size() == 1 && traits.hasPendingTrait(TraitIds.CONSCIENCE),
+                        "the preview honors both lobby locks and makes up for Conscience without consuming it");
+                for (ServerPlayerEntity player : players) {
+                    player.teleport(table.world, player.getX(), table.anchor.getY(), player.getZ(), 0, 0);
+                }
+                MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
+                require(table.game.getRole(savior) == SparkDlcRoles.savior() && table.game.getRole(kind) == WatheRoles.KILLER
+                                && traits.hasActiveTrait(TraitIds.CONSCIENCE) && !traits.hasPendingTrait(TraitIds.CONSCIENCE),
+                        "the real deal commits both locks and Conscience");
+            } finally {
+                traits.clearPendingTraits();
+                table.traits.setTraitEnabled(TraitIds.CONSCIENCE, enabled);
+            }
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void lateSaviorLockDoesNotTradeAKillerForAnExtraPoliceSeat(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.game.setGameMode(WatheGameModes.MURDER);
+            table.traits.setTraitSlotRollChance(0.0F);
+            List<ServerPlayerEntity> players = table.add(18);
+            int killers = table.game.getKillerDividend();
+            int police = table.game.getVigilanteDividend();
+            try {
+                table.game.setKillerDividend(6);
+                table.game.setVigilanteDividend(7);
+                for (ServerPlayerEntity player : players.subList(0, 3)) {
+                    table.selector.addForcedRole(WatheRoles.KILLER, player.getUuid());
+                }
+                table.ready();
+                require(DualSelectService.holdStart(table.world), "ordinary murder boards before the deal");
+                ServerPlayerEntity changed = players.getFirst();
+                require(FactionIds.KILLER.equals(viewFor(table, changed).localBoardingFaction()), "boards as a killer");
+                table.selector.removeForcedRole(changed.getUuid());
+                table.selector.addForcedRole(SparkDlcRoles.savior(), changed.getUuid());
+                countDownToReady(table.pick, table);
+                MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
+                List<RoleCategory> seats = players.stream().map(table.game::getRole).map(RoleHistoryComponent::categoryOf).toList();
+                require(table.game.getRole(changed) == SparkDlcRoles.savior()
+                                && seats.stream().filter(seat -> seat == RoleCategory.KILLER).count() == 3
+                                && seats.stream().filter(seat -> seat == RoleCategory.VIGILANTE).count() == 2,
+                        "the late Savior takes one of two police seats, leaving three killers: " + seats);
+            } finally {
+                table.game.setKillerDividend(killers);
+                table.game.setVigilanteDividend(police);
+            }
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void lockingTheCompensationPlayerStillMakesUpForConscience(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.game.setGameMode(WatheGameModes.MURDER);
+            table.traits.setTraitSlotRollChance(0.0F);
+            List<ServerPlayerEntity> players = table.add(18);
+            ServerPlayerEntity kind = players.getFirst();
+            table.selector.addForcedRole(WatheRoles.KILLER, kind.getUuid());
+            TraitPlayerComponent traits = TraitPlayerComponent.KEY.get(kind);
+            boolean enabled = table.traits.isTraitEnabled(TraitIds.CONSCIENCE);
+            try {
+                table.traits.setTraitEnabled(TraitIds.CONSCIENCE, true);
+                traits.addPendingTrait(TraitIds.CONSCIENCE);
+                table.ready();
+                require(DualSelectService.holdStart(table.world), "ordinary murder boards before the deal");
+                UUID extra = table.pick.boarding().compensation().keySet().iterator().next();
+                table.selector.addForcedRole(SparkDlcRoles.savior(), extra);
+                table.advance(DrawPreview.ENTRANCE_TICKS - 1);
+                require(DualSelectService.holdStart(table.world), "the common platform keeps the opening held");
+                long shown = players.stream().filter(player ->
+                        FactionIds.KILLER.equals(viewFor(table, player).localBoardingFaction())).count();
+                countDownToReady(table.pick, table);
+                int dealt = MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
+                require(table.game.getRoles().get(extra) == SparkDlcRoles.savior() && traits.hasActiveTrait(TraitIds.CONSCIENCE)
+                                && shown == players.size() / table.game.getKillerDividend() && dealt == shown,
+                        "the platform and the real deal still have all public killers: " + shown + " / " + dealt);
             } finally {
                 traits.clearPendingTraits();
                 table.traits.setTraitEnabled(TraitIds.CONSCIENCE, enabled);
@@ -704,7 +819,7 @@ public final class DualSelectGameTest implements FabricGameTest {
                 WitchPlayerComponent.KEY.get(player).clearForcedSkill();
             }
             for (ServerPlayerEntity player : connected) {
-                world.removePlayer(player, Entity.RemovalReason.DISCARDED);
+                player.getServerWorld().removePlayer(player, Entity.RemovalReason.DISCARDED);
             }
             game.getRoles().clear();
             game.getRoles().putAll(previousRoles);

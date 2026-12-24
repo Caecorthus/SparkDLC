@@ -3,10 +3,7 @@ package dev.caecorthus.sparkdlc.gametest;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
-import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffLockRules;
 import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffLockpickC2SPacket;
-import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffLockpickS2CPacket;
-import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffLockpickService;
 import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsRules;
 import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService;
@@ -46,7 +43,6 @@ import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.c2s.play.ClickSlotC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
-import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.UpdateSelectedSlotS2CPacket;
 import net.minecraft.screen.slot.SlotActionType;
@@ -76,16 +72,14 @@ import java.util.UUID;
 
 /**
  * The Handcuffs (手铐, owner 2026-12-16): an item of no role that locks the hands of the player it is used on, the
- * empty-hand take-off of Team Jiahao and the police roles, the wearer's lock-picking game, the shop row and the
- * cleanup. The server's real packet handlers, callbacks and the lock-pick receiver are driven; the lock's clock is
- * run by hand ({@code HandcuffLockpickService.tick}), so a whole attempt fits in one server task.
+ * empty-hand take-off of Team Jiahao and the police roles, the wearer's escape, the shop row and the cleanup.
+ * The server's real packet handlers and callbacks are driven; the clock is run by hand ({@code HandcuffsService.tick}).
  *
  * <p>The harness is that of {@code DecreeHandsGameTest}: real server players that never join, one server task per
  * test and a {@code finally} that puts every global back.</p>
  *
- * 手铐（所有者 2026-12-16）：不属于任何职业、锁住被使用者双手的物品，嘉豪阵营与警职的空手取下，佩戴者的开锁小游戏，商店条目与清理。
- * 测试驱动服务端真实的数据包处理方法、回调与开锁接收器；锁的计时由手动调用（{@code HandcuffLockpickService.tick}），因此一整次尝试
- * 可以放进一个服务器任务。
+ * 手铐（所有者 2026-12-16）：不属于任何职业、锁住被使用者双手的物品，嘉豪阵营与警职的空手取下，佩戴者挣脱，商店条目与清理。
+ * 测试驱动服务端真实的数据包处理方法与回调，手动调用 {@code HandcuffsService.tick} 计时。
  *
  * <p>测试支架沿用 {@code DecreeHandsGameTest}：从未加入的真实服务端玩家，每个测试一个服务器任务，并在 {@code finally} 中恢复所有全局
  * 状态。</p>
@@ -207,6 +201,32 @@ public final class HandcuffsGameTest implements FabricGameTest {
             check(!Handcuffs.isCuffed(civilian) && heard.contains(HandcuffsService.SNAPPED_KEY),
                     "becoming a Lone Walker snaps existing cuffs: " + heard);
         } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void onlyFinalMomentLooseEndsAreImmuneAmongLooseEnds(TestContext context) {
+        Stage stage = new Stage(context);
+        TraitWorldComponent traits = TraitWorldComponent.KEY.get(stage.world);
+        try {
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity user = stage.join("he_user", WatheRoles.KILLER, 0.0, 0.0, heard);
+            ServerPlayerEntity target = stage.join("he_target", WatheRoles.LOOSE_END, 2.0, 0.0, null);
+            traits.setFinalMomentActive(true);
+            check(HandcuffsService.cuff(user, target), "a regular Loose End can still be cuffed");
+            traits.markFinalMomentLooseEnd(target.getUuid());
+            HandcuffsService.tick(stage.world.getServer());
+            check(!Handcuffs.isCuffed(target), "conversion breaks existing cuffs");
+
+            waitForCuffs(user);
+            hold(user, new ItemStack(SparkDlcItems.handcuffs()));
+            check(!user.interact((Entity) target, Hand.MAIN_HAND).isAccepted() && !Handcuffs.isCuffed(target)
+                    && user.getMainHandStack().getCount() == 1 && heard.contains(HandcuffsService.UNAVAILABLE_KEY),
+                    "the Final Moment Loose End cannot be cuffed and the user keeps the pair: " + heard);
+        } finally {
+            traits.setFinalMomentActive(false);
             stage.restore();
         }
         context.complete();
@@ -349,151 +369,71 @@ public final class HandcuffsGameTest implements FabricGameTest {
         context.complete();
     }
 
-    /** Five set pins break the cuffs; no item comes back. */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void fiveSetPinsBreakTheCuffs(TestContext context) {
+    public void threeSecondsOfSneakingAndHoldingUseBreakTheCuffs(TestContext context) {
         Stage stage = new Stage(context);
         try {
             List<String> heard = new ArrayList<>();
             ServerPlayerEntity user = stage.join("hb_user", WatheRoles.CIVILIAN, 0.0, 0.0, null);
             ServerPlayerEntity wearer = stage.join("hb_wearer", WatheRoles.CIVILIAN, 2.0, 0.0, heard);
-
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.open());
-            check(lockStates(wearer).isEmpty(), "free hands have no lock to pick");
-
             check(HandcuffsService.cuff(user, wearer), "the cuffs go on");
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.open());
-            HandcuffLockpickS2CPacket state = lockState(wearer);
-            check(state.status() == HandcuffLockpickS2CPacket.PLAYING && state.pin() == 0 && state.strikes() == 0,
-                    "the attempt opens on the first pin: " + state);
-            for (int pin = 0; pin < HandcuffLockRules.PINS; pin++) {
-                check(state.status() == HandcuffLockpickS2CPacket.PLAYING && state.pin() == pin
-                        && Handcuffs.isCuffed(wearer), "pin " + pin + " is being picked: " + state);
-                int tick = stage.runLockUntil(state, true);
-                HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.pick(state.session(), tick));
-                state = lockState(wearer);
-                check(state.lastPickSet(), "a click inside the notch sets pin " + pin + ": " + state);
-            }
-            check(state.status() == HandcuffLockpickS2CPacket.SOLVED && !Handcuffs.isCuffed(wearer),
-                    "the fifth pin breaks the cuffs: " + state);
-            check(count(wearer, SparkDlcItems.handcuffs()) == 0 && count(user, SparkDlcItems.handcuffs()) == 0
-                    && heard.contains(HandcuffsService.BROKEN_KEY), "and the cuffs are gone: " + heard);
+            wearer.setSneaking(true);
+            stage.holdUse(wearer, 3 * 20 - 1);
+            check(Handcuffs.isCuffed(wearer), "the cuffs stay on through tick 59");
+            HandcuffsService.tick(stage.world.getServer());
+            check(!Handcuffs.isCuffed(wearer) && heard.contains(HandcuffsService.BROKEN_KEY)
+                    && count(wearer, SparkDlcItems.handcuffs()) == 0, "tick 60 breaks the cuffs without a refund");
         } finally {
             stage.restore();
         }
         context.complete();
     }
 
-    /** Three misses in a row fail the attempt; the cuffs stay and a new attempt may follow at once. */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void threeMissesFailTheAttempt(TestContext context) {
+    public void releasingUseOrStandingRestartsTheEscape(TestContext context) {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity user = stage.join("hm_user", WatheRoles.CIVILIAN, 0.0, 0.0, null);
             ServerPlayerEntity wearer = stage.join("hm_wearer", WatheRoles.CIVILIAN, 2.0, 0.0, null);
             check(HandcuffsService.cuff(user, wearer), "the cuffs go on");
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.open());
-            HandcuffLockpickS2CPacket state = lockState(wearer);
-            int session = state.session();
-            for (int miss = 1; miss <= HandcuffLockRules.MAX_STRIKES; miss++) {
-                int tick = stage.runLockUntil(state, false);
-                HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.pick(session, tick));
-                state = lockState(wearer);
-                check(state.strikes() == miss && state.pin() == 0 && !state.lastPickSet(),
-                        "miss " + miss + " is a strike: " + state);
-                check((state.status() == HandcuffLockpickS2CPacket.FAILED) == (miss == HandcuffLockRules.MAX_STRIKES),
-                        "only the third miss fails the attempt: " + state);
-            }
-            check(Handcuffs.isCuffed(wearer), "the cuffs stay on");
-
-            int answers = lockStates(wearer).size();
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.pick(session, 0));
-            check(lockStates(wearer).size() == answers, "the failed attempt judges no more clicks");
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.open());
-            state = lockState(wearer);
-            check(state.status() == HandcuffLockpickS2CPacket.PLAYING && state.session() != session
-                    && state.strikes() == 0, "a new attempt may follow at once: " + state);
+            wearer.setSneaking(true);
+            stage.holdUse(wearer, 2 * 20);
+            HandcuffsService.receive(wearer, HandcuffLockpickC2SPacket.holding(false));
+            stage.holdUse(wearer, 2 * 20);
+            check(Handcuffs.isCuffed(wearer), "letting go of use loses the first two seconds");
+            wearer.setSneaking(false);
+            stage.holdUse(wearer, 3 * 20);
+            wearer.setSneaking(true);
+            stage.holdUse(wearer, 2 * 20);
+            check(Handcuffs.isCuffed(wearer), "standing resets the hold even without a release packet");
         } finally {
             stage.restore();
         }
         context.complete();
     }
 
-    /** A click is judged where the wearer saw the pick, at most ten ticks behind the server's clock. */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void aClickIsJudgedAtMostTenTicksBack(TestContext context) {
+    public void aBurstOfPacketsCannotReplaceAHold(TestContext context) {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity user = stage.join("hj_user", WatheRoles.CIVILIAN, 0.0, 0.0, null);
             ServerPlayerEntity wearer = stage.join("hj_wearer", WatheRoles.CIVILIAN, 2.0, 0.0, null);
             check(HandcuffsService.cuff(user, wearer), "the cuffs go on");
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.open());
-
-            HandcuffLockpickS2CPacket state = lockState(wearer);
-            int lastInNotch = stage.runLockToLastTickInNotch(state);
-            stage.runLock(HandcuffLockRules.MAX_CLAIMED_LAG_TICKS);
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.pick(state.session(), lastInNotch));
-            state = lockState(wearer);
-            check(state.lastPickSet() && state.pin() == 1, "a click ten ticks old is judged where it was made: " + state);
-
-            lastInNotch = stage.runLockToLastTickInNotch(state);
-            stage.runLock(HandcuffLockRules.MAX_CLAIMED_LAG_TICKS + 1);
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.pick(state.session(), lastInNotch));
-            state = lockState(wearer);
-            check(!state.lastPickSet() && state.pin() == 1 && state.strikes() == 1,
-                    "a click eleven ticks old is judged ten ticks back, past the notch: " + state);
+            wearer.setSneaking(true);
+            for (int i = 0; i < 3 * 20; i++) {
+                HandcuffsService.receive(wearer, new HandcuffLockpickC2SPacket(HandcuffLockpickC2SPacket.HOLD,
+                        0, Integer.MAX_VALUE));
+            }
+            for (int i = 0; i < 3 * 20; i++) {
+                HandcuffsService.tick(stage.world.getServer());
+            }
+            check(Handcuffs.isCuffed(wearer), "only a sustained hold advances the server clock to completion");
         } finally {
             stage.restore();
         }
         context.complete();
     }
 
-    /**
-     * A stale click or close never touches the running attempt, a second click in one tick is answered unjudged, and a
-     * claimed tick far in the past is judged ten ticks back.
-     */
-    @GameTest(templateName = EMPTY_STRUCTURE)
-    public void staleAndRepeatedLockClicksAreHeldOff(TestContext context) {
-        Stage stage = new Stage(context);
-        try {
-            ServerPlayerEntity user = stage.join("hr2_user", WatheRoles.CIVILIAN, 0.0, 0.0, null);
-            ServerPlayerEntity wearer = stage.join("hr2_wearer", WatheRoles.CIVILIAN, 2.0, 0.0, null);
-            check(HandcuffsService.cuff(user, wearer), "the cuffs go on");
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.open());
-            int old = lockState(wearer).session();
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.open());
-            HandcuffLockpickS2CPacket state = lockState(wearer);
-            check(state.session() != old, "a second open starts a new attempt: " + state);
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.close(old));
-
-            int answers = lockStates(wearer).size();
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.pick(old, 0));
-            check(lockStates(wearer).size() == answers, "a click on the old attempt is dropped");
-            int tick = stage.runLockUntil(state, false);
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.pick(state.session(), tick));
-            state = lockState(wearer);
-            check(state.status() == HandcuffLockpickS2CPacket.PLAYING && state.strikes() == 1,
-                    "the closing of the old screen left the new attempt running: " + state);
-
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.pick(state.session(), tick));
-            HandcuffLockpickS2CPacket again = lockState(wearer);
-            check(lockStates(wearer).size() == answers + 2 && again.status() == HandcuffLockpickS2CPacket.PLAYING
-                    && again.pin() == state.pin() && again.strikes() == state.strikes() && !again.lastPickSet(),
-                    "a second click in the same tick is answered and not judged: " + again);
-
-            stage.runLock(1);
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.pick(state.session(), Integer.MIN_VALUE));
-            HandcuffLockpickS2CPacket judged = lockState(wearer);
-            boolean expected = inNotch(again, judged.elapsed() - HandcuffLockRules.MAX_CLAIMED_LAG_TICKS);
-            check(judged.lastPickSet() == expected && (expected ? judged.pin() == 1 : judged.strikes() == 2),
-                    "a claim from long ago is judged ten ticks back: " + judged);
-        } finally {
-            stage.restore();
-        }
-        context.complete();
-    }
-
-    /** A pair put on in the tick the last one came off ends the attempt on the old pair; its pins open nothing. */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aNewPairEndsTheAttemptOnTheOldOne(TestContext context) {
         Stage stage = new Stage(context);
@@ -503,18 +443,13 @@ public final class HandcuffsGameTest implements FabricGameTest {
             ServerPlayerEntity wearer = stage.join("hn_wearer", WatheRoles.CIVILIAN, 2.0, 0.0, null);
             check(HandcuffsService.cuff(user, wearer), "the cuffs go on");
             waitForCuffs(user);
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.open());
-            HandcuffLockpickS2CPacket state = lockState(wearer);
-
+            wearer.setSneaking(true);
+            stage.holdUse(wearer, 3 * 20 - 1);
             check(clicks(officer, wearer) == ActionResult.SUCCESS && !Handcuffs.isCuffed(wearer),
                     "the police role takes the cuffs off");
             check(HandcuffsService.cuff(user, wearer), "and a second pair goes on in the same tick");
-            check(lockState(wearer).status() == HandcuffLockpickS2CPacket.CLOSED,
-                    "the attempt on the old pair ends: " + lockState(wearer));
-            int tick = stage.runLockUntil(state, true);
-            HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.pick(state.session(), tick));
-            check(Handcuffs.isCuffed(wearer)
-                    && lockState(wearer).status() == HandcuffLockpickS2CPacket.CLOSED, "its clicks open nothing");
+            stage.holdUse(wearer, 1);
+            check(Handcuffs.isCuffed(wearer), "the new pair inherits no progress");
         } finally {
             stage.restore();
         }
@@ -717,29 +652,6 @@ public final class HandcuffsGameTest implements FabricGameTest {
         return ((ListeningNetworkHandler) player.networkHandler).sent;
     }
 
-    /** Every lock state the player was sent but the clock, oldest first. / 除时钟外发给该玩家的所有开锁状态，按时间顺序。 */
-    private static List<HandcuffLockpickS2CPacket> lockStates(ServerPlayerEntity player) {
-        List<HandcuffLockpickS2CPacket> states = new ArrayList<>();
-        for (Packet<?> packet : sent(player)) {
-            if (packet instanceof CustomPayloadS2CPacket custom
-                    && custom.payload() instanceof HandcuffLockpickS2CPacket state
-                    && state.status() != HandcuffLockpickS2CPacket.CLOCK) {
-                states.add(state);
-            }
-        }
-        return states;
-    }
-
-    private static HandcuffLockpickS2CPacket lockState(ServerPlayerEntity player) {
-        List<HandcuffLockpickS2CPacket> states = lockStates(player);
-        check(!states.isEmpty(), "the player was sent a lock state");
-        return states.get(states.size() - 1);
-    }
-
-    private static boolean inNotch(HandcuffLockpickS2CPacket pin, int tick) {
-        return HandcuffLockRules.sets(HandcuffLockRules.position(tick, pin.speed()), pin.target(), pin.width());
-    }
-
     /**
      * One faked running round and its cast. Everything it changes is put back in {@link #restore}.
      * 一场伪造的进行中对局及其参与者。它改动的一切都在 {@link #restore} 中恢复。
@@ -781,37 +693,13 @@ public final class HandcuffsGameTest implements FabricGameTest {
             return player;
         }
 
-        /** Runs the lock's clock, as the end of {@code ticks} server ticks does. / 像 {@code ticks} 个服务端刻末那样推进锁的计时。 */
-        void runLock(int ticks) {
+        void holdUse(ServerPlayerEntity wearer, int ticks) {
             for (int i = 0; i < ticks; i++) {
-                HandcuffLockpickService.tick(world.getServer());
+                if (i % HandcuffsRules.HOLD_INTERVAL_TICKS == 0) {
+                    HandcuffsService.receive(wearer, HandcuffLockpickC2SPacket.holding(true));
+                }
+                HandcuffsService.tick(world.getServer());
             }
-        }
-
-        /**
-         * Runs the clock, at least one tick, until the pick of the pin in {@code state} is inside its notch (or
-         * outside it); returns the attempt's tick then.
-         * 推进计时（至少一刻），直到 {@code state} 中那个弹子的拨片位于缺口之内（或之外）；返回此时尝试所处的刻。
-         */
-        int runLockUntil(HandcuffLockpickS2CPacket state, boolean inside) {
-            int tick = state.elapsed();
-            do {
-                runLock(1);
-                tick++;
-                check(tick - state.elapsed() < 2 * HandcuffLockRules.CYCLE_TICKS_PER_SPEED * HandcuffLockRules.MAX_SPEED,
-                        "the pick passes the notch within two cycles: " + state);
-            } while (inNotch(state, tick) != inside);
-            return tick;
-        }
-
-        /** As {@link #runLockUntil}, to the last tick of a pass through the notch. / 同 {@link #runLockUntil}，停在一次经过缺口的最后一刻。 */
-        int runLockToLastTickInNotch(HandcuffLockpickS2CPacket state) {
-            int tick = runLockUntil(state, true);
-            while (inNotch(state, tick + 1)) {
-                runLock(1);
-                tick++;
-            }
-            return tick;
         }
 
         Box area() {
@@ -821,9 +709,6 @@ public final class HandcuffsGameTest implements FabricGameTest {
         void restore() {
             for (ServerPlayerEntity player : cast) {
                 UUID uuid = player.getUuid();
-                for (HandcuffLockpickS2CPacket state : lockStates(player)) {
-                    HandcuffLockpickService.receive(player, HandcuffLockpickC2SPacket.close(state.session()));
-                }
                 HandcuffsService.clear(player);
                 PlayerPsychoComponent.KEY.get(player).setPsychoTicks(0);
                 world.getEntitiesByClass(PlayerBodyEntity.class, area(),

@@ -4,9 +4,13 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.item.handcuffs.HandcuffsInputRules.Key;
 import dev.caecorthus.sparkdlc.client.mixin.input.SelectedSlotFlushInvoker;
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffLockpickC2SPacket;
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffLockpickS2CPacket;
 import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsRules;
 import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -29,7 +33,7 @@ import org.jetbrains.annotations.Nullable;
  * is covered), pick-item, swap-hands and drop read as released, and a queued press is consumed, not replayed when the
  * cuffs come off. Every reader of those keys sees the same answer: vanilla's {@code handleInputEvents}, the left-click
  * weapons that wrap its {@code wasPressed} calls, and the features that poll {@code isPressed} themselves (sabotage
- * channels, the CQCM mask). A use press is seen here before it is hidden: sneaking asks for a lock-picking attempt,
+ * channels, the CQCM mask). The use key is sampled before it is hidden: sneaking and holding it starts an escape,
  * standing shows the hint.
  *
  * <p>An item in use when the cuffs go on is put down each tick before vanilla reads the keys, by
@@ -42,7 +46,7 @@ import org.jetbrains.annotations.Nullable;
  * 被铐本地玩家的双手（{@link HandcuffsInputRules}），位于 {@code HandcuffsKeyBindingMixin} 之后：攻击键、使用键、九个快捷栏数字键
  * （快捷栏轮盘把选择以按下一次数字键的形式交给原版，因此同样受约束）、选取物品、换手与丢弃读作未按下，排队的按下被消耗，手铐取下
  * 时不会补发。读取这些按键的各处看到的是同一个答案：原版的 {@code handleInputEvents}、包装其 {@code wasPressed} 调用的左键武器，
- * 以及自行查询 {@code isPressed} 的功能（破坏引导、CQCM 面具）。使用键的按下在被隐藏之前先在这里被看到：潜行时请求一次开锁尝试，
+ * 以及自行查询 {@code isPressed} 的功能（破坏引导、CQCM 面具）。在使用键被隐藏之前读取它：蹲下按住使用键挣脱，
  * 站立时显示提示。
  *
  * <p>戴上手铐时正在使用的物品，会在每刻原版读取按键之前被放下，用的是 {@code clearActiveItem} 而绝不是 {@code stopUsingItem}：
@@ -59,11 +63,10 @@ public final class HandcuffsInputClient {
      */
     private static final Identifier CLICK_GUARD_PHASE = SparkDLC.id("handcuffs_click_guard");
     private static final int NO_TARGET = -1;
-    /**
-     * The use key is down since a press this class answered; cleared when the key reads as up.
-     * 使用键自本类处理过的一次按下起一直按着；读到按键松开时清除。
-     */
     private static boolean useHeld;
+    private static int escapeTicks;
+    /** Do not fire a held weapon as the cuffs break. / 挣脱时不能让按住的右键触发武器。 */
+    private static boolean consumeUntilRelease;
     private static int hintCooldownTicks;
     /** The use key was pressed (not repeated) this tick. / 本刻按下了使用键（而非按住重复）。 */
     private static boolean freshUse;
@@ -75,7 +78,15 @@ public final class HandcuffsInputClient {
     }
 
     static void register() {
+        ClientPlayNetworking.registerGlobalReceiver(HandcuffLockpickS2CPacket.ID, (packet, context) -> {
+            ClientPlayerEntity player = context.player();
+            if (packet.status() == HandcuffLockpickS2CPacket.CLOCK && escapeTicks > 0 && Handcuffs.isCuffed(player)) {
+                int seconds = (HandcuffsRules.ESCAPE_TICKS - packet.elapsed()) / 20;
+                player.sendMessage(Text.translatable("message.sparkdlc.handcuffs.escaping", seconds), true);
+            }
+        });
         ClientTickEvents.START_CLIENT_TICK.register(HandcuffsInputClient::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(HandcuffsInputClient::tickEscape);
         UseEntityCallback.EVENT.addPhaseOrdering(CLICK_GUARD_PHASE, HandcuffsService.TAKE_OFF_PHASE);
         UseEntityCallback.EVENT.register(CLICK_GUARD_PHASE, HandcuffsInputClient::guardClick);
     }
@@ -116,12 +127,19 @@ public final class HandcuffsInputClient {
      */
     public static boolean held(KeyBinding key, boolean pressed) {
         if (!pressed) {
-            if (useHeld && key == MinecraftClient.getInstance().options.useKey) {
-                useHeld = false;
+            if (consumeUntilRelease && key == MinecraftClient.getInstance().options.useKey) {
+                consumeUntilRelease = false;
             }
             return false;
         }
         MinecraftClient client = MinecraftClient.getInstance();
+        if (key == client.options.useKey) {
+            if (Handcuffs.isCuffed(client.player)) {
+                useHeld = true;
+                return false;
+            }
+            return !consumeUntilRelease;
+        }
         return !Handcuffs.isCuffed(client.player) || !HandcuffsInputRules.releases(kind(client.options, key));
     }
 
@@ -138,24 +156,39 @@ public final class HandcuffsInputClient {
             freshUse = true;
             heldTarget = NO_TARGET;
         }
-        ClientPlayerEntity player = client.player;
-        if (!Handcuffs.isCuffed(player)) {
-            return true;
+        if (consumeUntilRelease && key == client.options.useKey) {
+            return false;
         }
-        Key kind = kind(client.options, key);
-        if (kind == Key.USE) {
-            answerUsePress(client, player);
-        }
-        return !HandcuffsInputRules.releases(kind);
+        return !Handcuffs.isCuffed(client.player) || !HandcuffsInputRules.releases(kind(client.options, key));
     }
 
-    private static void answerUsePress(MinecraftClient client, ClientPlayerEntity player) {
-        HandcuffsInputRules.UsePress press = HandcuffsInputRules.usePress(useHeld, client.currentScreen != null,
-                player.isSneaking(), hintCooldownTicks > 0);
-        useHeld = true;
-        if (press == HandcuffsInputRules.UsePress.PICK_LOCK) {
-            HandcuffLockpickClient.requestOpen();
-        } else if (press == HandcuffsInputRules.UsePress.HINT) {
+    private static void tickEscape(MinecraftClient client) {
+        ClientPlayerEntity player = client.player;
+        if (!Handcuffs.isCuffed(player)) {
+            escapeTicks = 0;
+            if (player == null) {
+                consumeUntilRelease = false;
+            }
+            return;
+        }
+        // Poll once after vanilla has sent sneak. held() sees the key before hiding it; a HEAD veto never reaches it.
+        // 等原版发出潜行状态再查询一次。held() 在隐藏按键前读取它；在 HEAD 被拦截时不会读到按下。
+        useHeld = false;
+        client.options.useKey.isPressed();
+        HandcuffsInputRules.UsePress action = HandcuffsInputRules.usePress(useHeld, client.currentScreen != null,
+                player.isSneaking(), freshUse && hintCooldownTicks == 0);
+        if (action == HandcuffsInputRules.UsePress.ESCAPE) {
+            consumeUntilRelease = true;
+            if (escapeTicks++ % HandcuffsRules.HOLD_INTERVAL_TICKS == 0) {
+                ClientPlayNetworking.send(HandcuffLockpickC2SPacket.holding(true));
+            }
+            return;
+        }
+        if (escapeTicks > 0) {
+            escapeTicks = 0;
+            ClientPlayNetworking.send(HandcuffLockpickC2SPacket.holding(false));
+            player.sendMessage(Text.translatable(HINT_KEY), true);
+        } else if (action == HandcuffsInputRules.UsePress.HINT) {
             hintCooldownTicks = HandcuffsInputRules.HINT_INTERVAL_TICKS;
             player.sendMessage(Text.translatable(HINT_KEY), true);
         }

@@ -766,9 +766,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 狙击手的趴下技能（所有者 2026-12-16）：职业自有的角落行，在本步骤中追加在最后，所有更早的客户端监听器位置不变；请求走
         // 共享技能键。
         dev.caecorthus.sparkdlc.client.role.jiahao.sniper.SniperClientModule.init();
-        // Handcuffs (owner 2026-12-16): the lock-picking receiver, the worn cuffs' layer and the wearer's moodle,
+        // Handcuffs (owner 2026-12-16): the escape timer, the worn cuffs' layer and the wearer's moodle,
         // appended last in this step, so every earlier client listener keeps its place.
-        // 手铐（所有者 2026-12-16）：开锁接收器、戴着的手铐的渲染层与佩戴者的状态图标，在本步骤中追加在最后，所有更早的客户端监听器
+        // 手铐（所有者 2026-12-16）：挣脱计时、戴着的手铐的渲染层与佩戴者的状态图标，在本步骤中追加在最后，所有更早的客户端监听器
         // 位置不变。
         dev.caecorthus.sparkdlc.client.item.handcuffs.HandcuffsClient.register();
         dev.caecorthus.sparkdlc.client.role.civilian.bartender.ShakerScreen.register();

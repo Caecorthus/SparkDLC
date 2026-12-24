@@ -26,6 +26,10 @@ public final class HandcuffsRules {
     public static final int SHOP_PRICE = 125;
     /** A miss, cuffing and taking off share one timer. / 空放、铐住和取下共用一次冷却。 */
     public static final int USE_COOLDOWN_TICKS = 2 * 20;
+    public static final int ESCAPE_TICKS = 3 * 20;
+    /** Like prying a junction box: repeat every four ticks, allow for network jitter. / 同撬接线箱：每四刻重复一次，容忍网络抖动。 */
+    public static final int HOLD_INTERVAL_TICKS = 4;
+    public static final int HOLD_TIMEOUT_TICKS = 10;
     public static final int OPENING_COOLDOWN_TICKS = 45 * 20;
     public static final int PURCHASE_COOLDOWN_TICKS = 30 * 20;
     /** {@code SparkFactionApi.canAffectPlayer} action id of putting cuffs on and of taking them off. / 戴上与取下手铐的 canAffectPlayer 行为 id。 */

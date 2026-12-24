@@ -13,10 +13,10 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Replay lines of the Handcuffs, three global events: {@code sparkdlc:handcuffs_cuffed} (who cuffed whom),
- * {@code sparkdlc:handcuffs_taken_off} (who freed whom) and {@code sparkdlc:handcuffs_broken} (the wearer who picked
- * the lock). The lines exist only in the post-round replay; a malformed record shows nothing.
+ * {@code sparkdlc:handcuffs_taken_off} (who freed whom) and {@code sparkdlc:handcuffs_broken} (the wearer who
+ * broke free). The lines exist only in the post-round replay; a malformed record shows nothing.
  * 手铐的回放文本，三条全局事件：{@code sparkdlc:handcuffs_cuffed}（谁铐了谁）、{@code sparkdlc:handcuffs_taken_off}（谁放了谁）与
- * {@code sparkdlc:handcuffs_broken}（撬开锁的佩戴者）。这些文本只出现在局后回放中；数据不完整时不显示。
+ * {@code sparkdlc:handcuffs_broken}（挣脱的佩戴者）。这些文本只出现在局后回放中；数据不完整时不显示。
  */
 final class HandcuffsReplay {
     static final Identifier CUFFED_EVENT = SparkDLC.id("handcuffs_cuffed");

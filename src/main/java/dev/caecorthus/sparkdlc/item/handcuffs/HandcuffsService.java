@@ -14,13 +14,16 @@ import dev.caecorthus.sparkdlc.item.noose.NooseService;
 import dev.caecorthus.sparkdlc.item.rope.RopeTargeting;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.FlashlightBlackoutService;
+import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.disguise.BlackRavenActingRole;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneWeaponHits;
 import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
+import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCarry;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRealmService;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.art.GhostArtFeature;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules;
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.caecorthus.sparkdlc.util.SparkPlayers;
@@ -38,6 +41,8 @@ import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
@@ -55,9 +60,9 @@ import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -72,11 +77,11 @@ import java.util.UUID;
  *   packets ({@code mixin.item.handcuffs}). Moving, chatting, looking into the inventory, buying and role skills,
  *   key-bound or cast from the inventory panel's buttons (owner 2026-12-16), stay free.</li>
  *   <li><b>Off</b>: {@link #takeOff} by a law-role player's empty hand, not a disguised Black Raven's (a role
- *   action, {@link #TAKE_OFF_PHASE}; the cuffs go to that player), {@link #breakCuffs} by the wearer's own lock-pick
- *   ({@link HandcuffLockpickService}; the cuffs are gone), {@link #snap} when a wearer goes psycho or a Dream puts the
- *   mask on (owner 2026-12-16: "手铐崩断"; whoever cannot be cuffed cannot stay cuffed, the cuffs are gone), or
+ *   action, {@link #TAKE_OFF_PHASE}; the cuffs go to that player), {@link #breakCuffs} after three seconds of sneaking
+ *   and holding use (the cuffs are gone), {@link #snap} when a wearer goes psycho or a Dream puts the mask on
+ *   (owner 2026-12-16: "手铐崩断"; whoever cannot be cuffed cannot stay cuffed, the cuffs are gone), or
  *   {@link #clear} without a word when the wearer dies (a death Last Stand intercepts included), leaves, is reset or
- *   the round ends. Only a change to Lone Walker snaps the cuffs by role alone.</li>
+ *   the round ends. Becoming a Lone Walker or a Final Moment Loose End also snaps them.</li>
  * </ul>
  * 手铐（所有者 2026-12-16）：谁戴着手铐，以及手铐锁住什么。（1）戴上（{@link #cuff}）：属于使用物品，因此从不读取使用者的职业。
  * 佩戴者正在进行的物品使用被结束且不触发松手，举起的刀架势与背包中的治疗随之结束，手中亮着的手电筒熄灭，静力绳被松开，
@@ -84,9 +89,10 @@ import java.util.UUID;
  * 包括空手，位于 {@link #LOCK_PHASE}）、本模组的每条武器路径（{@code SparkTraitsApi.registerWeaponActionBlock}），以及佩戴者的
  * 快捷栏、换手、丢弃与槽位点击数据包（{@code mixin.item.handcuffs}）。移动、聊天、查看背包、购买与职业技能（按键或背包面板
  * 按钮释放，所有者 2026-12-16）不受影响。（3）取下：嘉豪或警职玩家空手取下，伪装中的黑羽鸦除外（{@link #takeOff}，属于职业
- * 动作，位于 {@link #TAKE_OFF_PHASE}；手铐归该玩家），佩戴者自己撬开（{@link #breakCuffs}，{@link HandcuffLockpickService}；
+ * 动作，位于 {@link #TAKE_OFF_PHASE}；手铐归该玩家），佩戴者蹲下按住使用键三秒挣脱（{@link #breakCuffs}；
  * 手铐消失），佩戴者进入疯魔或巨幕戴上面具时崩断（{@link #snap}，所有者 2026-12-16：“手铐崩断”；铐不住的人也铐不久，手铐消失），
- * 或在佩戴者死亡（包括被背水一战拦截的死亡）、离开、被重置或对局结束时无声清除（{@link #clear}）。只有变成孤行者才会仅凭职业崩断手铐。
+ * 或在佩戴者死亡（包括被背水一战拦截的死亡）、离开、被重置或对局结束时无声清除（{@link #clear}）。
+ * 变成孤行者或终局亡命徒也会崩断手铐。
  */
 public final class HandcuffsService {
     /**
@@ -117,7 +123,7 @@ public final class HandcuffsService {
     public static final String SNAPPED_KEY = "message.sparkdlc.handcuffs.snapped";
 
     /** Server thread only: the wearers, so the tick costs nothing while nobody is cuffed. / 仅服务端线程：佩戴者名单，无人被铐时 tick 不产生开销。 */
-    private static final Set<UUID> WEARERS = new HashSet<>();
+    private static final Map<UUID, Escape> WEARERS = new HashMap<>();
     private static boolean registered;
 
     private HandcuffsService() {
@@ -182,6 +188,13 @@ public final class HandcuffsService {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> WEARERS.clear());
     }
 
+    public static void registerPayloads() {
+        PayloadTypeRegistry.playC2S().register(HandcuffLockpickC2SPacket.ID, HandcuffLockpickC2SPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(HandcuffLockpickS2CPacket.ID, HandcuffLockpickS2CPacket.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(HandcuffLockpickC2SPacket.ID,
+                (payload, context) -> receive(context.player(), payload));
+    }
+
     // ---- On / 戴上 ----
 
     /**
@@ -226,7 +239,7 @@ public final class HandcuffsService {
         boolean attempted = beginUse(user);
         GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
         HandcuffsRules.CuffVerdict verdict = HandcuffsRules.cuffVerdict(attempted,
-                target != user && !isLoneWalker(target) && RopeTargeting.staysVictim(target)
+                target != user && !immuneByRole(target) && RopeTargeting.staysVictim(target)
                         && DirectSkillTargeting.allows(user, target)
                         && SparkFactionApi.canAffectPlayer(user, target, HandcuffsRules.ACTION_ID, game),
                 // Measured like the Virus: to the target's box, or in health mode to the box around its drawn body.
@@ -262,16 +275,14 @@ public final class HandcuffsService {
      * The cuffs close. What the wearer was doing with their hands ends as under a stun: a running use without its
      * release (a raised knife does not stab, a drawn bow does not shoot), the blade stance, which outlives the use
      * that raised it, and a treatment from the inventory. A lit flashlight in either hand goes out, and a wearer
-     * clipped onto a static rope lets go, as on any other loss of grip. A lock-picking attempt still running on a pair
-     * taken off in this same tick ends too, so its next pin never breaks the new pair.
+     * clipped onto a static rope lets go, as on any other loss of grip. Escape progress belongs to this pair alone.
      * 手铐合上。佩戴者手上正在做的事像被眩晕时一样结束：正在进行的使用（不触发松手：举起的刀不会刺出，拉开的弓不会射出）、比举起它
      * 的那次使用活得更久的举刀架势，以及背包中进行的治疗。任一只手里亮着的手电筒熄灭，扣在静力绳上的佩戴者像其他失去抓握时一样
-     * 松开。针对同一刻里刚被取下的那副手铐、仍在进行的开锁尝试也随之结束，其下一个弹子因此不会打开新的这副。
+     * 松开。挣脱进度只属于这一副手铐。
      */
     private static void put(ServerPlayerEntity wearer) {
         HandcuffedComponent.KEY.get(wearer).set(true);
-        WEARERS.add(wearer.getUuid());
-        HandcuffLockpickService.closeFor(wearer);
+        WEARERS.put(wearer.getUuid(), new Escape());
         if (wearer.isUsingItem()) {
             wearer.clearActiveItem();
         }
@@ -374,11 +385,47 @@ public final class HandcuffsService {
         return true;
     }
 
-    /**
-     * Server only: the wearer picked the lock. The cuffs break and are gone, no item comes back.
-     * 仅服务端：佩戴者撬开了锁。手铐损坏并消失，不返还物品。
-     */
-    public static void breakCuffs(ServerPlayerEntity wearer) {
+    /** Only the server tick advances the hold. / 只有服务端刻能推进挣脱进度。 */
+    public static void receive(ServerPlayerEntity player, HandcuffLockpickC2SPacket packet) {
+        Escape escape = WEARERS.get(player.getUuid());
+        if (escape == null) {
+            return;
+        }
+        if (packet.action() == HandcuffLockpickC2SPacket.CLOSE) {
+            escape.reset();
+        } else if (packet.action() == HandcuffLockpickC2SPacket.HOLD && player.isSneaking()) {
+            escape.heartbeatTicksLeft = HandcuffsRules.HOLD_TIMEOUT_TICKS;
+        }
+    }
+
+    private static final class Escape {
+        private int heartbeatTicksLeft;
+        private int elapsedTicks;
+
+        private void reset() {
+            heartbeatTicksLeft = 0;
+            elapsedTicks = 0;
+        }
+
+        private void tick(ServerPlayerEntity wearer) {
+            if (heartbeatTicksLeft == 0 || !wearer.isSneaking() || wearer.isSpectator()
+                    || ControlExpertStun.isStunned(wearer) || RopeTargeting.isControlled(wearer)
+                    || TimeStops.isFrozen(wearer) || PartygoerCarry.isCarried(wearer)) {
+                reset();
+                return;
+            }
+            heartbeatTicksLeft--;
+            if (elapsedTicks % 20 == 0) {
+                ServerPlayNetworking.send(wearer, HandcuffLockpickS2CPacket.clock(elapsedTicks));
+            }
+            if (++elapsedTicks == HandcuffsRules.ESCAPE_TICKS) {
+                breakCuffs(wearer);
+            }
+        }
+    }
+
+    /** Server only: the wearer breaks free and no item comes back. / 仅服务端：佩戴者挣脱后不返还手铐。 */
+    private static void breakCuffs(ServerPlayerEntity wearer) {
         clear(wearer);
         sound(wearer, SoundEvents.ENTITY_ITEM_BREAK, 1.0F);
         HandcuffsReplay.recordBroken(wearer);
@@ -397,11 +444,13 @@ public final class HandcuffsService {
     }
 
     private static boolean snapsCuffs(PlayerEntity wearer) {
-        return inPsychoMode(wearer) || isMaskedDream(wearer) || isLoneWalker(wearer);
+        return inPsychoMode(wearer) || isMaskedDream(wearer) || immuneByRole(wearer);
     }
 
-    private static boolean isLoneWalker(PlayerEntity player) {
-        return LoneWalkerRules.isLoneWalker(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
+    /** Ordinary Loose Ends in Survival are not immune. / 生还模式的普通亡命徒不免疫。 */
+    private static boolean immuneByRole(PlayerEntity player) {
+        return LoneWalkerRules.isLoneWalker(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))
+                || SparkTraitsApi.isFinalMomentLooseEnd(player);
     }
 
     private static boolean inPsychoMode(PlayerEntity player) {
@@ -419,7 +468,7 @@ public final class HandcuffsService {
     }
 
     private static void clearAll(MinecraftServer server) {
-        for (UUID id : List.copyOf(WEARERS)) {
+        for (UUID id : List.copyOf(WEARERS.keySet())) {
             ServerPlayerEntity wearer = server.getPlayerManager().getPlayer(id);
             if (wearer != null) {
                 clear(wearer);
@@ -437,7 +486,7 @@ public final class HandcuffsService {
         if (WEARERS.isEmpty()) {
             return;
         }
-        for (UUID id : List.copyOf(WEARERS)) {
+        for (UUID id : List.copyOf(WEARERS.keySet())) {
             ServerPlayerEntity wearer = server.getPlayerManager().getPlayer(id);
             if (wearer == null) {
                 WEARERS.remove(id);
@@ -445,6 +494,8 @@ public final class HandcuffsService {
                 clear(wearer);
             } else if (snapsCuffs(wearer)) {
                 snap(wearer);
+            } else {
+                WEARERS.get(id).tick(wearer);
             }
         }
     }

@@ -8929,8 +8929,8 @@ victim (`RopeTargeting.staysVictim`: a connected, living role holder who is not 
 a hanged player included) that `SparkFactionApi.canAffectPlayer` (action `sparkdlc:handcuffs`) and
 `DirectSkillTargeting.allows` let the user affect, within `CUFF_RANGE` 3 blocks from the user's eye to the target's
 body (`PlayerHitVolumes.envelope`, the Virus's measure) and in sight, not cuffed yet, not in Wathe's psycho mode and
-neither a masked Dream nor a Lone Walker. Whoever gains immunity bursts the cuffs (owner 2026-12-16, "手铐崩断"):
-going psycho, putting on the Dream mask or becoming a Lone Walker snaps them on the next server tick
+not a masked Dream, a Lone Walker or a Final Moment Loose End (`SparkTraitsApi.isFinalMomentLooseEnd`, not an
+ordinary Loose End). Whoever gains immunity bursts the cuffs (owner 2026-12-16, "手铐崩断") on the next server tick
 (`HandcuffsService.snap`, the pair is gone). The psycho, mask, reach and "already cuffed" refusals name
 themselves; every other one reads `message.sparkdlc.handcuffs.unavailable`. State: the synced player component
 `sparkdlc:handcuffed` (`HandcuffedComponent`, one flag, read through `Handcuffs.isCuffed` on both sides).
@@ -8960,15 +8960,12 @@ lets go of a static rope the wearer is clipped onto (`StaticRopeService.release`
 ends a strangle the wearer was doing (`RopeStrangleService.step`) and blocks a Dominator's forced shot
 (`DominatorReleaseGate`). Moving, chat, looking into the inventory, buying and role skills, key-bound or cast from the
 inventory panel's buttons (owner 2026-12-16), stay free.
-**Off:** the wearer's lock-pick (`HandcuffLockpickService`, payloads `sparkdlc:handcuff_lockpick` /
-`sparkdlc:handcuff_lockpick_state`, numbers in `HandcuffLockRules`): the server draws five pins, keeps the clock and
-judges each click at the claimed tick, at most ten ticks back (one click per tick; a second is answered with the
-state unchanged; the clock is resent every `CLOCK_SYNC_TICKS`, status `CLOCK`, and a close names its session); a set
-pin moves on, three misses in a row or two
-minutes fail the attempt (the cuffs stay, a new attempt may follow), the fifth pin breaks the cuffs and no item comes
-back. An attempt whose player may no longer pick (`mayPick`: cuffed, alive, and held by nothing in the Taser's or the
-Rope's lists, a time stop or a carry) is dropped and answered `CLOSED`; the payload is allowed in every policy column
-for that reason, and so is a running one when a new pair goes on. Or `HandcuffsService.clear`, without a word: a
+**Off:** sneak and hold use for 3 seconds (owner 2026-12-25). `HandcuffsInputClient` samples use before hiding it,
+sends `HOLD` every four ticks and `CLOSE` on interruption, including an open screen. `HandcuffsService` counts 60
+server ticks per pair, resetting on release, standing, a missing heartbeat or other control (stun, Rope's control
+list, time stop, carry). The cuffs break without a refund. `sparkdlc:handcuff_lockpick` and
+`sparkdlc:handcuff_lockpick_state` keep their layouts; the latter reports the server clock, not a minigame.
+Or `HandcuffsService.clear`, without a word: a
 death, one Last Stand intercepts included (owner 2026-12-16: the wearer stands up again uncuffed, no item comes back), a
 disconnect,
 `ResetPlayer`, the end of the round, and a server tick that finds a wearer no longer playing and alive. Three replay

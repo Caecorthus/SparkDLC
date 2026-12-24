@@ -85,28 +85,19 @@ public final class HandcuffsClientGameTest implements FabricGameTest {
         context.complete();
     }
 
-    /**
-     * The lock releases the two hands and every key that changes what they hold, and nothing else; a use press asks
-     * for a lock-picking attempt when sneaking and shows the hint when standing, once per press.
-     * 双手锁松开双手以及一切改变手中物品的按键，其余不动；按下使用键时，潜行则请求一次开锁尝试，站立则显示提示，每次按下只一次。
-     */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theLockReleasesTheHandsAndAUsePressPicksTheLock(TestContext context) {
+    public void theLockHidesHandKeysButAllowsAHeldEscape(TestContext context) {
         for (Key key : Key.values()) {
             check(HandcuffsInputRules.releases(key) == (key != Key.OTHER), key + " is released unless it is no hand key");
         }
-        check(HandcuffsInputRules.usePress(false, false, true, false) == UsePress.PICK_LOCK,
-                "sneak + use asks for a lock-picking attempt");
-        check(HandcuffsInputRules.usePress(false, false, true, true) == UsePress.PICK_LOCK,
-                "a hint shown a moment ago does not delay the attempt");
-        check(HandcuffsInputRules.usePress(true, false, true, false) == UsePress.NOTHING,
-                "a held key asks once");
-        check(HandcuffsInputRules.usePress(false, true, true, false) == UsePress.NOTHING,
-                "nothing is asked behind an open screen");
-        check(HandcuffsInputRules.usePress(false, false, false, false) == UsePress.HINT,
+        check(HandcuffsInputRules.usePress(true, false, true, false) == UsePress.ESCAPE,
+                "a held key keeps working without a fresh press");
+        check(HandcuffsInputRules.usePress(false, false, true, false) == UsePress.NOTHING,
+                "sneaking alone does nothing");
+        check(HandcuffsInputRules.usePress(true, true, true, true) == UsePress.NOTHING,
+                "opening a screen interrupts the hold");
+        check(HandcuffsInputRules.usePress(true, false, false, true) == UsePress.HINT,
                 "use without sneaking shows how to get free");
-        check(HandcuffsInputRules.usePress(false, false, false, true) == UsePress.NOTHING,
-                "the hint returns at most once a second");
         context.complete();
     }
 

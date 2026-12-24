@@ -65,7 +65,8 @@ tests and the start-up / client audits in `src/gametest`. Packages under `dev.ca
   asked), commands, the creative tab, the registry aliases for old ids, task navigation, static rope, the round-start map
   briefing, the speaking-player HUD and the time stop; the Handcuffs (`item.handcuffs`, 2026-12-16, an any-holder item,
   `docs/roles/CONTEXT.md`) come last, and their hands lock puts its own event phase before every phase that acts ahead
-  of the default one. Client side: carry-over of old client names, settings / guidebook / achievements, the
+  of the default one. Final Moment Loose Ends cannot be cuffed. Wearers can sneak and hold use for three server-timed
+  seconds to break free. Client side: carry-over of old client names, settings / guidebook / achievements, the
   faction and replay client, packets, then role kits, traits and the mod's own roles in the same order as on the common side,
   the blade client, task navigation, static rope, the map briefing, the speaking-player HUD and the time stop last. This is the order the five
   mods used to load in (features that came later are appended), and it must not be reordered casually: listeners on one event

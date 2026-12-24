@@ -168,10 +168,15 @@ public final class RivalDuelVictory {
         // The win already gave the tablet back; one lost while pending comes back here, and the new side's channels
         // are synced. / 胜出时已补回平板；待选择期间丢失的在此补回，并同步新阵营的频道。
         restoreTablet(player);
+        player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, RivalBladesRules.CHOICE_ESCAPE_TICKS,
+                RivalBladesRules.CHOICE_SPEED_AMPLIFIER, false, false, true));
+        SparkTraitsApi.grantEscapeWindow(player, RivalBladesRules.CHOICE_ESCAPE_TICKS);
         Formatting color = choice == Choice.KILLER ? Formatting.RED : Formatting.GREEN;
-        player.sendMessage(Text.translatable(CHOSE_KEY_PREFIX + choice.keySuffix())
-                .formatted(color), false);
-        player.playSoundToPlayer(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 1.0F, 1.0F);
+        Text line = Text.translatable(CHOSE_KEY_PREFIX + choice.keySuffix(), player.getDisplayName()).formatted(color);
+        for (ServerPlayerEntity viewer : world.getPlayers()) {
+            viewer.sendMessage(line, false);
+            viewer.playSoundToPlayer(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 1.0F, 1.0F);
+        }
     }
 
     /**

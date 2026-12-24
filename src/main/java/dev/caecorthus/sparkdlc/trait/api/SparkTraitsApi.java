@@ -552,6 +552,12 @@ public final class SparkTraitsApi {
         return ConscienceCrowbarService.crowbarCooldownTicks(player, baseTicks);
     }
 
+    /** Server: grant the protected escape window without triggering or spending the trait.
+     *  服务端：只给予脱险保护期，不触发或消耗绝处逢生词条。 */
+    public static void grantEscapeWindow(ServerPlayerEntity player, int ticks) {
+        LastEscapeService.grantWindow(player, ticks);
+    }
+
     public static boolean isKillerInteractionBlocked(PlayerEntity player) {
         return isLastEscapeActive(player);
     }

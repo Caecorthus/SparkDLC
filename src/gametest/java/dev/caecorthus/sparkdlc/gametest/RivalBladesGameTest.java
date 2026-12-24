@@ -37,6 +37,7 @@ import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy.InstinctResult;
 import dev.caecorthus.sparkdlc.faction.api.FactionWinContext;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.faction.collision.EntityCollisionExemptions;
 import dev.caecorthus.sparkdlc.faction.vision.FactionInstinctRules;
 import dev.caecorthus.sparkdlc.faction.witch.WitchWinConditions;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeForm;
@@ -58,6 +59,7 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
+import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.trait.selection.TraitRoleEligibility;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Faction;
@@ -74,6 +76,9 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.ShapeContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerInventory;
@@ -98,6 +103,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
+import net.minecraft.world.level.ServerWorldProperties;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -695,6 +701,12 @@ public final class RivalBladesGameTest implements FabricGameTest {
             check(pool.maxHealth(BodyPart.HEAD) == BodyPart.HEAD.maxHealth() && !BodyPoolCoverage.extraCovered(winner),
                     "the pool is back to base and no longer covered by the duel");
             check(heard.contains(RivalDuelVictory.VICTORY_DIRECT_KEY), "everyone is told: " + heard);
+            RivalBladesVictoryInputs.chooseFaction(winner, Choice.NONE);
+            RivalBladesVictoryInputs.chooseFaction(winner, Choice.WITCH);
+            RivalBladesVictoryInputs.chooseFaction(winner, Choice.KILLER);
+            List<String> picks = heard.stream().filter(key -> key.startsWith(RivalDuelVictory.CHOSE_KEY_PREFIX)).toList();
+            check(picks.equals(List.of(RivalDuelVictory.CHOSE_KEY_PREFIX + "witch")),
+                    "the civilian hears only the accepted pick, once: " + picks);
         } finally {
             stage.restore();
         }
@@ -921,6 +933,8 @@ public final class RivalBladesGameTest implements FabricGameTest {
             Duellist row = RivalDuelWorldComponent.entry(lone);
             check(row.phase() == Phase.WON_DECIDED && row.chosen() == Choice.KILLER, "decided killer: " + row);
             check(stage.game.getRole(lone) == WatheRoles.KILLER, "a real Killer: " + stage.game.getRole(lone));
+            check(lone.isInvisible() && SparkTraitsApi.isKillerInteractionBlocked(lone),
+                    "changing role to Killer still grants the escape");
             checkFactionKit(lone, Choice.KILLER);
             check(PlayerShopComponent.KEY.get(lone).getBalance() == RivalBladesRules.KILLER_CHOICE_COINS,
                     "150 coins: " + PlayerShopComponent.KEY.get(lone).getBalance());
@@ -928,6 +942,47 @@ public final class RivalBladesGameTest implements FabricGameTest {
             check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.KILLERS, null)
                     && !RivalDuelWorldComponent.seesAll(lone), "wins with the killers, no see-all");
         } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFactionPickGivesTenSecondsToEscapeButNotAttack(TestContext context) {
+        Stage stage = new Stage(context);
+        ServerWorldProperties clock = (ServerWorldProperties) stage.world.getLevelProperties();
+        long start = stage.world.getTime();
+        try {
+            ServerPlayerEntity winner = loneWinner(stage, "rb_escape");
+            ServerPlayerEntity other = stage.cast.getLast();
+            RivalBladesVictoryInputs.chooseFaction(winner, Choice.NONE);
+            check(!winner.isInvisible() && !SparkTraitsApi.isKillerInteractionBlocked(winner), "no escape while pending");
+            RivalBladesVictoryInputs.chooseFaction(winner, Choice.CIVILIAN);
+            StatusEffectInstance speed = winner.getStatusEffect(StatusEffects.SPEED);
+            check(speed != null && speed.getAmplifier() == 2 && speed.getDuration() == 200, "Speed III for ten seconds");
+            check(SparkTraitsApi.isLastEscapeActive(winner) && !SparkTraitsApi.hasLastEscapeGrayscale(winner),
+                    "escape protection without lasting grayscale");
+            int shields = RivalBladesPlayerComponent.KEY.get(winner).shields();
+            GameFunctions.killPlayer(winner, true, other, GameConstants.DeathReasons.GUN);
+            check(GameFunctions.isPlayerPlayingAndAlive(winner)
+                    && RivalBladesPlayerComponent.KEY.get(winner).shields() == shields, "immune before shields");
+            check(!other.isInvisible() && !SparkTraitsApi.isKillerInteractionBlocked(other), "only the winner escapes");
+            BlockState door = Blocks.OAK_DOOR.getDefaultState();
+            BlockPos pos = winner.getBlockPos().east();
+            ItemStack blade = longblades(winner).getFirst();
+            clock.setTime(start + 199);
+            check(winner.isInvisible() && EntityCollisionExemptions.shouldCancelCollision(other, winner)
+                    && door.getCollisionShape(stage.world, pos, ShapeContext.of(winner)).isEmpty(), "still passes through");
+            check(SparkTraitsApi.blocksOrCancelsMeleeAttack(winner, other, blade)
+                    && SparkTraitsApi.isRoleSkillBlocked(winner), "cannot strike or cast while invisible");
+            RivalBladesVictoryInputs.chooseFaction(winner, Choice.KILLER);
+            clock.setTime(start + 200);
+            check(!winner.isInvisible() && !EntityCollisionExemptions.shouldCancelCollision(other, winner)
+                    && !door.getCollisionShape(stage.world, pos, ShapeContext.of(winner)).isEmpty()
+                    && !SparkTraitsApi.blocksWeaponAction(winner, blade) && !SparkTraitsApi.isRoleSkillBlocked(winner),
+                    "the rejected second choice did not extend the escape");
+        } finally {
+            clock.setTime(start);
             stage.restore();
         }
         context.complete();
@@ -1248,6 +1303,7 @@ public final class RivalBladesGameTest implements FabricGameTest {
             RivalDuelService.clearRound(world);
             for (ServerPlayerEntity player : cast) {
                 UUID uuid = player.getUuid();
+                TraitWorldComponent.KEY.get(world).lastEscape().onDeath(uuid);
                 world.getEntitiesByClass(PlayerBodyEntity.class, new Box(centre, centre).expand(24.0),
                         corpse -> !corpse.isRemoved() && uuid.equals(corpse.getPlayerUuid())).forEach(Entity::discard);
                 online.remove(uuid, player);

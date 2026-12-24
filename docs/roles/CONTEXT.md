@@ -2891,7 +2891,10 @@ Current build baseline:
     attack speed gone, pool back to base and uncovered, WON_PENDING, a title + chat line + toast sound to everyone,
     `RivalBladesPresentation.victory`, the faction screen opened and its counts refreshed every second). The win gives
     the tablet back at once (owner 2026-12-12); a successful pick restores one lost while pending and syncs the new
-    view. Every non-killer choice adds 1 shield. KILLER
+    view. The winner's name and chosen side go to everyone in the round world in chat with a sound, once per
+    successful pick. Every pick, including conversion to Killer, grants 10 s of Speed III and the Last Escape window
+    (invisible, immune, passes doors and entities, no attacks, use or skills). Its train and terminal death exceptions
+    still apply; no trait charge spent, cooldown cut or grayscale. Every non-killer choice adds 1 shield. KILLER
     makes a real Wathe Killer under replay cause `sparkdlc:rival_blades_killer` (Schrödinger's Cat steps, balance 150,
     starter ascender if eligible after trait replacement). No timeout, NONE refused. 「角争」 (any winner, gates of a role skill,
     Glowing 5 s on participants of any side including the caster, bell, 45 s). Only connected role holders outside

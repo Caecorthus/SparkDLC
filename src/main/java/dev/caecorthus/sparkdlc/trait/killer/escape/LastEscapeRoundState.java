@@ -7,44 +7,59 @@ import java.util.UUID;
 /** Round memory, deliberately independent of player entities and trait reassignment. */
 public final class LastEscapeRoundState {
     public static final int DURATION_TICKS = 200;
-    private final Map<UUID, State> players = new HashMap<>();
+    private final Map<UUID, Long> deadlines = new HashMap<>();
+    // Presence means the trait was spent; death ends grayscale but does not refund the charge.
+    // 有记录即已消耗词条次数；死亡结束灰屏，但不返还次数。
+    private final Map<UUID, Boolean> grayscale = new HashMap<>();
 
     public boolean activate(UUID player, long now) {
-        if (players.containsKey(player)) return false;
-        players.put(player, new State(now + DURATION_TICKS, true));
+        if (grayscale.putIfAbsent(player, true) != null) {
+            return false;
+        }
+        grantWindow(player, now + DURATION_TICKS);
         return true;
     }
 
+    /** A granted window neither spends the trait nor shortens an existing escape. / 外部给予的保护不消耗词条，也不缩短已有保护。 */
+    public void grantWindow(UUID player, long until) {
+        deadlines.merge(player, until, Math::max);
+    }
+
     public boolean isActive(UUID player, long now) {
-        State state = players.get(player);
-        return state != null && state.grayscale && now < state.expiresAt;
+        Long until = deadlines.get(player);
+        return until != null && now < until;
     }
 
     public boolean hasAnyActive(long now) {
-        for (State state : players.values()) {
-            if (state.grayscale && now < state.expiresAt) return true;
+        for (long until : deadlines.values()) {
+            if (now < until) {
+                return true;
+            }
         }
         return false;
     }
 
     public boolean hasGrayscale(UUID player) {
-        State state = players.get(player);
-        return state != null && state.grayscale;
+        return Boolean.TRUE.equals(grayscale.get(player));
     }
 
     public Map<UUID, Long> activeDeadlines(long now) {
         Map<UUID, Long> result = new HashMap<>();
-        players.forEach((uuid, state) -> {
-            if (state.grayscale && now < state.expiresAt) result.put(uuid, state.expiresAt);
+        deadlines.forEach((uuid, until) -> {
+            if (now < until) {
+                result.put(uuid, until);
+            }
         });
         return result;
     }
 
     public void onDeath(UUID player) {
-        players.computeIfPresent(player, (uuid, state) -> new State(state.expiresAt, false));
+        deadlines.remove(player);
+        grayscale.replace(player, false);
     }
 
-    public void clear() { players.clear(); }
-
-    private record State(long expiresAt, boolean grayscale) {}
+    public void clear() {
+        deadlines.clear();
+        grayscale.clear();
+    }
 }

@@ -231,6 +231,8 @@ public final class RivalBladesRules {
     public static final int JIAO_ZHENG_GLOW_TICKS = 100;
     /** Balance set on the killer choice. / 选择杀手阵营时设置的余额。 */
     public static final int KILLER_CHOICE_COINS = 150;
+    public static final int CHOICE_ESCAPE_TICKS = 10 * 20;
+    public static final int CHOICE_SPEED_AMPLIFIER = 2; // Speed III / 速度 III
     /** Blank longblade melee hit (virtual damage). / 白板长刀近战命中（虚拟伤害）。 */
     public static final int BLANK_DAMAGE = 7;
     public static final float BLANK_MIN_CHARGE = 0.9F;

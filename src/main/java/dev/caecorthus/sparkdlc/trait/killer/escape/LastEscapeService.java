@@ -82,6 +82,16 @@ public final class LastEscapeService {
         return player != null && TraitWorldComponent.KEY.get(player.getWorld()).isLastEscapeActive(player.getUuid());
     }
 
+    /** No lethal hit or trait activation: only the timed window. / 不涉及致命攻击或词条触发，只给予限时保护。 */
+    public static void grantWindow(ServerPlayerEntity player, int ticks) {
+        TraitWorldComponent state = TraitWorldComponent.KEY.get(player.getWorld());
+        state.lastEscape().grantWindow(player.getUuid(), player.getWorld().getTime() + ticks);
+        player.clearActiveItem();
+        updateSpeed(player);
+        player.currentScreenHandler.syncState();
+        state.sync();
+    }
+
     /** Bilateral vehicle/direct-push supplement to the faction core's collision exemption; no block collision changes.
      *  双向补齐载具/直接推挤路径，不改变方块碰撞。 */
     public static boolean blocksEntityCollision(Entity first, Entity second) {

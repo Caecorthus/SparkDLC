@@ -3,11 +3,10 @@ package dev.caecorthus.sparkdlc.role.killer.bomber.drone;
 import java.util.Set;
 
 /**
- * Pure weapon rules for breaking Bomber drones (no Minecraft state): melee id whitelist, reaches, aim tolerance and
- * the knife cooldown formula. The whitelist holds plain id strings so that this class stays free of Minecraft and item
- * types; the kunai and the ceremonial sword are matched and paid in {@code DroneWeaponHits} through their own items and
- * constants.
- * 击毁炸弹客无人机的纯武器规则（不依赖 Minecraft 状态）：近战 id 白名单、距离、瞄准容差与刀冷却公式。白名单使用纯 id 字符串，
+ * Pure weapon rules for breaking Bomber drones (no Minecraft state): melee id whitelist, reaches and aim tolerance.
+ * The whitelist holds plain id strings so that this class stays free of Minecraft and item types; the kunai and the
+ * ceremonial sword are matched and paid in {@code DroneWeaponHits} through their own items and constants.
+ * 击毁炸弹客无人机的纯武器规则（不依赖 Minecraft 状态）：近战 id 白名单、距离与瞄准容差。白名单使用纯 id 字符串，
  * 使本类不依赖 Minecraft 与物品类型；苦无与仪礼剑在 {@code DroneWeaponHits} 中经其自身的物品与常量识别和计价。
  */
 public final class DroneWeaponRules {
@@ -58,16 +57,6 @@ public final class DroneWeaponRules {
 
     public static boolean withinReach(double squaredDistance, double reach) {
         return Double.isFinite(squaredDistance) && squaredDistance >= 0.0 && squaredDistance <= reach * reach;
-    }
-
-    /**
-     * Wathe's dynamic knife cooldown (5 s less per excess player, never below 10 s), as applied after a real stab.
-     * Wathe 的动态刀冷却（每多一名多余玩家减 5 秒，最低 10 秒），与真实刺杀后一致。
-     */
-    public static int knifeCooldownTicks(int baseTicks, int totalPlayers, int killerCount, int killerDividend,
-                                         int minimumTicks, int reductionPerExcess) {
-        int excessPlayers = Math.max(0, totalPlayers - killerCount * killerDividend);
-        return Math.max(minimumTicks, baseTicks - excessPlayers * reductionPerExcess);
     }
 
     /**

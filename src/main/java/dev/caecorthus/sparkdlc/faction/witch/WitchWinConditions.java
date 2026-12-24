@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import org.jetbrains.annotations.Nullable;
 
 
 /**
@@ -119,13 +120,9 @@ public final class WitchWinConditions {
             if (BlackRavenSettlement.isExcluded(player)) {
                 continue;
             }
-            // A follower neither blocks a witch victory nor wins it alone. / 跟随魔女的双刃不阻碍魔女获胜，也不能独自取胜。
-            if (SparkDlcFactions.WITCH.equals(RivalBladesFactions.chosenFaction(player, context.gameComponent()))) {
-                continue;
-            }
             livingPlayerCount++;
             Role role = context.gameComponent().getRole(player);
-            if (WitchFactionRules.isWitchFactionMember(role)) {
+            if (countsAsWitch(role, player, context.gameComponent())) {
                 livingWitchCount++;
             } else if (NoellesRoleIds.isShadowJester(role) && ShadowJesterShowdownBridge.isAllied(player)) {
                 livingAlliedShadowJesterCount++;
@@ -153,13 +150,20 @@ public final class WitchWinConditions {
         );
     }
 
+    // A Witch pick keeps the faction alive for both settlement and the Shadow Jester showdown, not role abilities.
+    // 选择魔女的双刃在结算和双影谢幕中都算存活魔女，但不获得魔女职业能力。
+    private static boolean countsAsWitch(@Nullable Role role, ServerPlayerEntity player, GameWorldComponent game) {
+        return WitchFactionRules.isWitchFactionMember(role)
+                || SparkDlcFactions.WITCH.equals(RivalBladesFactions.chosenFaction(player, game));
+    }
+
     private static int livingWitchCount(ServerWorld world, GameWorldComponent gameComponent) {
         int livingWitchCount = 0;
         for (ServerPlayerEntity player : world.getPlayers()) {
             if (!GameFunctions.isPlayerPlayingAndAlive(player)) {
                 continue;
             }
-            if (WitchFactionRules.isWitchFactionMember(gameComponent.getRole(player))) {
+            if (countsAsWitch(gameComponent.getRole(player), player, gameComponent)) {
                 livingWitchCount++;
             }
         }

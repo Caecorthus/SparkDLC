@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
@@ -209,7 +210,7 @@ public final class MagicianPlaybackActionExecutor {
         if (partygoer != null) {
             if (PartygoerWeaponTarget.killByWeapon(owner, partygoer, GameConstants.DeathReasons.KNIFE)) {
                 partygoer.playSound(WatheSounds.ITEM_KNIFE_STAB, 1f, 1f); proxy.swingHand(Hand.MAIN_HAND); visible.playReplaySwing(Hand.MAIN_HAND);
-                proxy.getItemCooldownManager().set(WatheItems.KNIFE, GameConstants.ITEM_COOLDOWNS.getOrDefault(WatheItems.KNIFE, 0));
+                proxy.getItemCooldownManager().set(WatheItems.KNIFE, BladeRules.KNIFE_KILL_COOLDOWN_TICKS);
             }
             return;
         }
@@ -238,7 +239,7 @@ public final class MagicianPlaybackActionExecutor {
                 .onOutcome(outcome -> {
                     if (outcome.costsAKill()) {
                         proxy.getItemCooldownManager().set(WatheItems.KNIFE,
-                                GameConstants.ITEM_COOLDOWNS.getOrDefault(WatheItems.KNIFE, 0));
+                                BladeRules.KNIFE_KILL_COOLDOWN_TICKS);
                     }
                 })
                 .strike(() -> GameFunctions.killPlayer(target, true, owner, GameConstants.DeathReasons.KNIFE)));

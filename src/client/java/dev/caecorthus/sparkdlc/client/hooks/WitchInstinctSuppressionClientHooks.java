@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.ApprenticeFearExemption;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
+import dev.caecorthus.sparkdlc.role.witch.WitchInstinctPolicy;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GetInstinctHighlight;
@@ -49,7 +50,7 @@ public final class WitchInstinctSuppressionClientHooks {
         World world = viewer.getWorld();
         GameWorldComponent gameComponent = GameWorldComponent.KEY.get(world);
         WitchWorldComponent witchWorld = WitchWorldComponent.KEY.get(world);
-        Role viewerRole = gameComponent.getRole(viewer);
+        Role viewerRole = WitchInstinctPolicy.roleForInstinct(viewer, gameComponent);
         // The Apprentice Witch is spell-immune and a Healing ward lifts Fear (owner 2026-10-06 D4/D8); her own skill
         // outlines then answer before Obscure inside WitchInstinctPolicy.
         // 预备魔女不受法术影响，疗愈庇护解除恐惧（所有者 2026-10-06 D4/D8）；她自己的技能描边随后在 WitchInstinctPolicy

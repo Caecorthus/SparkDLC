@@ -35,9 +35,12 @@ public final class MaidSakuyaRules {
      */
     public static final int ROLE_COLOR = 0xA4ADC1;
 
-    // ---- Economy (StarRailExpress start, the Magic Apprentice's income) / 经济（StarRailExpress 起始金额，魔法学徒的收入） ----
-    /** Round-start balance (StarRailExpress); overwrites, never adds. / 开局余额（StarRailExpress）；覆盖写入，不累加。 */
-    public static final int INITIAL_MONEY = 100;
+    /** Only random police draws require 18 players (owner 2026-12-24). / 只有随机抽取警位时才要求满 18 人（所有者 2026-12-24）。 */
+    public static final int MIN_PLAYERS = 18;
+
+    // ---- Economy / 经济 ----
+    /** Round-start balance (owner 2026-12-24); overwrites, never adds. / 开局余额（所有者 2026-12-24）；覆盖写入，不累加。 */
+    public static final int INITIAL_MONEY = 50;
     /** Coins per completed task. / 每完成一个任务获得的金币。 */
     public static final int TASK_REWARD = 50;
     /** Passive coins every {@link #PASSIVE_INCOME_INTERVAL_TICKS}, no cap. / 每隔一段时间的被动金币，不设上限。 */

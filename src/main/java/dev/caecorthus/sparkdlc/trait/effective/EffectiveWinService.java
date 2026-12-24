@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.trait.effective;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
 import dev.doctor4t.wathe.api.Role;
@@ -119,6 +120,9 @@ public final class EffectiveWinService {
                 || INSIDER_ID.equals(role.identifier())
                 || SPHINX_HAO_ID.equals(role.identifier())
                 || SNIPER_ID.equals(role.identifier())
+                // Only Witch and Jiahao picks pass the census's settlement filter.
+                // 只有选魔女或嘉豪的双刃能通过存活统计的结算过滤。
+                || RivalBladesRules.isRivalBlades(role)
                 || Noellesroles.TAOTIE_ID.equals(role.identifier()));
     }
 

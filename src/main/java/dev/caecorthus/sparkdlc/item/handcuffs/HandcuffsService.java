@@ -185,6 +185,33 @@ public final class HandcuffsService {
     // ---- On / 戴上 ----
 
     /**
+     * The client checks only the synced timer. The server charges an attempt before checking its target: a miss
+     * costs the same time as a hit, but never a pair. The timer belongs to the player, even after spending the pair.
+     * 客户端只查同步的冷却。服务端在判断目标前就开始计时：空放与铐住的冷却相同，但空放不消耗手铐。消耗手铐后冷却仍留在使用者身上。
+     */
+    static boolean beginUse(PlayerEntity user) {
+        if (coolingDown(user)) {
+            return false;
+        }
+        if (user instanceof ServerPlayerEntity serverUser) {
+            if (GameWorldComponent.KEY.get(user.getWorld()).getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
+                    || !SparkPlayers.isLivingParticipant(user)) {
+                return false;
+            }
+            startCooldown(serverUser);
+        }
+        return true;
+    }
+
+    private static boolean coolingDown(PlayerEntity player) {
+        return player.getItemCooldownManager().isCoolingDown(SparkDlcItems.handcuffs());
+    }
+
+    private static void startCooldown(ServerPlayerEntity player) {
+        player.getItemCooldownManager().set(SparkDlcItems.handcuffs(), HandcuffsRules.USE_COOLDOWN_TICKS);
+    }
+
+    /**
      * Server only: {@code user} tries the cuffs on {@code target}; true when they went on (the caller spends the
      * item). Owner 2026-12-01: use never reads the role, so any living holder in an active round may cuff. The target
      * is the Rope's victim ({@code RopeTargeting.staysVictim}: a connected, living role holder who is not hidden,
@@ -196,9 +223,9 @@ public final class HandcuffsService {
      * 显示为普通的“铐不了”。
      */
     public static boolean cuff(ServerPlayerEntity user, ServerPlayerEntity target) {
+        boolean attempted = beginUse(user);
         GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
-        HandcuffsRules.CuffVerdict verdict = HandcuffsRules.cuffVerdict(
-                game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE && SparkPlayers.isLivingParticipant(user),
+        HandcuffsRules.CuffVerdict verdict = HandcuffsRules.cuffVerdict(attempted,
                 target != user && !isLoneWalker(target) && RopeTargeting.staysVictim(target)
                         && DirectSkillTargeting.allows(user, target)
                         && SparkFactionApi.canAffectPlayer(user, target, HandcuffsRules.ACTION_ID, game),
@@ -315,7 +342,7 @@ public final class HandcuffsService {
                 GameFunctions.isPlayerPlayingAndAlive(clicker) && !clicker.isSpectator(),
                 HandcuffsRules.isLawRole(game.getRole(clicker)) && !BlackRavenActingRole.isDisguised(clicker),
                 Handcuffs.isCuffed(clicker),
-                Handcuffs.isCuffed(wearer));
+                Handcuffs.isCuffed(wearer)) && !coolingDown(clicker);
     }
 
     /**
@@ -338,6 +365,7 @@ public final class HandcuffsService {
             return true;
         }
         clear(target);
+        startCooldown(officer);
         LimitedInventoryDelivery.insertInShownSlot(officer, new ItemStack(SparkDlcItems.handcuffs()));
         sound(target, SoundEvents.BLOCK_CHAIN_BREAK, 1.3F);
         HandcuffsReplay.recordTakenOff(officer, target);

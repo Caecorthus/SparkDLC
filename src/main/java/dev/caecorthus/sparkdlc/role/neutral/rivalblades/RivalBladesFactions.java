@@ -29,15 +29,15 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Which side a Rival Blades is on, for wins, settlement and friendly fire (owner 2026-12-08, "你的存在不会影响其它独立胜利职业
  * 的胜负"; "选择平民或中立阵营……选择中立阵营时还会与最终独立胜利者一同获胜"; decision 8: after the civilian choice 小脑 applies like
  * to any good player).
  * <ul>
- *   <li>Settlement: the raw role never counts as a living player ({@link SettlementExclusions}), so a duellist or a
- *   winner never holds up or blocks another side's or a solo neutral's win. The killer choice is a real role change to
- *   Wathe's Killer, which then counts like any killer.</li>
+ *   <li>Settlement: only Witch and Team Jiahao picks count as living members of their side (owner 2026-12-24).
+ *   Other holders stay out of settlement; the killer choice changes the role to Wathe's Killer.</li>
  *   <li>The civilian choice: the effective faction becomes {@link FactionIds#CIVILIAN} (one resolver, no role change:
  *   the role keeps its duel state, its 「角争」 and its row), so every "good player" rule of the mod sees a good player.
  *   The gun is the exception (owner 2026-12-12, "对立双刃应该不会掉枪"): a gun-punishment policy clears every Rival
@@ -53,8 +53,7 @@ import java.util.UUID;
  * 对立双刃在胜负、结算与误伤上属于哪一方（所有者 2026-12-08：“你的存在不会影响其它独立胜利职业的胜负”；“选择平民或中立阵营……
  * 选择中立阵营时还会与最终独立胜利者一同获胜”；决定 8：选择平民后与任何好人一样适用小脑）。
  * <ul>
- *   <li>结算：原始职业永不算存活玩家（{@link SettlementExclusions}），因此决斗者或胜者绝不会拖住或阻止其他阵营或独立中立的胜利。
- *   选择杀手是真正改为 Wathe 杀手，之后与任何杀手一样计算。</li>
+ *   <li>结算：仅选择魔女或嘉豪时计为该方存活成员（所有者 2026-12-24）。其他双刃仍不计入结算；选择杀手则改为 Wathe 杀手。</li>
  *   <li>选择平民：有效阵营变为 {@link FactionIds#CIVILIAN}（一个解析器，不改职业：职业保留其决斗状态、「角争」与表中的行），因此
  *   模组里每条“好人”规则都把他看作好人。枪是例外（所有者 2026-12-12，“对立双刃应该不会掉枪”）：一条枪罚策略豁免所有对立双刃开枪者，
  *   因此无论处于哪个阶段、选了哪一边，他用 Wathe 左轮射杀无辜者既不掉枪也不赔命；{@code GameFunctionsRivalBladesGunDropMixin}
@@ -75,7 +74,10 @@ public final class RivalBladesFactions {
             return;
         }
         registered = true;
-        SettlementExclusions.registerRole(RivalBladesRules.ROLE_ID);
+        SettlementExclusions.registerConditionalRole(RivalBladesRules.ROLE_ID, player -> {
+            Identifier pick = chosenFaction(player, GameWorldComponent.KEY.get(player.getWorld()));
+            return !SparkDlcFactions.WITCH.equals(pick) && !SparkDlcFactions.JIAHAO.equals(pick);
+        });
         SparkFactionApi.registerEffectiveFactionResolver((player, game, current) -> chosenFaction(player, game));
         // A Rival Blades never drops the gun (owner 2026-12-12, "对立双刃应该不会掉枪"): whatever his phase or pick, shooting
         // an innocent with Wathe's revolver is never punished. The killer pick is a real Killer and no longer this role.
@@ -177,10 +179,10 @@ public final class RivalBladesFactions {
 
     /**
      * Server, at the round end: completes the rows of Rival Blades in {@code rows} from the duel table of every world of
-     * the round, then moves every winning Rival Blades row behind the others (Wathe titles a neutral win with the first
+     * the round, then moves Rival Blades co-winners behind the others (Wathe titles a neutral win with the first
      * winning row). Called by {@code GameRoundEndComponentRivalBladesWinnerMixin} at the HEAD of {@code sync()}, after
      * whichever writer built the rows. Idempotent.
-     * 服务端，对局结束时：按本局各世界的决斗表补全 {@code rows} 中对立双刃的行，再把获胜的对立双刃行移到其他行之后（Wathe 用第一条
+     * 服务端，对局结束时：按本局各世界的决斗表补全 {@code rows} 中对立双刃的行，再把共同获胜的双刃行移到其他行之后（Wathe 用第一条
      * 获胜行作为中立胜利的标题）。由 {@code GameRoundEndComponentRivalBladesWinnerMixin} 在 {@code sync()} 的 HEAD、任一写入方生成
      * 结算行之后调用。可重复执行。
      */
@@ -202,6 +204,13 @@ public final class RivalBladesFactions {
             return;
         }
         Identifier independentWinner = customWinner != null ? customWinner : independentWinner(rows, status);
+        // Without a native Jiahao seat, Wathe names the surviving Rival Blades directly, ahead of co-winners.
+        // 没有原生嘉豪席位时，Wathe 直接指定存活的双刃为胜者，须排在共同胜者之前。
+        UUID representative = status == GameFunctions.WinStatus.NEUTRAL && customWinner == null
+                && !SparkDlcFactions.JIAHAO.equals(independentWinner) ? winningJiahaoPick(rows, table::get) : null;
+        if (representative != null) {
+            independentWinner = SparkDlcFactions.JIAHAO;
+        }
         List<GameRoundEndComponent.RoundEndData> winners = new ArrayList<>();
         Iterator<GameRoundEndComponent.RoundEndData> iterator = rows.iterator();
         List<GameRoundEndComponent.RoundEndData> rewritten = new ArrayList<>();
@@ -215,7 +224,7 @@ public final class RivalBladesFactions {
             boolean wins = winsWith(duel, status, independentWinner);
             GameRoundEndComponent.RoundEndData next = row.isWinner() == wins ? row
                     : new GameRoundEndComponent.RoundEndData(row.player(), row.role(), row.endStatus(), wins);
-            if (wins) {
+            if (wins && !duel.id().equals(representative)) {
                 winners.add(next);
             } else {
                 rewritten.add(next);
@@ -226,10 +235,22 @@ public final class RivalBladesFactions {
         rows.addAll(winners);
     }
 
-    /**
-     * Wathe reports both teams as NEUTRAL. Without a custom win, only an explicit Jiahao winner identifies a team.
-     * 两方在 Wathe 中均为 NEUTRAL。没有自定义胜利时，仅嘉豪成员的获胜行能识别出嘉豪阵营。
-     */
+    /** A Jiahao win can be led by a Rival Blades without a team role. / 未发放嘉豪职业时，双刃也能领衔嘉豪胜利。 */
+    public static @Nullable UUID winningJiahaoPick(List<GameRoundEndComponent.RoundEndData> rows,
+                                                   Function<UUID, Duellist> lookup) {
+        for (GameRoundEndComponent.RoundEndData row : rows) {
+            if (row.isWinner() && RivalBladesRules.ROLE_ID.equals(row.role())
+                    && row.endStatus() == GameRoundEndComponent.PlayerEndStatus.ALIVE) {
+                Duellist duel = lookup.apply(row.player().getId());
+                if (duel != null && duel.phase() == Phase.WON_DECIDED && duel.chosen() == Choice.JIAHAO) {
+                    return duel.id();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Native team rows take priority over co-winners. / 原生阵营行的优先级高于共同胜者。 */
     private static @Nullable Identifier independentWinner(List<GameRoundEndComponent.RoundEndData> rows,
                                                            GameFunctions.WinStatus status) {
         if (status != GameFunctions.WinStatus.NEUTRAL && status != GameFunctions.WinStatus.LOOSE_END) {

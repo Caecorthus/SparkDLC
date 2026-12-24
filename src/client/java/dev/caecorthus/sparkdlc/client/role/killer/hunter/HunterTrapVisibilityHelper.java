@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterRules;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterTrapEntity;
 import dev.caecorthus.sparkdlc.faction.api.PoliceRoles;
+import dev.caecorthus.sparkdlc.role.witch.WitchInstinctPolicy;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -47,7 +48,7 @@ public final class HunterTrapVisibilityHelper {
             return HunterRules.TrapVisibility.HIDDEN;
         }
 
-        Role role = gameComponent.getRole(viewer);
+        Role role = WitchInstinctPolicy.roleForInstinct(viewer, gameComponent);
         Identifier roleId = role == null ? null : role.identifier();
         boolean killerFaction = role != null && role.getFaction() == Faction.KILLER;
         boolean deadSpectator = isDeadMatchSpectator(viewer, gameComponent);

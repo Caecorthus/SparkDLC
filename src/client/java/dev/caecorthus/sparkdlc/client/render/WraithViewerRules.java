@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.render;
 import dev.caecorthus.sparkdlc.client.role.civilian.vendetta.VendettaClientPresentation;
 import dev.caecorthus.sparkdlc.role.killer.saboteur.SaboteurRules;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
+import dev.caecorthus.sparkdlc.role.witch.WitchInstinctPolicy;
 import dev.caecorthus.sparkdlc.role.witch.curser.CurserFeatureService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.api.Role;
@@ -57,7 +58,8 @@ public final class WraithViewerRules {
 
     /** Viewer part of the promoted-Curser reveal. / 晋升诅咒者显形的观察者部分。 */
     private static boolean isWitchFactionViewer(PlayerEntity viewer) {
-        return WitchFactionRules.isWitchFactionMember(GameWorldComponent.KEY.get(viewer.getWorld()).getRole(viewer));
+        return WitchFactionRules.isWitchFactionMember(
+                WitchInstinctPolicy.roleForInstinct(viewer, GameWorldComponent.KEY.get(viewer.getWorld())));
     }
 
     public static boolean shouldHideFromOrdinaryViewer(PlayerEntity viewer, PlayerEntity target) {

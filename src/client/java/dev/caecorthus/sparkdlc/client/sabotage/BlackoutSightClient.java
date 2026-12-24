@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerVisibilityRules;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.session.RiftSessionService;
 import dev.caecorthus.sparkdlc.sabotage.BlackoutSightRules;
+import dev.caecorthus.sparkdlc.role.witch.WitchInstinctPolicy;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.WatheClient;
@@ -130,7 +131,7 @@ public final class BlackoutSightClient {
         BlackoutSightRules.Team targetTeam = switch (facts.team()) {
             // Only these teams compare roles; skip the faction lookup for the rest.
             // 只有这两个阵营需要比较身份；其余阵营跳过阵营查询。
-            case WITCH, CORRUPT_COP -> targetTeam(game.getRole(targetPlayer));
+            case WITCH, CORRUPT_COP -> targetTeam(WitchInstinctPolicy.roleForInstinct(targetPlayer, game));
             case KILLER, ALONE -> BlackoutSightRules.Team.ALONE;
         };
         return !BlackoutSightRules.keyMayReveal(true, false, facts.team(), targetTeam,
@@ -166,7 +167,7 @@ public final class BlackoutSightClient {
         // A Rift Gate occupant is a living spectator who keeps instinct, so it stays bound by the blackout like
         // everyone outside a gate; otherwise a witch in a gate saw every player through walls in the dark.
         // 裂隙门内玩家是保留本能的存活旁观者，因此与门外一样受熄灯限制；否则门内的魔女在黑暗中能隔墙看到所有玩家。
-        Role role = game.getRole(viewer);
+        Role role = WitchInstinctPolicy.roleForInstinct(viewer, game);
         // The Lone Walker is immune to blackouts and keeps its instinct in the dark (owner 2026-12-11). Its instinct
         // shows every living player in one colour, so what is outlined names no team.
         // 孤行者免疫停电，在黑暗中保留本能（所有者 2026-12-11）。它的本能把每名存活玩家都画成同一种颜色，描边不会暴露任何阵营。

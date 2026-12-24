@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranRules;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedWeapons;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.OutlawKnifeItem;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.index.WatheItems;
@@ -55,7 +56,7 @@ import org.jetbrains.annotations.Nullable;
  * somebody cannot kill by accident (owner, 2026-11-30; before that these three stabbed straight from the use key).
  * Nobody stabs with the knife without the stance. A Close Quarters holder may raise the knife again during the
  * stance, because that raise is the trait's parry. A lethal plain click pays what a lethal stab pays: the Veteran a
- * use, the Outlaw Knife its own kill cooldown, other knives Wathe's cooldown. So does a fully shielded hit (owner,
+ * use, the Outlaw Knife its own kill cooldown, other knives 30 s before traits. So does a fully shielded hit (owner,
  * 2026-11-30); one an immunity voided costs nothing.</p>
  *
  * <p>A stance allows three stabs, and one that ends without a kill leaves a cooldown on the knife (owner, 2026-12-03,
@@ -81,7 +82,7 @@ import org.jetbrains.annotations.Nullable;
  * （{@code BladeStance.bladeHand}：只有副手持刀时即副手）。他们与其他人一样只能在架势中刺出：架势
  * 之外的左键就是普通左键，因此只想把人推开的持有者不会误杀（所有者，2026-11-30；在此之前这三类持有者按下使用键即直接刺出）。
  * 没有人能不经架势用小刀刺出。狭路相逢的持有者在架势期间仍可再次举刀，因为那次举刀就是该词条的格挡。致命的普通左键与致命的
- * 刺击付出相同的代价：老兵扣一次次数，亡命徒之刀按自身击杀冷却计，其他刀沿用 Wathe 的冷却。被护盾整个吸收的攻击同样如此
+ * 刺击付出相同的代价：老兵扣一次次数，亡命徒之刀按自身击杀冷却计，其他刀在词条修正前为 30 秒。被护盾整个吸收的攻击同样如此
  * （所有者，2026-11-30）；被免疫判为无效的则不付出任何代价。</p>
  *
  * <p>一次架势允许刺三刀；没有击杀而结束的架势会在小刀上留下冷却（所有者，2026-12-03，{@code BladeRules.stanceCooldownTicks}）：
@@ -257,6 +258,17 @@ public final class WatheKnife {
                 .strike(kill);
         struck[0] = true;
         return blow;
+    }
+
+    /**
+     * The Silencer and puppet stab handlers replace Wathe's receiver, including its creative and Loose Ends exemptions.
+     * 静语者刺击和刺中皮套时接管 Wathe 的接收器，保留创造模式和 Loose Ends 的冷却豁免。
+     */
+    public static void applyStabCooldown(ServerPlayerEntity attacker) {
+        if (!attacker.isCreative()
+                && GameWorldComponent.KEY.get(attacker.getWorld()).getGameMode() != WatheGameModes.LOOSE_ENDS) {
+            attacker.getItemCooldownManager().set(WatheItems.KNIFE, BladeRules.KNIFE_KILL_COOLDOWN_TICKS);
+        }
     }
 
     /**

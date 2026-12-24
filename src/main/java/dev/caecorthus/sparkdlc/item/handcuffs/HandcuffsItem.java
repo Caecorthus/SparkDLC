@@ -9,6 +9,8 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
+import net.minecraft.util.TypedActionResult;
+import net.minecraft.world.World;
 
 import java.util.List;
 
@@ -24,13 +26,24 @@ public final class HandcuffsItem extends Item {
         super(settings);
     }
 
+    /**
+     * Vanilla also falls through here when a block or a non-player entity did not take the click.
+     * 方块或非玩家实体没有接住点击时，原版也会走到这里。
+     */
+    @Override
+    public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
+        ItemStack stack = user.getStackInHand(hand);
+        return HandcuffsService.beginUse(user) ? TypedActionResult.success(stack, world.isClient())
+                : TypedActionResult.fail(stack);
+    }
+
     @Override
     public ActionResult useOnEntity(ItemStack stack, PlayerEntity user, LivingEntity entity, Hand hand) {
         if (!(entity instanceof PlayerEntity)) {
             return ActionResult.PASS;
         }
         if (user.getWorld().isClient()) {
-            return ActionResult.SUCCESS;
+            return HandcuffsService.beginUse(user) ? ActionResult.SUCCESS : ActionResult.FAIL;
         }
         if (!(user instanceof ServerPlayerEntity serverUser) || !(entity instanceof ServerPlayerEntity target)) {
             return ActionResult.PASS;

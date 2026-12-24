@@ -988,7 +988,9 @@ nor inside a faction's chat or voice.
   conditional role (excluded while he owns no running Soul Moment with a
   soul); SparkTraits (direct call) and SparkStrength (reflection, fails closed)
   read `isExcluded(GameWorldComponent, UUID)` at their own settlement points
-  and need no change for a conditional role.
+  and need no change for a conditional role. `sparkdlc:rival_blades` is also
+  conditional: a witch or Team Jiahao pick counts for settlement, unlike an
+  undecided, civilian or neutral Blade. A killer pick changes the actual role.
 - SparkStrength and SparkAssist are not current Java API consumers.
   SparkStrength reaches `cooldown/api` (store registration,
   `clearItemKeepingForced`) only by reflection and falls back when it is

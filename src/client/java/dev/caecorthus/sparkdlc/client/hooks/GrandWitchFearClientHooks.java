@@ -2,8 +2,11 @@ package dev.caecorthus.sparkdlc.client.hooks;
 
 import dev.caecorthus.sparkdlc.client.input.InstinctKeyController;
 import dev.caecorthus.sparkdlc.client.render.LocalViewerSnapshot;
+import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
+import dev.caecorthus.sparkdlc.role.witch.WitchInstinctPolicy;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.WatheClient;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -58,7 +61,9 @@ public final class GrandWitchFearClientHooks {
     }
 
     private static boolean isLocalPlayerFeared() {
-        return GrandWitchFearService.isPlayerFeared(MinecraftClient.getInstance().player);
+        ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        return GrandWitchFearService.isPlayerFeared(player) && WitchFactionRules.isAffectedByFear(
+                WitchInstinctPolicy.roleForInstinct(player, GameWorldComponent.KEY.get(player.getWorld())));
     }
 
     public static boolean shouldBlockRoleAbilityKey(KeyBinding keyBinding, boolean originalPressed) {

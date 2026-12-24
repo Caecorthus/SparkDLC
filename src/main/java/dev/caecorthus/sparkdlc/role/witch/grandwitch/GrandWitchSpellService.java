@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.ApprenticeResonance;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
+import dev.caecorthus.sparkdlc.role.witch.WitchInstinctPolicy;
 import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -55,7 +56,7 @@ public final class GrandWitchSpellService {
         GameWorldComponent gameComponent = GameWorldComponent.KEY.get(world);
         int seconds = TickTime.ceilSecondsUnclamped(remainingTicks);
         for (ServerPlayerEntity player : world.getPlayers()) {
-            Role role = gameComponent.getRole(player);
+            Role role = WitchInstinctPolicy.roleForInstinct(player, gameComponent);
             if (!GameFunctions.isPlayerPlayingAndAlive(player)
                     || !WitchFactionRules.isAffectedByWitchAreaSpell(role)
                     || !canUseInstinct(player, gameComponent)) {

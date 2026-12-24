@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.component.FactionRoundEndComponent;
 import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
@@ -31,9 +32,12 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.command.settings.GameSettingsCommandRules;
 import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
+import dev.caecorthus.sparkdlc.client.role.jiahao.insider.InsiderHighlightRules;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
+import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy.InstinctResult;
 import dev.caecorthus.sparkdlc.faction.api.FactionWinContext;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.faction.vision.FactionInstinctRules;
 import dev.caecorthus.sparkdlc.faction.witch.WitchWinConditions;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeForm;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
@@ -47,6 +51,7 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Duellist;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Phase;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithState;
+import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
 import dev.caecorthus.sparkdlc.round.end.FactionWinnerCollector;
 import dev.caecorthus.sparkdlc.tablet.TabletAccess;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -59,6 +64,7 @@ import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.api.event.CheckWinCondition;
 import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -753,6 +759,29 @@ public final class RivalBladesGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theWitchPickUsesWitchSightButKeepsTheBladeColour(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity blade = pickBeside(stage, Choice.WITCH, SparkDlcRoles.grandWitch(), SparkDlcFactions.WITCH);
+            ServerPlayerEntity witch = stage.cast.getFirst();
+            ServerPlayerEntity killer = stage.join("rb_sight_k", WatheRoles.KILLER, 0.0, 2.0, null);
+            InstinctResult ally = FactionInstinctRules.policyResultOrNull(blade, witch, stage.game);
+            InstinctResult enemy = FactionInstinctRules.policyResultOrNull(blade, killer, stage.game);
+            InstinctResult seen = FactionInstinctRules.policyResultOrNull(witch, blade, stage.game);
+            check(ally != null && ally.requiresKeybind() && ally.color() == SparkDlcRoles.grandWitch().color()
+                    && enemy != null && enemy.requiresKeybind() && enemy.color() == WitchFactionRules.NON_WITCH_INSTINCT_COLOR,
+                    "the Blade sees a teammate's role colour but not an enemy's faction");
+            check(seen != null && seen.requiresKeybind() && seen.color() == RivalBladesRules.COLOR,
+                    "witches see the Blade's own role colour");
+            check(FactionInstinctRules.policyResultOrNull(killer, blade, stage.game) == null
+                    && !stage.game.canUseKillerFeatures(blade), "Wathe keeps the ordinary green non-killer outline");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void aWitchPickFollowsTheWitchesWithoutBlockingThem(TestContext context) {
         Stage stage = new Stage(context);
         try {
@@ -775,11 +804,41 @@ public final class RivalBladesGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theLastWitchPickBlocksPassengersAndCanWin(TestContext context) {
+        Stage stage = new Stage(context);
+        FactionRoundEndComponent end = FactionRoundEndComponent.KEY.get(stage.world.getScoreboard());
+        try {
+            ServerPlayerEntity winner = pickBeside(stage, Choice.WITCH, SparkDlcRoles.grandWitch(), SparkDlcFactions.WITCH);
+            ServerPlayerEntity civilian = stage.join("rb_passenger", WatheRoles.CIVILIAN, 0.0, 2.0, null);
+            stage.game.markPlayerDead(stage.cast.getFirst().getUuid());
+            CheckWinCondition wins = CheckWinCondition.EVENT.invoker();
+            CheckWinCondition.WinResult blocked = wins.checkWin(stage.world, stage.game, GameFunctions.WinStatus.PASSENGERS);
+            check(blocked != null && blocked.status() == GameFunctions.WinStatus.NONE, "the witch pick keeps playing");
+            stage.game.markPlayerDead(civilian.getUuid());
+            CheckWinCondition.WinResult alone = wins.checkWin(stage.world, stage.game, GameFunctions.WinStatus.KILLERS);
+            check(alone != null && alone.status() == GameFunctions.WinStatus.NEUTRAL
+                    && SparkDlcFactions.WITCH.equals(end.getWinningFaction()) && end.didWin(winner.getUuid()),
+                    "the last surviving witch wins for the team");
+        } finally {
+            end.clearCustomWin();
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void aJiahaoPickSharesOnlyTheTeamWin(TestContext context) {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity winner = pickBeside(stage, Choice.JIAHAO, SparkDlcRoles.insider(), SparkDlcFactions.JIAHAO);
             check(!JiahaoTeamWinSeam.countsTowardAliveCount(true, winner), "not an opponent in the Cop's count");
+            Role role = stage.game.getRole(winner);
+            check(!FactionInstinctRules.hasCustomInstinctViewer(winner, stage.game)
+                    && FactionInstinctRules.policyResultOrNull(winner, stage.cast.getFirst(), stage.game) == null
+                    && InsiderHighlightRules.viewer(role, true, false) == InsiderHighlightRules.Viewer.NONE,
+                    "the Jiahao pick grants no instinct");
+            check(InsiderHighlightRules.color(InsiderHighlightRules.Viewer.CORRUPT_COP, true, false, role) == null,
+                    "no special partner outline for the Cop");
             GameRoundEndComponent.PlayerEndStatus alive = GameRoundEndComponent.PlayerEndStatus.ALIVE;
             GameRoundEndComponent.RoundEndData insider = new GameRoundEndComponent.RoundEndData(
                     stage.cast.getFirst().getGameProfile(), SparkDlcRoles.insider().identifier(), alive, true);
@@ -792,6 +851,37 @@ public final class RivalBladesGameTest implements FabricGameTest {
             check(!RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, SparkDlcFactions.WITCH)
                     && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, FactionIds.NEUTRAL),
                     "not a witch or solo neutral win");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aJiahaoPickWithoutTeamSeatsBlocksKillersOnlyWhileAlive(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity winner = loneWinner(stage, "rb_jiahao");
+            ServerPlayerEntity killer = stage.cast.getLast();
+            CheckWinCondition wins = CheckWinCondition.EVENT.invoker();
+            check(wins.checkWin(stage.world, stage.game, GameFunctions.WinStatus.KILLERS).status()
+                    == GameFunctions.WinStatus.KILLERS, "a pending winner does not block killers");
+            RivalBladesVictoryInputs.chooseFaction(winner, Choice.JIAHAO);
+            CheckWinCondition.WinResult blocked = wins.checkWin(stage.world, stage.game, GameFunctions.WinStatus.KILLERS);
+            check(blocked != null && blocked.status() == GameFunctions.WinStatus.NONE, "the Jiahao pick keeps playing");
+            stage.game.markPlayerDead(killer.getUuid());
+            CheckWinCondition.WinResult alone = wins.checkWin(stage.world, stage.game, GameFunctions.WinStatus.KILLERS);
+            check(alone != null && alone.status() == GameFunctions.WinStatus.NEUTRAL && alone.winner() == winner,
+                    "the Jiahao pick can represent the team alone");
+            List<GameRoundEndComponent.RoundEndData> rows = new ArrayList<>();
+            rows.add(new GameRoundEndComponent.RoundEndData(winner.getGameProfile(), RivalBladesRules.ROLE_ID,
+                    GameRoundEndComponent.PlayerEndStatus.ALIVE, true));
+            RivalBladesFactions.completeRoundEndRows(List.of(stage.world), rows, alone.status(), null);
+            check(rows.getFirst().isWinner(), "the explicit Jiahao winner keeps the win without a native role row");
+            ((GameWorldComponentAccessor) stage.game).sparkdlc$getDeadPlayers().remove(killer.getUuid());
+            stage.game.markPlayerDead(winner.getUuid());
+            check(wins.checkWin(stage.world, stage.game, GameFunctions.WinStatus.KILLERS).status()
+                    == GameFunctions.WinStatus.KILLERS, "a dead Jiahao pick no longer blocks killers");
         } finally {
             stage.restore();
         }
@@ -920,6 +1010,8 @@ public final class RivalBladesGameTest implements FabricGameTest {
             Trait childish = TraitRegistry.get(TraitIds.CHILDISH);
             check(childish != null && !TraitRoleEligibility.canReceiveTrait(role, childish)
                     && TraitRoleEligibility.canReceiveTrait(WatheRoles.CIVILIAN, childish), "never offered to the role");
+            check(!TraitRoleEligibility.canReceiveTrait(role, TraitRegistry.get(TraitIds.REFUGEE)),
+                    "conditional settlement does not make a duellist eligible for Refugee");
             ServerPlayerEntity lone = stage.join("rb_ch_lone", role, -2.0, 0.0, null);
             ServerPlayerEntity small = stage.join("rb_ch_small", WatheRoles.CIVILIAN, 0.0, 2.0, null);
             ServerPlayerEntity plain = stage.join("rb_ch_plain", WatheRoles.CIVILIAN, 0.0, -2.0, null);

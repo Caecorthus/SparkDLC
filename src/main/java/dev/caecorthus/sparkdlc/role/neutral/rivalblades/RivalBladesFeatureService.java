@@ -34,7 +34,9 @@ public final class RivalBladesFeatureService {
         // 永不获得幼稚（所有者 2026-12-12）：幼稚决斗者的披风显示异常，也砍不到头。经
         // SparkTraitsApi.replaceTraitsIneligibleForCurrentRole 的换身份同样会去掉它；开局的搭档座位从不给幼稚玩家
         // （RivalDuelService.pairRound）。
-        SparkTraitsApi.registerRoleExcludedTraits(RivalBladesRules::isRivalBlades, Set.of(TraitIds.CHILDISH));
+        // Conditional settlement no longer excludes Refugee at the draw, before the Blade has picked a side.
+        // 改为按选边情况参与结算后，开局抽取时不再自动排除难民，须在职业侧保留限制。
+        SparkTraitsApi.registerRoleExcludedTraits(RivalBladesRules::isRivalBlades, Set.of(TraitIds.CHILDISH, TraitIds.REFUGEE));
         RivalBladesNetworking.register();
         RivalDuelService.register();
         // The duel combat: lunges, clashes, the gun evasion's classic hook and their cleanup (after the duel's own

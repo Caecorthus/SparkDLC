@@ -1029,16 +1029,17 @@ public final class SparkDlcRoleRegistry {
                 .build());
         // The Maid Sakuya (owner 2026-12-08, the second StarRailExpress crossover): registered right after the Magic
         // Apprentice and before the Stowaway, the Recruit and the Insider (nothing may follow the Insider). A civilian
-        // police profile with no appearance condition, so it is drawn only through the shared Vigilante slots;
+        // police profile drawn only through the shared Vigilante slots with at least MIN_PLAYERS players;
         // StarRailExpress's numbers: REAL mood, twice the civilian sprint (20 s), sees the time. Never a Witch-skill
         // role: kept out of isRegisteredSkillRole. Revolver, coins, shop and the time stop live in
         // roles/civilian/maidsakuya.
         // 女仆长咲夜（所有者 2026-12-08，第二个 StarRailExpress 联动）：紧随魔法学徒注册，在偷渡客、新兵与内应之前（内应之后不得再
-        // 注册）。平民警察参数且无出现条件，只通过共享义警警位抽取；沿用 StarRailExpress 的数值：真实情绪、两倍平民体力（20 秒）、
+        // 注册）。平民警察参数，至少 MIN_PLAYERS 人时才通过共享义警警位抽取；沿用 StarRailExpress 的数值：真实情绪、两倍平民体力（20 秒）、
         // 能看到时间。不是魔女技能职业：不加入 isRegisteredSkillRole。左轮、金币、商店与时停位于 roles/civilian/maidsakuya。
         maidSakuya = SparkFactionApi.registerRole(civilianWithSprint(MAID_SAKUYA_ID, MaidSakuyaRules.ROLE_COLOR,
                         GameConstants.getInTicks(0, 20))
                 .canSeeTime(true)
+                .appearanceCondition(RoleAppearanceCondition.minPlayers(MaidSakuyaRules.MIN_PLAYERS))
                 .build());
     }
 

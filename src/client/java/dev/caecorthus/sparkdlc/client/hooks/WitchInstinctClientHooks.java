@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.client.role.witch.curser.CurserInstinctClientRule
 import dev.caecorthus.sparkdlc.client.role.jiahao.insider.InsiderHighlightRules;
 import dev.caecorthus.sparkdlc.client.render.WraithClientState;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
+import dev.caecorthus.sparkdlc.role.witch.WitchInstinctPolicy;
 import dev.caecorthus.sparkdlc.role.neutral.murderouswitch.rules.MurderousWitchRules;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.api.Role;
@@ -32,7 +33,7 @@ public final class WitchInstinctClientHooks {
         }
 
         boolean instinctEnabled = WatheClient.isInstinctEnabled();
-        Role role = GameWorldComponent.KEY.get(player.getWorld()).getRole(player);
+        Role role = WitchInstinctPolicy.roleForInstinct(player, GameWorldComponent.KEY.get(player.getWorld()));
         if (CurserInstinctClientRules.shouldUseWitchInstinctLight(
                 role == null ? null : role.identifier(),
                 SparkDlcServerConnection.isConfirmedServer(),

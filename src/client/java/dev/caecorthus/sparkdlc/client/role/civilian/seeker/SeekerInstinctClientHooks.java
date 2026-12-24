@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerDeviceKind;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
+import dev.caecorthus.sparkdlc.role.witch.WitchInstinctPolicy;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GetInstinctHighlight;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -70,7 +71,7 @@ public final class SeekerInstinctClientHooks {
     }
 
     private static boolean hasInstinct(ClientPlayerEntity viewer) {
-        Role role = GameWorldComponent.KEY.get(viewer.getWorld()).getRole(viewer);
+        Role role = WitchInstinctPolicy.roleForInstinct(viewer, GameWorldComponent.KEY.get(viewer.getWorld()));
         // isKiller() already counts Impostor-trait holders (it reads canUseKillerFeatures).
         // isKiller() 已包含带内鬼特质的玩家（它读取 canUseKillerFeatures）。
         return SeekerInstinctRules.hasInstinct(WatheClient.isPlayerPlayingAndAlive(), WatheClient.isKiller(),

@@ -22,8 +22,10 @@ public final class HandcuffsRules {
     public static final double CUFF_RANGE = 3.0D;
     /** Shop entry id of the cuffs in a law role's shop. / 手铐在嘉豪与警职商店中的条目 id。 */
     public static final String SHOP_ENTRY_ID = "sparkdlc_handcuffs";
-    /** Base price before any discount (Charisma), owner 2026-12-16: "100块". / 未计折扣（魅力）的原价，所有者 2026-12-16。 */
-    public static final int SHOP_PRICE = 100;
+    /** Base price before Charisma (owner 2026-12-24). / 未计魅力折扣的原价（所有者 2026-12-24）。 */
+    public static final int SHOP_PRICE = 125;
+    /** A miss, cuffing and taking off share one timer. / 空放、铐住和取下共用一次冷却。 */
+    public static final int USE_COOLDOWN_TICKS = 2 * 20;
     public static final int OPENING_COOLDOWN_TICKS = 45 * 20;
     public static final int PURCHASE_COOLDOWN_TICKS = 30 * 20;
     /** {@code SparkFactionApi.canAffectPlayer} action id of putting cuffs on and of taking them off. / 戴上与取下手铐的 canAffectPlayer 行为 id。 */
@@ -52,10 +54,10 @@ public final class HandcuffsRules {
      * 之内，且尚未被铐。所有者 2026-12-16：不能铐处于疯魔状态的玩家，也不能铐戴着巨幕面具的巨幕。三条具名拒绝说的都是旁观者本就
      * 看得见的东西（反绑的双臂、疯魔装束、面具），因此不泄露任何信息。
      */
-    public static CuffVerdict cuffVerdict(boolean userIsLivingParticipant, boolean targetCanBeAffected,
+    public static CuffVerdict cuffVerdict(boolean userReady, boolean targetCanBeAffected,
                                           double eyeToBodySquared, boolean lineOfSight, boolean targetCuffed,
                                           boolean targetInPsychoMode, boolean targetIsMaskedDream) {
-        if (!userIsLivingParticipant || !targetCanBeAffected) {
+        if (!userReady || !targetCanBeAffected) {
             return CuffVerdict.UNAVAILABLE;
         }
         if (eyeToBodySquared > CUFF_RANGE * CUFF_RANGE || !lineOfSight) {

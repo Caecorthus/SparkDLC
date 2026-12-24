@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.role.jiahao.insider;
 
 import dev.caecorthus.sparkdlc.SparkDlcFactions;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFactions;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
+import dev.caecorthus.sparkdlc.round.end.RoundEndRows;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
@@ -36,11 +38,41 @@ public final class JiahaoTeamWinSeam {
     }
 
     /**
-     * Team list that replaces the Corrupt Cop lookup list; {@code hostLookup} when the round has no partner.
-     * 替换黑警查找列表的阵营成员列表；本局没有搭档时为 {@code hostLookup}。
+     * The Cop branch needs one living representative even if only a Rival Blades pick remains.
+     * 即使嘉豪只剩选边的双刃，黑警分支也需要一名存活代表。
      */
     public static List<UUID> memberLookup(ServerWorld world, GameWorldComponent game, List<UUID> hostLookup) {
-        return JiahaoTeamWinRules.lookup(members(world, game), hostLookup);
+        List<JiahaoTeamWinRules.Member> members = members(world, game);
+        UUID rival = rivalRepresentative(world, game, members);
+        return rival != null ? List.of(rival) : JiahaoTeamWinRules.lookup(members, hostLookup);
+    }
+
+    // Keep the native seats and title order. Only stand in for them when none can win the aliveCount check.
+    // 保留原有的阵营席位和标题顺序，只有无人能通过存活计数时才由双刃代表嘉豪。
+    private static @Nullable UUID rivalRepresentative(ServerWorld world, GameWorldComponent game,
+                                                       List<JiahaoTeamWinRules.Member> members) {
+        RivalDuelWorldComponent duel = RivalDuelWorldComponent.KEY.get(world);
+        if (duel.isEmpty()) {
+            return null;
+        }
+        for (JiahaoTeamWinRules.Member member : members) {
+            if (member.alive() && !member.swallowed()) {
+                return null;
+            }
+        }
+        UUID swallowed = null;
+        for (RivalDuelWorldComponent.Duellist row : duel.duellists()) {
+            PlayerEntity player = world.getPlayerByUuid(row.id());
+            if (player == null || !SparkDlcFactions.JIAHAO.equals(RivalBladesFactions.chosenFaction(player, game))
+                    || !GameFunctions.isPlayerPlayingAndAlive(player)) {
+                continue;
+            }
+            if (!SwallowedPlayerComponent.isPlayerSwallowed(player)) {
+                return row.id();
+            }
+            swallowed = row.id();
+        }
+        return swallowed;
     }
 
     /** One per-player answer of the Corrupt Cop {@code aliveCount} loop. / 黑警 {@code aliveCount} 循环中的逐人结果。 */
@@ -49,10 +81,8 @@ public final class JiahaoTeamWinSeam {
             return hostAlive;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
-        // A follower isn't an opponent or a partner seat, even beside a lone Cop.
-        // 即使只有一名黑警，跟随嘉豪的双刃也不算对手，不占搭档名额。
         if (SparkDlcFactions.JIAHAO.equals(RivalBladesFactions.chosenFaction(player, game))) {
-            return false;
+            return player.getUuid().equals(rivalRepresentative(world, game, members(world, game)));
         }
         return !InsiderParticipation.isTeamMember(player)
                 || JiahaoTeamWinRules.countsTowardAliveCount(true, player.getUuid(), members(world, game));
@@ -106,6 +136,11 @@ public final class JiahaoTeamWinSeam {
      * {@code GameRecordManager.endMatch} 读取同一批结算行，因此与结算界面一致。
      */
     public static void creditTeamJiahaoRows(ServerWorld world, List<GameRoundEndComponent.RoundEndData> rows) {
+        // The Rival Blades may be the only explicit winner when the team seats are dead or offline.
+        // 嘉豪原有成员死亡或离线时，显式胜者可能只有对立双刃。
+        if (RivalBladesFactions.winningJiahaoPick(rows, RivalDuelWorldComponent.KEY.get(world)::get) != null) {
+            RoundEndRows.promoteCoWinners(rows, seat -> JiahaoTeamWinRules.Kind.of(seat.role()) != null, seat -> true);
+        }
         creditTeamJiahaoRows(rows, JiahaoTeamWinRules.leadPartner(members(world, GameWorldComponent.KEY.get(world))));
     }
 

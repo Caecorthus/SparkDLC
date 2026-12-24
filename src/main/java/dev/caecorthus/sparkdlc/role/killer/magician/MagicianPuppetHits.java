@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.killer.magician;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.item.m67.M67Rules;
 import dev.caecorthus.sparkdlc.role.WeaponRay;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -18,7 +19,6 @@ import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher.PotionBackblastRules;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastCover;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverItem;
-import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -202,11 +202,11 @@ public final class MagicianPuppetHits {
      * Wathe knife charged-stab receiver, called at its HEAD after the traits' priority-2200 guards (Last Escape, forced
      * melee cooldown, raised-knife release). Wathe returns at once for a non-player id, so the caller cancels after a
      * puppet stab. Validates the Wathe knife in either hand, no knife cooldown, the trait weapon-action gate, a
-     * live foreign puppet, reach (3 + 0.5 latency) and line of sight. An accepted stab costs Wathe's own knife cooldown
+     * live foreign puppet, reach (3 + 0.5 latency) and line of sight. An accepted stab costs the usual knife cooldown
      * (D3; none in creative or Loose Ends) and plays the stab sound. Returns true when the puppet ended.
      * Wathe 刀蓄力刺击接收器，在其 HEAD 处、词条功能优先级 2200 的守卫（最后逃脱、强制近战冷却、举刀释放）之后调用。
      * Wathe 遇到非玩家 id 会立即返回，因此刺中皮套后由调用方取消。校验任一手持 Wathe 刀、刀未冷却、词条武器动作门槛、
-     * 他人的活皮套、距离（3 + 0.5 延迟）与视线。被接受的刺击付出 Wathe 自身的刀冷却（D3；创造模式或亡命徒模式没有），
+     * 他人的活皮套、距离（3 + 0.5 延迟）与视线。被接受的刺击付出正常的刀冷却（D3；创造模式或亡命徒模式没有），
      * 并播放刺击声。皮套被结束时返回 true。
      */
     public static boolean onKnifeStabPayload(ServerPlayerEntity attacker, @Nullable Entity target) {
@@ -233,7 +233,7 @@ public final class MagicianPuppetHits {
         attacker.getServerWorld().playSound(null, at.x, at.y + 1.0, at.z, WatheSounds.ITEM_KNIFE_STAB,
                 SoundCategory.PLAYERS, 1.0F, 1.0F);
         attacker.swingHand(attacker.getMainHandStack() == knife ? Hand.MAIN_HAND : Hand.OFF_HAND, true);
-        applyKnifeCooldown(attacker);
+        WatheKnife.applyStabCooldown(attacker);
         return true;
     }
 
@@ -945,25 +945,6 @@ public final class MagicianPuppetHits {
                 && puppet.getWorld() == attacker.getWorld()
                 && !MagicianPlaybackManager.isOwnedBy(puppet, attacker)
                 && GameFunctions.isPlayerAliveAndSurvival(attacker);
-    }
-
-    /**
-     * Wathe's own knife cooldown after an accepted stab ({@code KnifeStabPayload.Receiver}): the base minus 5 s per
-     * player above the killer ratio, at least 10 s; none in creative or Loose Ends.
-     * Wathe 自身在被接受的刺击后设置的刀冷却（{@code KnifeStabPayload.Receiver}）：基础值减去超出杀手比例的每名玩家 5 秒，
-     * 至少 10 秒；创造模式或亡命徒模式没有冷却。
-     */
-    private static void applyKnifeCooldown(ServerPlayerEntity attacker) {
-        GameWorldComponent game = GameWorldComponent.KEY.get(attacker.getWorld());
-        if (attacker.isCreative() || game.getGameMode() == WatheGameModes.LOOSE_ENDS) {
-            return;
-        }
-        int totalPlayers = attacker.getServerWorld().getPlayers().size();
-        int excessPlayers = Math.max(0, totalPlayers - game.getAllKillerTeamPlayers().size() * game.getKillerDividend());
-        int baseCooldown = GameConstants.ITEM_COOLDOWNS.getOrDefault(WatheItems.KNIFE, 0);
-        int cooldown = Math.max(GameConstants.getInTicks(0, 10),
-                baseCooldown - excessPlayers * GameConstants.getInTicks(0, 5));
-        attacker.getItemCooldownManager().set(WatheItems.KNIFE, cooldown);
     }
 
     /**

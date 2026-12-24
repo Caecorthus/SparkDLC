@@ -50,6 +50,8 @@ public final class BladeRules {
     public static final float KNIFE_PLAIN_DAMAGE = 0.1F;
     /** Wathe knife, a stab from the stance: 70 body points. / Wathe 小刀架势中的一刺：70 点部位伤害。 */
     public static final float KNIFE_STAB_DAMAGE = 7.0F;
+    /** Before traits, independent of player count (owner 2026-12-24). / 词条修正前，不受人数影响（所有者 2026-12-24）。 */
+    public static final int KNIFE_KILL_COOLDOWN_TICKS = 30 * 20;
 
     /**
      * Kunai ({@code sparkdlc:ninja_knife}), always ready (its use key stabs): poke 0.2 (2 body points), stab 10 (100);

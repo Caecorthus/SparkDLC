@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.role.killer.hunter.HunterRules;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterTrapEntity;
 import dev.caecorthus.sparkdlc.role.neutral.murderouswitch.rules.MurderousWitchRules;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
+import dev.caecorthus.sparkdlc.role.witch.WitchInstinctPolicy;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GetInstinctHighlight;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -87,7 +88,7 @@ public final class HunterTrapClientHooks {
             return GetInstinctHighlight.HighlightResult.always(HunterRules.COLOR, HIGHLIGHT_PRIORITY);
         }
 
-        Role role = GameWorldComponent.KEY.get(viewer.getWorld()).getRole(viewer);
+        Role role = WitchInstinctPolicy.roleForInstinct(viewer, GameWorldComponent.KEY.get(viewer.getWorld()));
         if (role == null) {
             return null;
         }

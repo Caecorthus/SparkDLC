@@ -1,10 +1,13 @@
 package dev.caecorthus.sparkdlc.role.witch;
 
 import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy;
+import dev.caecorthus.sparkdlc.SparkDlcFactions;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
 import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.ApprenticeInstinctRules;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFactions;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.caecorthus.sparkdlc.role.witch.curser.CurserPlayerComponent;
 import dev.caecorthus.sparkdlc.role.witch.curser.CurserRules;
@@ -17,6 +20,7 @@ import java.util.OptionalInt;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Instinct policy ({@code FactionInstinctPolicy}) for Witch faction outlines and suppression.
@@ -29,13 +33,27 @@ public final class WitchInstinctPolicy {
     private WitchInstinctPolicy() {
     }
 
+    /**
+     * Only for instinct: a Blade who joined the witches sees like an Accomplice, without taking its kit or colour.
+     * 仅用于本能：投靠魔女的对立双刃沿用普通共犯的视野，不继承共犯的能力或身份色。
+     */
+    public static @Nullable Role roleForInstinct(PlayerEntity player, GameWorldComponent game) {
+        Role role = game.getRole(player);
+        return isWitchBlade(role, player, game) ? SparkDlcRoles.accomplice() : role;
+    }
+
+    private static boolean isWitchBlade(@Nullable Role role, PlayerEntity player, GameWorldComponent game) {
+        return RivalBladesRules.isRivalBlades(role)
+                && SparkDlcFactions.WITCH.equals(RivalBladesFactions.chosenFaction(player, game));
+    }
+
     static FactionInstinctPolicy.InstinctResult instinctHighlight(
             PlayerEntity viewer,
             Entity target,
             GameWorldComponent gameComponent,
             boolean confirmedServer
     ) {
-        Role viewerRole = gameComponent.getRole(viewer);
+        Role viewerRole = roleForInstinct(viewer, gameComponent);
         WraithPlayerComponent wraith = WraithPlayerComponent.KEY.get(viewer);
         FactionInstinctPolicy.InstinctResult restrictedWraith = restrictedWraithHighlight(wraith.isRestricted());
         if (restrictedWraith != null) {
@@ -120,7 +138,8 @@ public final class WitchInstinctPolicy {
         }
         // Ordinary instinct owns its color; factor knowledge is a client-only last fallback.
         // 普通本能保留自身颜色；因子知识仅由客户端最后补缺。
-        return FactionInstinctPolicy.InstinctResult.show(color.getAsInt(), true, GRAND_WITCH_INSTINCT_PRIORITY);
+        int outline = isWitchBlade(targetRole, targetPlayer, gameComponent) ? targetRole.color() : color.getAsInt();
+        return FactionInstinctPolicy.InstinctResult.show(outline, true, GRAND_WITCH_INSTINCT_PRIORITY);
     }
 
     static FactionInstinctPolicy.InstinctResult restrictedWraithHighlight(boolean restricted) {

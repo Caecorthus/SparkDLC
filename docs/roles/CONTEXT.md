@@ -23,7 +23,7 @@ The Magic Apprentice (`sparkdlc:magic_apprentice`, 魔法学徒, 2026-12-08) is 
 StarRailExpress (残月): a police variant that shares the Vigilante slots and casts six spells from the Apprentice Wand
 with the wand's own mana; `/wathe gameSettings listRoles` lists it in its own 【联动-残月】 section.
 The Maid Sakuya (`sparkdlc:maid_sakuya`, 女仆长咲夜, 2026-12-08) is the second StarRailExpress crossover: a police
-variant that shares the Vigilante slots, carries a revolver, buys the Throwing Knife and 十四夜 with coins, and stops
+variant drawn from 18 players up. She carries a revolver, buys the Throwing Knife and 十四夜 with coins, and stops
 time for 5 s with the shared ability key (G); listRoles lists her in 【联动-残月】 after the Magic Apprentice.
 The Rival Blades (`sparkdlc:rival_blades`, 对立双刃, 2026-12-08) is the third StarRailExpress crossover: a neutral
 dealt as a pair from 12 players up; the two rivals duel on the train with the Rival Longblade until one kills the
@@ -2850,7 +2850,8 @@ Current build baseline:
     frames, clash); never saved across rounds.
   - `RivalBladesFeatureService` is the one hub line; it registers the services below and excludes Childish for the
     role (`registerRoleExcludedTraits`, owner 2026-12-12: "对立双刃应该不再能获得幼稚词条"; a mid-round role change
-    drops it through the trait revalidation).
+    drops it through the trait revalidation). Refugee stays excluded explicitly because the role's settlement
+    exclusion is conditional on the pick.
   - `RivalDuelService`: Wathe deals the role as a spawn group of two in one neutral slot (as the 双面怜人); at round
     start the dealt Rival Blades are paired, an odd one out turns one plain Civilian seat, never a Childish one (the
     trait revalidation of the role change does nothing while STARTING), into its rival (replay cause
@@ -2895,7 +2896,7 @@ Current build baseline:
     the Taotie's belly who pass the area skill's player-affect policies are marked; living spectators and active
     Wraiths are not participants. Cooldown stores 39–41 in `RoleForcedCooldowns` (dodge, heavy,
     「角争」, gated on the duel row).
-  - `RivalBladesFactions`: `SettlementExclusions` for the role; an effective-faction resolver (civilian pick →
+  - `RivalBladesFactions`: conditional `SettlementExclusions` for the role; an effective-faction resolver (civilian pick →
     civilians, so the Savior and every effective-faction reader treat him as good); a gun-punishment policy that clears
     every Rival Blades shooter, whatever the phase or pick, and
     `mixin/role/neutral/rivalblades/GameFunctionsRivalBladesGunDropMixin` keeping his guns out of Wathe's death drop
@@ -2906,10 +2907,11 @@ Current build baseline:
     `GameRoundEndComponent.sync()` by `mixin/role/neutral/rivalblades/GameRoundEndComponentRivalBladesWinnerMixin`
     (priority 510, after the Stowaway's): civilian pick wins on PASSENGERS / TIME, neutral pick on NEUTRAL /
     LOOSE_END beside another winner, undecided never; the killer pick is a Killer row.
-    The witch and Team Jiahao picks (2026-12-23) keep the role and take the chosen effective faction. They follow
-    the actual witches (custom winner `sparkdlc:witch`) or Team Jiahao (a winning team role row on NEUTRAL),
-    not other neutral wins. `WitchWinConditions` and `JiahaoTeamWinSeam` ignore their own follower in the last-player
-    count: the follower neither blocks that team nor wins alone. Only a neutral pick keeps the winner's see-all.
+    The witch and Team Jiahao picks keep the role and take the chosen effective faction. A living Blade on either
+    team counts for settlement and blocks an opposing killer or passenger win even when no original teammate lives
+    (owner 2026-12-24). `WitchWinConditions` counts a witch pick as a witch; `JiahaoTeamWinSeam` can use a Jiahao
+    pick as the team's representative. Each wins only with that team, not on other neutral wins. Only a neutral pick
+    keeps the winner's see-all.
     The screen shows five choices with the original three living counts (civilians, killers, all others).
   - Client keys (`client/role/neutral/rivalblades/RivalBladesSkillKeys`, by the duel row): G = dodge in a duel,
     「角争」 after it; Role Skill 2 = heavy strike in a duel, the faction screen while pending.
@@ -2937,7 +2939,10 @@ Current build baseline:
   - Presentation, client half (`client/role/neutral/rivalblades/`, hub `RivalBladesClient`, mixins in
     `client/mixin/role/neutral/rivalblades/`): `RivalBladesGlow` (side-coloured always-on outline of a glowing duellist,
     exempt from the Fear veto in `WatheClientFearInstinctMixin`, drawn past the player render distance; key-held gold
-    see-all for `seesAll`; a duellist in a live duel has no keyed instinct), `RivalBladesCloakFeature` (cloak layer,
+    see-all for `seesAll`; a duellist in a live duel has no keyed instinct). `WitchInstinctPolicy.roleForInstinct`
+    gives a witch pick ordinary Accomplice sight, not the faction-colour fallback. Witches see the Blade's own role
+    colour; killers see the ordinary green outline. A Team Jiahao pick gets neither instinct nor a special partner
+    outline. `RivalBladesCloakFeature` (cloak layer,
     vanilla cape hidden), `RivalBladesHud` (duel lines above the moodle row, pick-a-side hint, clash bar, and the
     ready / cooldown rows of `RivalBladesSkillRows`, a skill-zone element of the bottom-right HUD portal: dodge from
     tier I and heavy strike from tier IV in a duel, 「角争」 after the win plus the faction choice while pending, as
@@ -5305,8 +5310,8 @@ Current build baseline:
   Demon Hunter and 8.2 from the Blind), owner 2026-12-08: a crossover role adapted from
   StarRailExpress's 十六夜咲夜 (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Maid Sakuya"), with the owner's prices. Every
   role number and every pure decision of its services lives in `MaidSakuyaRules`.
-  - Registration: a civilian police profile (REAL mood, twice the civilian sprint = 20 s, `canSeeTime(true)`, no
-    appearance condition), registered right after the Magic Apprentice and before the Stowaway; drawn only through
+  - Registration: a civilian police profile (REAL mood, twice the civilian sprint = 20 s, `canSeeTime(true)`,
+    `MaidSakuyaRules.MIN_PLAYERS` = 18), registered after the Magic Apprentice and before the Stowaway; drawn through
     `PoliceSlotAssignmentService.VARIANT_IDS`; `PoliceRoles` and the assassin-guess order right after the Magic
     Apprentice; not a witch-skill role. Unlike the Apprentice she carries a revolver, so `PoliceRoleCategory` keeps her
     in all four gun police traits (Marksman, Fast Reload, Heavy Artillery, Niko).
@@ -5316,7 +5321,7 @@ Current build baseline:
   - Loadout (`MaidSakuyaLoadoutService`): one Wathe revolver at `ON_FINISH_INITIALIZE` (own after-default phase
     `maid_sakuya_finish_initialize`) and on a `RoleAssigned` to the role in an ACTIVE round; only when she carries no
     revolver, never a strip.
-  - Economy (`MaidSakuyaEconomyService`, the Apprentice's model): coins visible while alive, start 100 (StarRailExpress),
+  - Economy (`MaidSakuyaEconomyService`, the Apprentice's model): coins visible while alive, start 50 (owner 2026-12-24),
     +50 per task (not for the Impostor trait), +5 every 200 ticks through `RolePassiveIncome`, no cap.
   - Shop (`MaidSakuyaShopService`): the Throwing Knife (`sparkdlc:throwing_knife`, 150) then 十四夜 (`sparkdlc:shisiye`,
     250), owner "飞刀 价格下调为150 十四夜价格下调为250" (StarRailExpress: 325 and 440); real items with Wathe's
@@ -7952,7 +7957,7 @@ Current build baseline:
     the existing `mixin/wathe/PlayerMoodComponentAccessor` (read only, never written), learns the timer's real per-tick
     decrease from consecutive readings (`PlannerRules.nextTaskTimerRate`: an exponential average of the observed
     decreases, readings that jump up when Wathe re-arms the timer ignored, kept transient in the component; SparkTraits
-    Anxiety makes it about 1.8) and publishes `ceil(timer / rate / 20)` seconds (`setNextTaskSeconds`, owner sync on
+    Anxiety makes it about 1.5) and publishes `ceil(timer / rate / 20)` seconds (`setNextTaskSeconds`, owner sync on
     change). It publishes -1 ("unknown") when no deal can happen (all four types held, or a Bell Ringer Echo or
     夏目安安's purple tasks holding generation: `canDealNextTask`) and for everyone else.
   - State: `PlannerComponent` (`sparkdlc:planner_master_player`, `NEVER_COPY`, owner-only sync, appended in the
@@ -8618,7 +8623,7 @@ blade with its 60 s opening cooldown, and the friendly-fire punishment of a mark
 after the kill (`BlackRavenMarkPunishment`), not on the use.
 The blade stance's price (owner 2026-12-03: three stabs a stance; 10 s after a stance without a stab, 33 % of the kill
 cooldown per stab) reads no role of its own: it is priced from what a kill with the raised stack costs its holder
-(`BladeProfile.killCooldownTicks`). For the Wathe knife that is the existing kill-cooldown formula
+(`BladeProfile.killCooldownTicks`). For the Wathe knife that is a 30 s base regardless of player count, before traits
 (`NonPlayerTargetWeapons.knifeStabCooldownTicks`), whose exemptions for the Veteran and an instant-knife Coroner
 disguise (with creative and Loose Ends) predate the price and are the knife's kill cost, not a use gate; the owner
 ruled that those holders pay no stance cooldown either. The Dancer and Oath blades of the Dual-Faced are priced from
@@ -8904,7 +8909,7 @@ every derringer's. Nothing takes it from a holder. What stays with the role: the
 (`FurandoruShopService`); that her shot at Remilia or the Maid Sakuya is voided, and so not refilled, is
 `FurandoruProtection`, a rule about the attacker and the victim. `GunBodyShotGameTest` has a holder of another role
 fire it.
-The Handcuffs (`item/handcuffs/`, `sparkdlc:handcuffs`, 手铐, owner 2026-12-16, max stack 1, sold for 100 coins to
+The Handcuffs (`item/handcuffs/`, `sparkdlc:handcuffs`, 手铐, owner 2026-12-16, max stack 1, sold for 125 coins to
 Team Jiahao and the police roles): a right-click on a player (`HandcuffsItem.useOnEntity`, nothing predicted) makes
 `HandcuffsService.cuff` collect the facts and `HandcuffsRules.cuffVerdict` decide; one pair is spent only when it went
 on. What decides its use: an ACTIVE round and a living participant as the user, never a role; the target is the Rope's
@@ -8958,7 +8963,7 @@ disconnect,
 lines (`HandcuffsReplay`: cuffed, taken off, broken). What stays with the roles (`HandcuffsRules.isLawRole`, the one
 predicate: `PoliceRoles.contains` or `InsiderParticipation.isTeamRole`): the shop row (`HandcuffsShop`, last step of
 `FinalShopEntriesMixin`, also for a law role with no shop of its own; 45 s opening cooldown, 30 s after each purchase,
-never a delay on using a pair already in hand) and the empty-hand take-off, a
+separate from the 2 s item cooldown for a miss, cuff or take-off) and the empty-hand take-off, a
 `UseEntityCallback` in phase `sparkdlc:handcuffs_take_off` after the default one: a living law-role player with free
 hands and an empty main hand, not a Black Raven acting another role (`BlackRavenActingRole.isDisguised`, on both sides;
 its disguised shop has no cuffs row either), takes the cuffs off a cuffed player in sight and gets the pair

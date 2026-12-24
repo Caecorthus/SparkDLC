@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.role.neutral.koko;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.RoleWinPhase;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.JiahaoTeamWinRules;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFactions;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.round.end.RoundEndRows;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
@@ -108,10 +110,14 @@ public final class KokoWinService {
      */
     public static void completeRoundEndRows(MinecraftServer server, List<GameRoundEndComponent.RoundEndData> rows,
                                             GameFunctions.WinStatus status) {
+        // The last Jiahao member may be a Rival Blades with no native team row to identify the win.
+        // 嘉豪最后一人可能是双刃，此时未必有原生嘉豪职业的结算行。
+        boolean rivalWon = status == GameFunctions.WinStatus.NEUTRAL && RivalBladesFactions.winningJiahaoPick(rows,
+                id -> RivalDuelWorldComponent.entry(server.getPlayerManager().getPlayer(id))) != null;
         completeRoundEndRows(rows, status, id -> {
             ServerPlayerEntity player = server.getPlayerManager().getPlayer(id);
             return player != null && KokoComponent.KEY.get(player).winReached();
-        });
+        }, rivalWon);
     }
 
     /**
@@ -126,11 +132,16 @@ public final class KokoWinService {
      */
     public static void completeRoundEndRows(List<GameRoundEndComponent.RoundEndData> rows,
                                             GameFunctions.WinStatus status, Predicate<UUID> winReached) {
+        completeRoundEndRows(rows, status, winReached, false);
+    }
+
+    private static void completeRoundEndRows(List<GameRoundEndComponent.RoundEndData> rows,
+                                             GameFunctions.WinStatus status, Predicate<UUID> winReached,
+                                             boolean teamJiahaoWon) {
         if (status == GameFunctions.WinStatus.NONE || rows.isEmpty()) {
             return;
         }
         boolean anyKoko = false;
-        boolean teamJiahaoWon = false;
         for (GameRoundEndComponent.RoundEndData row : rows) {
             anyKoko |= isKokoRow(row);
             teamJiahaoWon |= row.isWinner() && JiahaoTeamWinRules.Kind.of(row.role()) != null;

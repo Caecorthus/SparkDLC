@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.role.jiahao.insider;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderRules;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.JiahaoTeamWinRules;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.doctor4t.wathe.client.gui.RoleAnnouncementTexts;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -41,7 +42,9 @@ public final class JiahaoWinTitleClient {
      * （{@code GameRoundEndComponentJiahaoTitleMixin}）；没有搭档时由黑警行领衔。
      */
     public static boolean isTeamJiahaoTitle(@Nullable Identifier leadingRoleId) {
-        return JiahaoTeamWinRules.Kind.of(leadingRoleId) != null;
+        // Only a Jiahao pick can lead a non-custom neutral win. The faction title overrides this for a witch win.
+        // 非自定义的中立胜利中，只有选嘉豪的双刃能领衔。魔女胜利时阵营标题优先。
+        return JiahaoTeamWinRules.Kind.of(leadingRoleId) != null || RivalBladesRules.ROLE_ID.equals(leadingRoleId);
     }
 
     /** Built on first use, on the render thread. / 首次使用时在渲染线程上构建。 */

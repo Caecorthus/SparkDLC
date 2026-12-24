@@ -291,7 +291,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             attacker.attack(victim);
             check(round.game.isPlayerDead(victim.getUuid()), "a click that empties the chest kills");
             round.checkKnifeBody(victim);
-            check(cooling(attacker), "a lethal click puts the knife on its cooldown");
+            check(cooldownTicks(attacker) == 30 * 20, "a lethal click costs 30 s");
             check(!round.stance.isActive(), "a lethal click ends the stance");
         } finally {
             round.restore();
@@ -539,6 +539,40 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             round.checkKnifeBody(victim);
             check(cooling(attacker), "with health mode off the stab pays the cooldown");
         } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * One excess player must not shorten the base, but a kill still earns the first Bloodthirsty stack before payment.
+     * 多出一名玩家不缩短基础冷却；击杀仍会在写入冷却前获得第一层嗜血。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void knifeCooldownIgnoresExcessPlayersButKeepsBloodthirsty(TestContext context) {
+        Round round = new Round(context, "knife_cd");
+        ServerPlayerEntity extra = newPlayer(context, "extra");
+        int dividend = round.game.getKillerDividend();
+        try {
+            round.begin(false, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(round.victim);
+            extra.setPosition(round.feet.add(2, 0, 0));
+            round.game.addRole(extra, WatheRoles.CIVILIAN);
+            round.game.setKillerDividend(1);
+            check(round.world.spawnEntity(extra) && round.world.getPlayers().size() > 1,
+                    "Wathe counts more than one player for one killer at a dividend of one");
+            round.stab();
+            round.takeCooldown(30 * 20, "the excess player gives no discount");
+
+            round.revive(round.victim);
+            SparkTraitsApi.restoreActiveTraitsForRuntime(round.attacker, List.of(SparkDLC.id("bloodthirsty")), List.of());
+            round.stab();
+            round.takeCooldown(570, "one Bloodthirsty stack discounts the 30 s by 5%");
+        } finally {
+            round.game.getRoles().remove(extra.getUuid());
+            round.game.getGameProfiles().remove(extra.getUuid());
+            extra.remove(Entity.RemovalReason.DISCARDED);
+            round.game.setKillerDividend(dividend);
             round.restore();
         }
         context.complete();
@@ -1249,7 +1283,8 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             round.stab();
             check(round.game.isPlayerDead(victim.getUuid()), "the Silencer's second stab at the chest kills");
             round.checkKnifeBody(victim);
-            check(cooling(attacker) && !round.stance.isActive(), "the lethal blow: cooldown, and the stance is over");
+            check(cooldownTicks(attacker) == 30 * 20 && !round.stance.isActive(),
+                    "the lethal blow costs 30 s and ends the stance");
 
             round.mode.setEnabled(false);
             round.revive(victim);

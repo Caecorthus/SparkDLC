@@ -119,6 +119,7 @@ public final class HandcuffsGameTest implements FabricGameTest {
             check(!Handcuffs.isCuffed(user), "the user is not cuffed");
 
             hold(user, new ItemStack(SparkDlcItems.handcuffs()));
+            waitForCuffs(user);
             check(!user.interact((Entity) target, Hand.MAIN_HAND).isAccepted()
                     && user.getMainHandStack().getCount() == 1
                     && heard.contains(HandcuffsService.ALREADY_CUFFED_KEY), "a cuffed player takes no second pair, "
@@ -127,6 +128,42 @@ public final class HandcuffsGameTest implements FabricGameTest {
             stage.restore();
         }
         context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void missesCuffingAndRecoveryShareTwoSeconds(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity officer = stage.join("hc_officer", WatheRoles.VIGILANTE, 0.0, 0.0, null);
+            ServerPlayerEntity target = stage.join("hc_wearer", WatheRoles.KILLER, 2.0, 0.0, null);
+            hold(officer, new ItemStack(SparkDlcItems.handcuffs()));
+            officer.interactionManager.interactItem(officer, stage.world, officer.getMainHandStack(), Hand.MAIN_HAND);
+            check(!officer.interact((Entity) target, Hand.MAIN_HAND).isAccepted() && !Handcuffs.isCuffed(target)
+                    && officer.getMainHandStack().getCount() == 1, "a miss keeps the pair but blocks cuffing");
+            waitForCuffs(officer);
+            check(officer.interact((Entity) target, Hand.MAIN_HAND).isAccepted() && officer.getMainHandStack().isEmpty(),
+                    "the pair goes on after two seconds");
+            check(clicks(officer, target) != ActionResult.SUCCESS && Handcuffs.isCuffed(target),
+                    "spending the pair does not allow an immediate take-off");
+            waitForCuffs(officer);
+            check(clicks(officer, target) == ActionResult.SUCCESS && !Handcuffs.isCuffed(target)
+                    && officer.getMainHandStack().isOf(SparkDlcItems.handcuffs()), "the officer recovers the pair");
+            check(!officer.interact((Entity) target, Hand.MAIN_HAND).isAccepted() && !Handcuffs.isCuffed(target),
+                    "the recovered pair cannot go straight back on");
+            waitForCuffs(officer);
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    private static void waitForCuffs(ServerPlayerEntity player) {
+        for (int tick = 1; tick < 2 * 20; tick++) {
+            player.getItemCooldownManager().update();
+        }
+        check(player.getItemCooldownManager().isCoolingDown(SparkDlcItems.handcuffs()), "still cooling at tick 39");
+        player.getItemCooldownManager().update();
+        check(!player.getItemCooldownManager().isCoolingDown(SparkDlcItems.handcuffs()), "ready at tick 40");
     }
 
     /** Owner 2026-12-16: within 3 blocks, from the user's eye to the target's body. */
@@ -142,6 +179,7 @@ public final class HandcuffsGameTest implements FabricGameTest {
 
             check(!HandcuffsService.cuff(user, far) && !Handcuffs.isCuffed(far)
                     && heard.contains(HandcuffsService.OUT_OF_RANGE_KEY), "3.05 blocks is out of reach: " + heard);
+            waitForCuffs(user);
             check(HandcuffsService.cuff(user, near) && Handcuffs.isCuffed(near), "2.95 blocks is in reach: " + heard);
         } finally {
             stage.restore();
@@ -188,8 +226,10 @@ public final class HandcuffsGameTest implements FabricGameTest {
             check(!HandcuffsService.cuff(user, psycho) && !Handcuffs.isCuffed(psycho)
                     && heard.contains(HandcuffsService.PSYCHO_KEY), "a player in psycho mode is not cuffed: " + heard);
             PlayerPsychoComponent.KEY.get(psycho).setPsychoTicks(0);
+            waitForCuffs(user);
             check(HandcuffsService.cuff(user, psycho), "and is cuffed once it is over: " + heard);
 
+            waitForCuffs(user);
             buy(dream, "sparkdlc:dream_mask", 350);
             check(DreamRole.masked(dream), "the Dream wears the mask");
             check(!HandcuffsService.cuff(user, dream) && !Handcuffs.isCuffed(dream)
@@ -212,7 +252,9 @@ public final class HandcuffsGameTest implements FabricGameTest {
             ServerPlayerEntity user = stage.join("hs_user", WatheRoles.CIVILIAN, 0.0, 0.0, null);
             ServerPlayerEntity psycho = stage.join("hs_psycho", WatheRoles.KILLER, 2.0, 0.0, heard);
             ServerPlayerEntity dream = stage.join("hs_dream", WatheRoles.getRole(DreamRole.ID), 0.0, 2.0, null);
-            check(HandcuffsService.cuff(user, psycho) && HandcuffsService.cuff(user, dream), "both are cuffed");
+            check(HandcuffsService.cuff(user, psycho), "the killer is cuffed");
+            waitForCuffs(user);
+            check(HandcuffsService.cuff(user, dream), "the Dream is cuffed too");
             HandcuffsService.tick(context.getWorld().getServer());
             check(Handcuffs.isCuffed(psycho) && Handcuffs.isCuffed(dream), "and stay cuffed while nothing changes");
 
@@ -460,6 +502,7 @@ public final class HandcuffsGameTest implements FabricGameTest {
             ServerPlayerEntity officer = stage.join("hn_officer", WatheRoles.VIGILANTE, 0.0, 2.0, null);
             ServerPlayerEntity wearer = stage.join("hn_wearer", WatheRoles.CIVILIAN, 2.0, 0.0, null);
             check(HandcuffsService.cuff(user, wearer), "the cuffs go on");
+            waitForCuffs(user);
             HandcuffLockpickService.receive(wearer, HandcuffLockpickC2SPacket.open());
             HandcuffLockpickS2CPacket state = lockState(wearer);
 
@@ -525,7 +568,7 @@ public final class HandcuffsGameTest implements FabricGameTest {
         context.complete();
     }
 
-    /** Owner 2026-12-16: 100 coins in the shops of Team Jiahao and the police roles, and in nobody else's. */
+    /** 125 coins in the shops of Team Jiahao and the police roles, and in nobody else's. */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void lawRolesAreSoldTheCuffs(TestContext context) {
         Stage stage = new Stage(context);
@@ -538,8 +581,8 @@ public final class HandcuffsGameTest implements FabricGameTest {
             for (ServerPlayerEntity lawful : List.of(insider, vigilante)) {
                 List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(lawful);
                 ShopEntry last = entries.isEmpty() ? null : entries.get(entries.size() - 1);
-                check(last != null && HandcuffsRules.SHOP_ENTRY_ID.equals(last.id()) && last.price() == 100
-                        && last.stack().isOf(SparkDlcItems.handcuffs()), "the cuffs for 100, last in the shop of "
+                check(last != null && HandcuffsRules.SHOP_ENTRY_ID.equals(last.id()) && last.price() == 125
+                        && last.stack().isOf(SparkDlcItems.handcuffs()), "the cuffs for 125, last in the shop of "
                         + lawful.getGameProfile().getName() + ": " + ids(entries));
             }
             for (ServerPlayerEntity other : List.of(civilian, killer)) {
@@ -552,10 +595,10 @@ public final class HandcuffsGameTest implements FabricGameTest {
                     "the shop refuses the cuffs at round start");
             int row = ids(ShopUtils.getShopEntriesForPlayer(insider)).indexOf(HandcuffsRules.SHOP_ENTRY_ID);
             buyCuffsAfter(shop, row, 45 * 20);
-            check(shop.getBalance() == 150 && count(insider, SparkDlcItems.handcuffs()) == 1,
-                    "buying charges 100 and hands over one pair: " + shop.getBalance());
+            check(shop.getBalance() == 125 && count(insider, SparkDlcItems.handcuffs()) == 1,
+                    "buying charges 125 and hands over one pair: " + shop.getBalance());
             buyCuffsAfter(shop, row, 30 * 20);
-            check(shop.getBalance() == 50 && count(insider, SparkDlcItems.handcuffs()) == 2,
+            check(shop.getBalance() == 0 && count(insider, SparkDlcItems.handcuffs()) == 2,
                     "a second pair is available after 30 s");
         } finally {
             stage.restore();

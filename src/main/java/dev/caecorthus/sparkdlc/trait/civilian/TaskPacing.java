@@ -31,8 +31,8 @@ public final class TaskPacing {
 
     /**
      * Spreads the fractional part of the speed-up evenly over world time, so no per-player remainder is stored:
-     * x1.8 gives 8 extra ticks in every 10.
-     * 把加速倍率的小数部分按世界时间均匀摊开，不需要为每个玩家保存余数：1.8 倍时每 10 tick 额外扣 8 tick。
+     * x1.5 gives one extra tick every two ticks.
+     * 把加速倍率的小数部分按世界时间均匀摊开，不需要为每个玩家保存余数：1.5 倍时每 2 tick 额外扣 1 tick。
      */
     static int extraTimerTicks(float multiplier, long worldTime) {
         double extraPerTick = multiplier - 1.0;

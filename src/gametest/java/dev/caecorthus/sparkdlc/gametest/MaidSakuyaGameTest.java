@@ -21,6 +21,7 @@ import dev.caecorthus.sparkdlc.timestop.TimeStopService;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceRoleCategory;
 import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.CanSeeMoney;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
@@ -69,7 +70,7 @@ import java.util.UUID;
  * What belongs to the Maid Sakuya role (owner 2026-12-08): her registration (a civilian police variant on the shared
  * Vigilante slots, REAL mood, 20 s sprint, sees the time, inside the gun police traits, StarRailExpress's identity
  * colour), the starter revolver (once at round start and on a mid-round assignment, never a
- * second), the coins (start 100, +50 per task, visible while alive), the shop rows (Throwing Knife 150, 十四夜 250, real
+ * second), the coins (start 50, +50 per task, visible while alive), the shop rows (Throwing Knife 150, 十四夜 250, real
  * items; no other role sees them), the time-stop request's gates and cooldown bookkeeping, the forced-cooldown store, the
  * mover rule and the kill-penalty decision as pure rules.
  *
@@ -81,7 +82,7 @@ import java.util.UUID;
  * listed as online for the test's span, one server task per test and a {@code finally} that puts every global back.</p>
  *
  * 属于女仆长咲夜职业的部分（所有者 2026-12-08）：注册（共享义警警位上的平民警察变体、真实情绪、20 秒体力、能看到时间、在枪械警类
- * 词条之内、残月身份色）、开局左轮（开局与局中分配各一把，绝不第二把）、金币（开局 100、每个任务
+ * 词条之内、残月身份色）、开局左轮（开局与局中分配各一把，绝不第二把）、金币（开局 50、每个任务
  * +50、存活时可见）、商店条目（飞刀 150、十四夜 250，真实物品；其他职业看不到）、时停请求的门槛与冷却记账、强制冷却存储，以及作为
  * 纯规则的可行动规则与击杀惩罚判定。
  *
@@ -115,6 +116,12 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
         check(sakuya.canSeeTime(), "sees the time");
         check(sakuya.color() == MaidSakuyaRules.ROLE_COLOR, "the role colour");
         check(PoliceSlotAssignmentService.isVariant(sakuya), "a Vigilante-slot variant");
+        ServerWorld world = context.getWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        RoleSelectionContext small = new RoleSelectionContext(world, game, List.of(), 17, 3, 1, 1);
+        check(!sakuya.shouldAppear(small) && sakuya.shouldAppear(new RoleSelectionContext(world, game, List.of(), 18, 3, 1, 1)),
+                "the Maid Sakuya enters the police draw at 18 players");
+        check(SparkDlcRoles.magicApprentice().shouldAppear(small), "the Magic Apprentice stays available below 18");
         check(PoliceRoles.contains(sakuya.identifier()) && PoliceRoleCategory.isPolice(sakuya), "a police role");
         check(PoliceRoleCategory.canReceiveGunPoliceTraits(sakuya) && PoliceRoleCategory.canReceiveNikoTrait(sakuya),
                 "inside the gun police traits, Niko included");
@@ -225,11 +232,11 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
     // ---- Coins / 金币 ----
 
     /**
-     * Start 100 (overwritten), +50 per task, coins shown while alive and hidden once dead; a Civilian is untouched.
-     * 开局 100（覆盖写入），每个任务 +50，存活时显示金币、死亡后隐藏；平民不受影响。
+     * Start 50 (overwritten), +50 per task, coins shown while alive and hidden once dead; a Civilian is untouched.
+     * 开局 50（覆盖写入），每个任务 +50，存活时显示金币、死亡后隐藏；平民不受影响。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theCoinsFollowTheStarRailStart(TestContext context) {
+    public void theMaidStartsWithFiftyCoinsAndEarnsFiftyPerTask(TestContext context) {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity sakuya = stage.join("mc_sakuya", SparkDlcRoles.maidSakuya(), -2.0, 0.0, null);
@@ -238,7 +245,7 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
             PlayerShopComponent.KEY.get(civilian).setBalance(7);
             invokeStatic(MaidSakuyaEconomyService.class, "initializeBalances",
                     new Class<?>[]{ServerWorld.class, GameWorldComponent.class}, stage.world, stage.game);
-            check(PlayerShopComponent.KEY.get(sakuya).getBalance() == 100, "the round starts at 100 coins: "
+            check(PlayerShopComponent.KEY.get(sakuya).getBalance() == 50, "the round starts at 50 coins: "
                     + PlayerShopComponent.KEY.get(sakuya).getBalance());
             check(PlayerShopComponent.KEY.get(civilian).getBalance() == 7, "a Civilian's balance is untouched");
 
@@ -246,7 +253,7 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
                     sakuya);
             invokeStatic(MaidSakuyaEconomyService.class, "onTaskComplete", new Class<?>[]{ServerPlayerEntity.class},
                     civilian);
-            check(PlayerShopComponent.KEY.get(sakuya).getBalance() == 150, "a task pays 50");
+            check(PlayerShopComponent.KEY.get(sakuya).getBalance() == 100, "a task pays 50");
             check(PlayerShopComponent.KEY.get(civilian).getBalance() == 7, "not to a Civilian");
 
             check(CanSeeMoney.EVENT.invoker().canSee(sakuya) == CanSeeMoney.Result.ALLOW, "coins shown while alive");

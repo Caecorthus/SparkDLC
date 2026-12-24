@@ -1,13 +1,12 @@
 package dev.caecorthus.sparkdlc.role;
 
-import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneWeaponRules;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranRules;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.OutlawKnifeItem;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.item.KnifeItem;
 import net.minecraft.item.Item;
@@ -50,11 +49,9 @@ public final class NonPlayerTargetWeapons {
     }
 
     /**
-     * The knife cooldown of a real stab, in ticks: Wathe's formula (one minute, 5 s less per excess player, never
-     * below 10 s); 0 in creative or Loose Ends, for the Veteran, or for an instant-knife Coroner disguise (whose stabs
-     * never set one). It also prices the end of a knife stance ({@code item.blade.BladeRules.stanceCooldownTicks}).
-     * 真实刺杀的刀冷却刻数：Wathe 的公式（一分钟，每多一名多余玩家减 5 秒，最低 10 秒）；创造模式、Loose Ends、老兵与验尸官
-     * 瞬刀伪装为 0（它们的刺杀本就不设冷却）。小刀架势结束时也据此计价（{@code item.blade.BladeRules.stanceCooldownTicks}）。
+     * The knife's base kill cooldown before traits, also used for the stance's share. Creative, Loose Ends, the Veteran
+     * and an instant-knife Coroner pay nothing.
+     * 词条修正前的刀击杀基础冷却，架势结束也按其比例计价。创造模式、Loose Ends、老兵与验尸官瞬刀伪装免冷却。
      */
     public static int knifeStabCooldownTicks(ServerPlayerEntity attacker) {
         return knifeStabCooldownTicks(attacker, WatheItems.KNIFE);
@@ -71,13 +68,7 @@ public final class NonPlayerTargetWeapons {
         if (knife instanceof OutlawKnifeItem) {
             return LoneWalkerRules.KNIFE_COOLDOWN_TICKS;
         }
-        return DroneWeaponRules.knifeCooldownTicks(
-                GameConstants.ITEM_COOLDOWNS.getOrDefault(WatheItems.KNIFE, GameConstants.getInTicks(1, 0)),
-                attacker.getServerWorld().getPlayers().size(),
-                game.getAllKillerTeamPlayers().size(),
-                game.getKillerDividend(),
-                GameConstants.getInTicks(0, 10),
-                GameConstants.getInTicks(0, 5));
+        return BladeRules.KNIFE_KILL_COOLDOWN_TICKS;
     }
 
     /**

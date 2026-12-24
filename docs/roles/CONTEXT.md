@@ -3619,7 +3619,7 @@ Current build baseline:
   `mixin/role/killer/sackghost/` and `client/mixin/role/killer/sackghost/`; the hub and the client module keep one
   marked block per part (`core stream`, `realm stream`, `arts stream`; `client stream`, `fx stream`,
   `realm-fx stream`), and the sub-bullets below follow those parts.
-  - Draw (owner 2026-12-12): dealt only from 24 players (`SackGhostRules.MIN_PLAYERS`) and mutually exclusive with the
+  - Draw (owner 2026-12-25): dealt only from 18 players (`SackGhostRules.MIN_PLAYERS`) and mutually exclusive with the
     Specter and the Bell Ringer (which stay compatible with each other): `SparkDlcRoleRegistry` wires Wathe's
     `Role.addMutualExclusion` both ways (the round-start draw and `DualSelectOffers` honour it), and the three
     appearance conditions refuse a role whose excluded partner is already in the round (a forced role, the
@@ -3631,7 +3631,7 @@ Current build baseline:
     `GhostArt` (stage, base SAN, single-target or not, item id), the twelve world effects the enum `SackGhostEffect`
     (its order is the wire format).
   - Registration (`SparkDlcRoleRegistry`, after the Devil's Sister and before the Stowaway): a Wathe-native killer
-    (FAKE mood, unlimited sprint, `canSeeTime`), drawn at every player count; in `assassinGuessRolesInOrder` after
+    (FAKE mood, unlimited sprint, `canSeeTime`), subject to the draw rule above; in `assassinGuessRolesInOrder` after
     Remilia's servant. Hub `SackGhostFeatureService` is one line in `RoleEvents` after the Devil's Sister's and before
     USEC's; it assigns `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】), registers the payloads and their receivers,
     clears the three components on `RoleAssigned`, `ResetPlayer` and `ON_FINISH_FINALIZE` (`SackGhostService.reset`),
@@ -4747,8 +4747,9 @@ Current build baseline:
   and `client/mixin/role/civilian/controlexpert/`, client presentation (status HUD, stun input lock, Taser
   crosshair) in `client/role/civilian/controlexpert/`.
   Since PR #14 (2026-11-27) the shop's first entry sells the reality stabilization anchor instead of the Disruptor
-  (same 100 coins, no stock limit); the Disruptor item, its cooldown and its instinct gate remain, but no shop sells
-  it. The anchor itself is not a Control Expert class: `item/RealityAnchorItem`, `entity/RealityAnchorEntity`,
+  (150 coins, stock 1). The Shock Device costs 75 coins with no stock limit; the starting kit includes one.
+  The Disruptor item, its cooldown and its instinct gate remain, but no shop sells it. The anchor itself is not a
+  Control Expert class: `item/RealityAnchorItem`, `entity/RealityAnchorEntity`,
   `entity/RealityAnchorAuraService`, `entity/RealityAnchorHits`, `client/hooks/RealityAnchorClientHooks`,
   `client/render/entity/RealityAnchorEntityRenderer` and `BlockbenchRotatedModel`.
   `ControlExpertStun.isStunned` (both sides) is the one "controlled" read for some 45 calling classes (interaction
@@ -4792,7 +4793,9 @@ Current build baseline:
     goes into the `scanned` set of the setter's own `sparkdlc:seeker_status` and is outlined for the setter alone
     (`SeekerMarkClientHooks`, the mark's hiding rules, so an invisible player stays hidden). The recon scanner is never
     used up: 60 s cooldown from the loadout, 30 s after each use. Every break marks the breaker as for the car, also for
-    somebody who mounted a device on another player's car (`SeekerScanService.onCarBroken`).
+    somebody who mounted a device on another player's car (`SeekerScanService.onCarBroken`). For a thrown device,
+    `SeekerScannerEntity.flightHit` recovers the actual contact face from the collision boxes when vanilla's first
+    ray sample is already inside a block. Otherwise a shallow landing can look like a wall hit on a flat floor.
 - `role/civilian/usec/`: USEC (`sparkdlc:usec`), the fifth police variant. Its only weapon is the AXMC bolt-action
   sniper rifle (`sparkdlc:axmc`; the owner named it AXMC on 2026-10-07 and changed the item id from
   `sparkdlc:usec_rifle` on 2026-12-04, the old id being an alias in `tools/unify/legacy-ids.tsv`; the classes, the
@@ -8672,7 +8675,7 @@ her non-lethal kill call (the pool exclusion `sparkdlc:saint_gun_shot`). The mas
 (`sparkdlc:body_armor`) and the Bodyguard vest armour for
 whoever wears them, the raised Democracy Shield a shield rule for whoever raises it
 (`BodyguardProtectionService.answerHit`), and the reality stabilization anchor that replaced the Disruptor in the
-Control Expert's shop asks nothing of its holder (`RealityAnchorItem.useOnBlock`). The client half holds no role read
+Control Expert's shop checks only its item cooldown (`RealityAnchorItem.useOnBlock`). The client half holds no role read
 either: no client class names the tomahawk (its charge is vanilla's attack indicator, its crosshair Wathe's plain
 one), and the pistols' crosshair, off-hand fire and third-person arm (`client/mixin/role/killer/serialkiller/`) read
 the stacks in the two hands; only the three hotbar-lock mixins ask `SerialPistolHotbar.locksHotbar`. Two things are
@@ -9634,6 +9637,9 @@ entity, never Wathe's grenade. A Shock Device already thrown still stuns after i
 participating mid-flight (T-0069, as the Holy Flash): targets are then judged by
 `ControlExpertTargeting.canAffectWithoutActor` (no faction veto, Last Escape honoured, active Vendetta endpoints
 untouched), the same rule decides who stops it, and the stun is credited to the owner while still present.
+The Taser reaches 20 blocks (26 with Marksman); the Shock Device covers a 5×5 square at impact. Both use
+`ControlExpertStun.apply`: a hit floors carried item cooldowns at 10 s through `ForcedCooldowns.raiseAll` (ITEM only),
+concurrent with the 5 s stun. Other holds that reuse the input lock do not apply this penalty.
 The Disruptor, Taser and Shock Device work for whoever holds them
 (owner 2026-11-30, "谁持有谁能用"): `ControlExpertTargeting.canUse` reads no role (running round,
 `ROLE_HOLDER` participant, not stunned, no trait role-skill block), and the Taser crosshair hint
@@ -9682,10 +9688,11 @@ surroundings through a level-15 `minecraft:light` block of its own; an anchor sa
 position from its NBT (`LightPos`) and removes it on its first tick (or when it is removed for good before that),
 only if it is still that exact block and without neighbour or shape updates. No anchor writes a new one. An anchor
 placed while a Wathe match is active stores the match id (`Match`, `GameRecordManager`): `ON_FINISH_FINALIZE` discards
-the loaded ones silently and one that loads later removes itself on its first tick. An anchor placed outside a match
-stays until broken.
+the loaded ones silently and one that loads later removes itself on its first tick. Successful placement keeps the item and starts a 30 s cooldown. The entity lasts
+10 s even outside a match; the saved world-tick deadline (`ExpiresAt`) survives chunk reloads. Existing map
+anchors without a deadline retain their old lifetime.
 Night vision (`RealityAnchorAuraService`): players within 5 blocks get 60 s, refreshed every 20 ticks, removed within
-20 ticks after leaving, on disconnect and at server stop. The service only ever removes an effect that still matches
+20 ticks after leaving, on loss of the last nearby anchor, on disconnect and at server stop. It only removes an effect that matches
 its own grant (ambient, no particles, no icon, amplifier 0, expected remaining ticks ± 5); a player who already has
 night vision is not touched, and an effect another source changed is handed over, never removed.
 Instinct: within 15 blocks the local player's two keyed Wathe gates read false
@@ -11022,7 +11029,7 @@ and stores 3, 4 and 7 use their own predicates without a round gate. The per-sto
 52. `sparkdlc:saint_pardon`: the raw Saint's Refuse Death cooldown in an ACTIVE round, outside a pending window.
    Uses the shared pardon countdown in `FerrymanPlayerComponent`, nominal 90 s.
 `RoleItemCooldownNominals` supplies the full post-use cooldown of every SparkWitch item that writes one (Taser,
-Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
+Disruptor, Shock Device, Reality Stabilization Anchor, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
 White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shuriken, knife and Grappling Hook (the 10 s
 written when a hook cycle ends), Feather Blade, Knockout Drug, Ceremonial Sword dash, Fire Poker, Shriek Gun,
 USEC rifle (the 2 s bolt), the 狮身豪 hand gun (2 s after a shot, 1 s after a load, the longer of the two), the

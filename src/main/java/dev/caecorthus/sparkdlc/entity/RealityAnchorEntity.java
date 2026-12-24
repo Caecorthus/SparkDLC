@@ -26,13 +26,13 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 /**
- * Placed reality stabilization anchor: a static decoration that is never an obstacle and only disappears when a
- * player left-clicks it or a shot/grenade reaches it (owner 2026-11-26, destruction sources added 2026-11-27). No
+ * Placed reality stabilization anchor: never an obstacle. Lasts 10 s (owner 2026-12-25) unless a player left-clicks
+ * it or a shot/grenade reaches it first (owner 2026-11-26, destruction sources added 2026-11-27). No
  * gravity. It borrows the beacon's sound set (activation on placement, ambient pulse every 80 ticks, deactivation on
  * destruction), glows by itself (drawn at full brightness by its renderer; since 2026-12-04 it no longer lights its
  * surroundings), gives nearby players (5 blocks) night vision, and denies the Alt instinct look within 15 blocks
  * (client side).
- * 放置后的现实稳定锚：静止、从不阻挡任何东西的装饰实体，只有被玩家左键或枪械/手雷命中才会消失（所有者 2026-11-26，
+ * 放置后的现实稳定锚：静止、从不阻挡，持续 10 秒（所有者 2026-12-25），可被玩家左键或枪械/手雷提前打掉（所有者 2026-11-26，
  * 2026-11-27 增加摧毁途径）。不受重力。沿用信标音效（放下激活、每 80 刻环境音、被摧毁熄灭），自身发光（渲染器以满亮度
  * 绘制；自 2026-12-04 起不再照亮周围），给 5 格内的玩家夜视，并在 15 格内禁止按 Alt 使用本能透视（客户端判断）。
  *
@@ -58,6 +58,8 @@ public final class RealityAnchorEntity extends Entity {
      * 脱落。
      */
     private static final int LIGHT_UPDATE_FLAGS = Block.NOTIFY_LISTENERS | Block.FORCE_STATE;
+    private static final int LIFETIME_TICKS = 10 * 20;
+    private static final String EXPIRES_AT_KEY = "ExpiresAt";
     private static final String LIGHT_POS_KEY = "LightPos";
     private static final String MATCH_KEY = "Match";
 
@@ -69,6 +71,9 @@ public final class RealityAnchorEntity extends Entity {
     private @Nullable BlockPos lightPos;
     /** Wathe match the anchor was placed in; null for one placed outside a match. / 放置时所在的 Wathe 对局；对局外放置为 null。 */
     private @Nullable UUID matchId;
+    /** World tick, so chunk reloads cannot restart the timer. Zero for old map decorations.
+     * 世界刻，重载区块不重置计时。旧地图装饰为零。 */
+    private long expiresAt;
     private boolean ticked;
 
     public RealityAnchorEntity(EntityType<? extends RealityAnchorEntity> entityType, World world) {
@@ -97,12 +102,17 @@ public final class RealityAnchorEntity extends Entity {
     /** Called once at placement. / 放置时调用一次。 */
     public void bindToMatch(@Nullable UUID matchId) {
         this.matchId = matchId;
+        expiresAt = getWorld().getTime() + LIFETIME_TICKS;
     }
 
     @Override
     public void tick() {
         super.tick();
         if (!(getWorld() instanceof ServerWorld world) || isRemoved()) {
+            return;
+        }
+        if (expiresAt != 0L && world.getTime() >= expiresAt) {
+            discard();
             return;
         }
         boolean first = !ticked;
@@ -202,11 +212,13 @@ public final class RealityAnchorEntity extends Entity {
      */
     @Override
     public void remove(RemovalReason reason) {
-        if (!getWorld().isClient && reason != RemovalReason.UNLOADED_TO_CHUNK
-                && reason != RemovalReason.UNLOADED_WITH_PLAYER) {
-            releaseLight(getWorld());
-        }
         super.remove(reason);
+        if (getWorld() instanceof ServerWorld world && reason != RemovalReason.UNLOADED_TO_CHUNK
+                && reason != RemovalReason.UNLOADED_WITH_PLAYER) {
+            releaseLight(world);
+            // The removed anchor must no longer count toward overlapping auras. / 重叠光环判定不再计入已移除的锚。
+            RealityAnchorAuraService.releaseOutOfRange(world.getServer());
+        }
     }
 
     /** A copy made for another dimension must not claim a position of the world it left. / 跨维度的副本不能认领原世界的位置。 */
@@ -282,6 +294,7 @@ public final class RealityAnchorEntity extends Entity {
     protected void readCustomDataFromNbt(NbtCompound nbt) {
         lightPos = NbtHelper.toBlockPos(nbt, LIGHT_POS_KEY).orElse(null);
         matchId = nbt.containsUuid(MATCH_KEY) ? nbt.getUuid(MATCH_KEY) : null;
+        expiresAt = nbt.getLong(EXPIRES_AT_KEY);
     }
 
     @Override
@@ -291,6 +304,9 @@ public final class RealityAnchorEntity extends Entity {
         }
         if (matchId != null) {
             nbt.putUuid(MATCH_KEY, matchId);
+        }
+        if (expiresAt != 0L) {
+            nbt.putLong(EXPIRES_AT_KEY, expiresAt);
         }
     }
 }

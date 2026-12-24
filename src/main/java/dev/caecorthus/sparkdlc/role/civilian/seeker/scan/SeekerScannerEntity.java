@@ -17,8 +17,11 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
@@ -159,8 +162,7 @@ public final class SeekerScannerEntity extends SeekerDeviceEntity {
     private void fly(ServerWorld world, Vec3d velocity) {
         Vec3d from = centre();
         Vec3d to = from.add(velocity);
-        BlockHitResult hit = world.raycast(new RaycastContext(from, to, RaycastContext.ShapeType.COLLIDER,
-                RaycastContext.FluidHandling.NONE, this));
+        BlockHitResult hit = flightHit(world, from, to);
         if (hit.getType() == HitResult.Type.BLOCK) {
             attach(hit.getPos(), hit.getSide());
             world.playSound(null, getX(), getY(), getZ(), SoundEvents.BLOCK_METAL_PLACE, SoundCategory.NEUTRAL,
@@ -172,6 +174,23 @@ public final class SeekerScannerEntity extends SeekerDeviceEntity {
         if (SeekerPlacementRules.isBelowPlayArea(getY(), MapVariablesWorldComponent.KEY.get(world).getPlayArea())) {
             discard();
         }
+    }
+
+    private BlockHitResult flightHit(ServerWorld world, Vec3d from, Vec3d to) {
+        RaycastContext ray = new RaycastContext(from, to, RaycastContext.ShapeType.COLLIDER,
+                RaycastContext.FluidHandling.NONE, this);
+        BlockHitResult hit = world.raycast(ray);
+        if (!hit.isInsideBlock()) {
+            return hit;
+        }
+        // VoxelShape samples 0.1% ahead and reports the opposite of travel if already inside. Trace the boxes
+        // across that sample, including a face exactly at the tick boundary.
+        // VoxelShape 在前方 0.1% 处采样，若已在内部就返回飞行反方向。跨过起点对碰撞箱求交，含恰好在刻边界碰到的面。
+        BlockPos pos = hit.getBlockPos();
+        VoxelShape shape = ray.getBlockShape(world.getBlockState(pos), world, pos);
+        Vec3d before = from.lerp(hit.getPos(), -1.0D);
+        BlockHitResult face = Box.raycast(shape.getBoundingBoxes(), before, hit.getPos(), pos);
+        return face != null ? face : hit;
     }
 
     @Override

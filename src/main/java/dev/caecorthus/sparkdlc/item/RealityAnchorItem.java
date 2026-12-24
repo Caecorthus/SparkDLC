@@ -26,6 +26,7 @@ import java.util.List;
  * 对方块使用），对局内正是冒险模式。
  */
 public final class RealityAnchorItem extends Item implements AdventureUsable {
+    public static final int COOLDOWN_TICKS = 30 * 20;
     private static final int TOOLTIP_LINES = 2;
 
     public RealityAnchorItem(Settings settings) {
@@ -43,6 +44,9 @@ public final class RealityAnchorItem extends Item implements AdventureUsable {
         if (player == null) {
             return ActionResult.PASS;
         }
+        if (player.getItemCooldownManager().isCoolingDown(this)) {
+            return ActionResult.FAIL;
+        }
         if (world.isClient) {
             return ActionResult.SUCCESS;
         }
@@ -54,21 +58,15 @@ public final class RealityAnchorItem extends Item implements AdventureUsable {
                 context.getBlockPos().getY());
         anchor.setPosition(pos.x, pos.y, pos.z);
         anchor.setYaw(player.getHeadYaw());
-        // An anchor placed during a match leaves with that match; one placed outside stays until it is broken.
-        // 对局中放下的锚随该局一起消失；对局外放下的锚保留到被打掉为止。
         anchor.bindToMatch(RealityAnchorEntity.currentMatchId());
         if (!world.spawnEntity(anchor)) {
-            // Nothing was placed: keep the item. / 没有放出任何东西：保留物品。
             return ActionResult.FAIL;
         }
+        player.getItemCooldownManager().set(this, COOLDOWN_TICKS);
         // Placing sounds like activating a beacon; the entity itself keeps pulsing and deactivates on destruction.
         // 放下时如同激活信标；实体自身持续播放环境音，并在被摧毁时播放熄灭音。
         world.playSound(null, anchor.getBlockPos(), SoundEvents.BLOCK_BEACON_ACTIVATE, SoundCategory.BLOCKS,
                 1.0F, 1.0F);
-
-        if (!player.isCreative()) {
-            context.getStack().decrement(1);
-        }
         return ActionResult.CONSUME;
     }
 

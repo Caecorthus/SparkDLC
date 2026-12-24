@@ -1,22 +1,32 @@
 package dev.caecorthus.sparkdlc.gametest;
 
+import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.entity.RealityAnchorEntity;
 import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
+import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.LightBlock;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemUsageContext;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtHelper;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameMode;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -34,6 +44,44 @@ public final class RealityAnchorGameTest implements FabricGameTest {
     /** The exact light block anchors placed before 2026-12-04. / 2026-12-04 之前的锚放下的确切光源方块。 */
     private static final BlockState OLD_ANCHOR_LIGHT = LIGHT.with(LightBlock.LEVEL_15, 15)
             .with(LightBlock.WATERLOGGED, false);
+
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = 220)
+    public void placementKeepsTheItemAndExpiresBeforeTheCooldown(TestContext context) {
+        ServerWorld world = context.getWorld();
+        BlockPos floor = new BlockPos(2, 1, 2);
+        context.setBlockState(floor, Blocks.STONE);
+        BlockPos pos = context.getAbsolutePos(floor);
+        FakePlayer holder = FakePlayer.get(world, new GameProfile(UUID.randomUUID(), "anchor-holder"));
+        holder.changeGameMode(GameMode.SURVIVAL);
+        holder.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.realityAnchor()));
+        BlockHitResult hit = new BlockHitResult(Vec3d.ofBottomCenter(pos.up()), Direction.UP, pos, false);
+        ItemUsageContext use = new ItemUsageContext(holder, Hand.MAIN_HAND, hit);
+        if (!holder.getMainHandStack().useOnBlock(use).isAccepted()
+                || !holder.getMainHandStack().isOf(SparkDlcItems.realityAnchor())
+                || ExactItemCooldowns.remainingTicks(holder, SparkDlcItems.realityAnchor()) != 30 * 20) {
+            throw new GameTestException("placement must keep the item and start a 30 s cooldown");
+        }
+        if (holder.getMainHandStack().useOnBlock(use).isAccepted()) {
+            throw new GameTestException("the holder must not place another anchor while cooling down");
+        }
+        List<RealityAnchorEntity> placed = world.getEntitiesByClass(RealityAnchorEntity.class,
+                new Box(pos.up()), anchor -> !anchor.isRemoved());
+        if (placed.size() != 1) {
+            throw new GameTestException("the two clicks must place exactly one anchor");
+        }
+        RealityAnchorEntity anchor = placed.getFirst();
+        context.waitAndRun(10 * 20 - 1, () -> {
+            if (anchor.isRemoved()) {
+                throw new GameTestException("the undamaged anchor must last the full 10 s");
+            }
+        });
+        context.waitAndRun(10 * 20, () -> {
+            if (!anchor.isRemoved()) {
+                throw new GameTestException("the anchor must expire after 10 s");
+            }
+            context.complete();
+        });
+    }
 
     /**
      * The anchor glows by itself and places no light block (owner 2026-12-04). An anchor saved before that with a

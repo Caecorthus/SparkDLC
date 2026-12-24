@@ -115,6 +115,7 @@ public final class EffectiveTraitEligibility {
                 && (PoliceRoleCategory.isPolice(role)
                 || EffectiveTraitService.isUndercover(role)
                 || role.identifier().equals(Noellesroles.SURVIVAL_MASTER_ID)
+                || role.identifier().equals(Noellesroles.ENGINEER_ID)
                 // Toxicologist owns the blue-poison kit, which must stay on the innocent side.
                 // 毒理学家持有蓝毒道具，必须保持好人身份。
                 || role.identifier().equals(Noellesroles.TOXICOLOGIST_ID)

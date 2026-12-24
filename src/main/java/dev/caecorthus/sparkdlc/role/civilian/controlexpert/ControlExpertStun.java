@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.controlexpert;
 
+import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
+import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
 import dev.caecorthus.sparkdlc.item.noose.NooseHold;
 import dev.caecorthus.sparkdlc.item.orafist.OraFistHold;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleHold;
@@ -133,6 +135,7 @@ public final class ControlExpertStun {
         // Cancel a raised knife, bow or grenade charge without a release: a release would fire the knife stab.
         // 取消举起的刀、弓或手雷蓄力而不触发松手：松手会触发刀击。
         target.clearActiveItem();
+        ForcedCooldowns.raiseAll(target, CooldownKind.ITEM, ControlExpertRules.STUN_ITEM_COOLDOWN_TICKS);
     }
 
     /**

@@ -125,6 +125,25 @@ public final class SeekerScannerGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aThrownDetectionDeviceStandsUprightOnAFlatFloor(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity holder = round.add(WatheRoles.CIVILIAN, 0, -3);
+            // At 13 degrees tick six starts just 0.00032 blocks above the floor.
+            // 俯角 13 度时，第六刻开始处离地仅 0.00032 格。
+            holder.setYaw(0.0F);
+            holder.setPitch(13.0F);
+            holder.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.detectionDevice()));
+            holder.getMainHandStack().use(round.world, holder, Hand.MAIN_HAND);
+            SeekerScannerEntity device = round.newest();
+            round.run(device, holder, 6);
+            test.assertTrue(device.isScanning(), "the device landed");
+            test.assertEquals(device.facing(), Direction.UP, "device facing after landing on a flat floor");
+            test.assertEquals(device.getY(), holder.getY(), "height of the base on the floor");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void aDeviceMountedOnACarGoesWithIt(TestContext test) throws ReflectiveOperationException {
         try (Round round = new Round(test)) {
             ServerPlayerEntity driver = round.add(SparkDlcRoles.seeker(), 0, 0);

@@ -18,10 +18,10 @@ import java.util.UUID;
 
 /**
  * Night vision granted by placed reality anchors (owner 2026-11-27): players within 5 blocks get one minute of night
- * vision, refreshed every 20 ticks while any anchor is in range, and lose it within 20 ticks once they left every
- * anchor or their anchor is gone. Also wires the round-end sweep of the anchors themselves.
- * 现实稳定锚给予的夜视（所有者 2026-11-27）：5 格内的玩家获得一分钟夜视，范围内有锚时每 20 刻刷新；离开所有锚或锚消失后
- * 20 刻内失去。同时负责接入锚本身的回合结束清理。
+ * vision, refreshed every 20 ticks while any anchor is in range. It ends within 20 ticks of leaving all anchors
+ * or immediately when the last nearby anchor disappears. Also wires the round-end sweep of the anchors themselves.
+ * 现实稳定锚给予的夜视（所有者 2026-11-27）：5 格内的玩家获得一分钟夜视，范围内有锚时每 20 刻刷新；离开所有锚后 20 刻内失去，
+ * 附近最后一个锚消失时立即失去。同时负责接入锚本身的回合结束清理。
  *
  * <p>Night vision has many other sources (blackout, Niko, the Savior, Wind Spirit, traits, potions), so the service
  * only ever touches an effect that is provably its own. It remembers when its last grant runs out and what that grant
@@ -95,7 +95,13 @@ public final class RealityAnchorAuraService {
     }
 
     private static void tick(MinecraftServer server) {
-        if (OWNED_UNTIL.isEmpty() || server.getTicks() % CHECK_INTERVAL_TICKS != 0) {
+        if (server.getTicks() % CHECK_INTERVAL_TICKS == 0) {
+            releaseOutOfRange(server);
+        }
+    }
+
+    static void releaseOutOfRange(MinecraftServer server) {
+        if (OWNED_UNTIL.isEmpty()) {
             return;
         }
         int now = server.getTicks();

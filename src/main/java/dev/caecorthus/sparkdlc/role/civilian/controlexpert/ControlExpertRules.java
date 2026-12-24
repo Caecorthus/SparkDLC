@@ -25,13 +25,13 @@ public final class ControlExpertRules {
     public static final String DISRUPTOR_ENTRY_ID = "control_expert_disruptor";
     public static final String TASER_ENTRY_ID = "control_expert_taser";
     public static final String SHOCK_DEVICE_ENTRY_ID = "control_expert_shock_device";
-    /** Shop slot that used to sell the disruptor; now sells the reality stabilization anchor at the same price.
-     *  原先出售干扰器的商店位置；现在以相同价格出售现实稳定锚。 */
+    /** Shop slot that used to sell the disruptor; now sells the reality stabilization anchor instead.
+     *  原先出售干扰器的商店位置；现在出售现实稳定锚。 */
     public static final String REALITY_ANCHOR_ENTRY_ID = "control_expert_reality_anchor";
     public static final int DISRUPTOR_PRICE = 100;
-    public static final int REALITY_ANCHOR_PRICE = DISRUPTOR_PRICE;
+    public static final int REALITY_ANCHOR_PRICE = 150;
     public static final int TASER_PRICE = 100;
-    public static final int SHOCK_DEVICE_PRICE = 150;
+    public static final int SHOCK_DEVICE_PRICE = 75;
     public static final int INITIAL_MONEY = 0;
     public static final int TASK_MONEY_REWARD = 50;
 
@@ -45,19 +45,20 @@ public final class ControlExpertRules {
     public static final double DISRUPT_RADIUS_SQUARED = DISRUPT_RADIUS * DISRUPT_RADIUS;
     public static final int DISRUPT_TICKS = 10 * 20;
 
-    public static final double TASER_BASE_RANGE = 6.0;
+    public static final double TASER_BASE_RANGE = 20.0D;
     public static final double TASER_BOX_EXPANSION = 0.2;
     /** Bounds for the Marksman trait's multiplier. / 精确枪手词条倍率的上下限。 */
     public static final double MIN_RANGE_MULTIPLIER = 1.0;
     public static final double MAX_RANGE_MULTIPLIER = 1.3;
 
     public static final int STUN_TICKS = 5 * 20;
+    public static final int STUN_ITEM_COOLDOWN_TICKS = 10 * 20;
     public static final int TASER_TAIL_TICKS = 10 * 20;
     public static final int SHOCK_TAIL_TICKS = 15 * 20;
     public static final int STUN_SLOWNESS_AMPLIFIER = 2;
     public static final int TAIL_SLOWNESS_AMPLIFIER = 0;
 
-    public static final double SHOCK_HALF_WIDTH = 1.5;
+    public static final double SHOCK_HALF_WIDTH = 2.5D;
     public static final double SHOCK_DEPTH_BELOW = 1.0;
     public static final double SHOCK_HEIGHT_ABOVE = 2.0;
     /** Wathe grenade throw numbers (slow lob, vanilla divergence). / 沿用 Wathe 手雷的投掷参数（慢速抛物、原版散布）。 */
@@ -93,7 +94,7 @@ public final class ControlExpertRules {
         return squaredDistance >= 0.0 && squaredDistance <= DISRUPT_RADIUS_SQUARED;
     }
 
-    /** 3x3 horizontal area, one block below to two above the landing point. / 落点周围 3x3，向下 1 格、向上 2 格。 */
+    /** 5x5 horizontal area, one block below to two above the landing point. / 落点周围 5x5，向下 1 格、向上 2 格。 */
     public static Box shockArea(Vec3d landing) {
         return new Box(
                 landing.x - SHOCK_HALF_WIDTH, landing.y - SHOCK_DEPTH_BELOW, landing.z - SHOCK_HALF_WIDTH,

@@ -75,11 +75,8 @@ public final class SackGhostRules {
 
     // ---- Draw / 抽取 ----
 
-    /**
-     * Drawn only from 24 players up (owner 2026-12-12: 「布袋鬼应该仅在24人及以上局刷新」).
-     * 24 人起才抽取（所有者 2026-12-12：「布袋鬼应该仅在24人及以上局刷新」）。
-     */
-    public static final int MIN_PLAYERS = 24;
+    /** Minimum round size for the draw (owner 2026-12-25). / 抽取布袋鬼的最低开局人数（所有者 2026-12-25）。 */
+    public static final int MIN_PLAYERS = 18;
 
     /**
      * Whether the random draw may offer the Sack Ghost: from {@link #MIN_PLAYERS} players, and never while a Specter or

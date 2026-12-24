@@ -468,17 +468,19 @@ final class SparkCivilianScenes {
     /**
      * Control Expert (ControlExpertRules, TaserItem, ControlExpertTaserTargeting, ControlExpertStun,
      * ControlExpertStunGuards, ShockDeviceItem, ShockDeviceEntity, ControlExpertFeatureService): starts with a
-     * revolver (not with Impostor); the stun items come from the shop. The Taser hits the nearest affectable player
-     * along the aim within 6 blocks (7.8 with Marksman): no swing and no beam, only sounds and the user's own 2-degree
+     * revolver and a Shock Device; the Taser comes from the shop. The Taser hits the nearest affectable player
+     * along the aim within 20 blocks (26 with Marksman): no swing and no beam, only sounds and the user's own 2-degree
      * recoil of the view; 30 s cooldown, a miss included. A stun lasts 5 s (no moving, attacking,
-     * using items or skills; hidden Blindness and Slowness) and cancels a raised knife without a stab. The Shock Device
+     * using items or skills; hidden Blindness and Slowness) and cancels a raised knife without a stab. Carried items
+     * get at least 10 s of cooldown from the hit. The Shock Device
      * is thrown like a grenade (the hand swings) with a sparse electric-spark trail, and on landing or hitting a player
-     * bursts into 40 sparks and stuns every affectable player but the thrower in a 3x3 area, allies too; consumed,
+     * bursts into 40 sparks and stuns every affectable player but the thrower in a 5x5 area, allies too; consumed,
      * 60 s cooldown. Wathe draws no bullet line for the revolver, only its gunshot flash; the demo adds a line and says
      * so.
-     * 控场专家：开局带左轮（内鬼除外），电击道具在商店买。电击枪命中准心方向 6 格内（精确枪手 7.8 格）最近的可影响玩家：
+     * 控场专家：开局带左轮和一个电击装置，电击枪在商店买。电击枪命中准心方向 20 格内（精确枪手 26 格）最近的可影响玩家：
      * 不挥手、没有光束，只有声音和使用者自己视角上抬 2 度；冷却 30 秒，打空也算。电击持续 5 秒（不能移动、攻击、使用物品和技能；失明与缓慢不显示粒子），并取消举起的刀而不触发刺击。
-     * 电击装置像手雷一样投出（会挥手），沿途零星冒出电火花，落地或砸中玩家时爆出 40 颗电火花，电住 3×3 范围内除投掷者外的
+     * 被电击时携带的物品进入至少 10 秒冷却。
+     * 电击装置像手雷一样投出（会挥手），沿途零星冒出电火花，落地或砸中玩家时爆出 40 颗电火花，电住 5×5 范围内除投掷者外的
      * 所有可影响的人，队友也算；用一次消耗一个，冷却 60 秒。Wathe 的左轮没有弹道线，只有枪口火光；演示另画了一条线并注明示意。
      */
     private static void controlExpert(SceneBuilder scene, SceneBuildingUtil util) {
@@ -499,7 +501,7 @@ final class SparkCivilianScenes {
                 Text.literal("控场专家"), feet, SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, expert, taser);
         scene.idle(15);
-        SceneCaptions.keyframeCaption(scene, 80, "控场专家开局一般带把左轮，电击道具要在商店买");
+        SceneCaptions.keyframeCaption(scene, 80, "开局带一把左轮手枪和一个电击装置，电击枪在商店买");
         scene.idle(90);
         Actors.charge(scene, killer, true);
         SceneCaptions.caption(scene, 38, "有人举刀对着你的队友……");
@@ -511,7 +513,7 @@ final class SparkCivilianScenes {
         Actors.lookPitch(scene, expert, -2);
         scene.overlay().showLine(PonderPalette.INPUT, new Vec3d(5.3, 1.9, 1.7), new Vec3d(3.5, 2.2, 3.5), 8);
         Actors.charge(scene, killer, false);
-        SceneCaptions.keyframeCaption(scene, 90, "电击枪电住准心对着的人（一般 6 格内）、打断蓄力（线条示意）");
+        SceneCaptions.keyframeCaption(scene, 90, "电击枪能电住 20 格内的人，打断蓄力（线条示意）");
         scene.idle(50);
         Actors.hold(scene, expert, revolver);
         scene.idle(15);
@@ -523,7 +525,7 @@ final class SparkCivilianScenes {
         scene.idle(22);
         scene.overlay().showText(90)
                 .colored(PonderPalette.GREEN)
-                .text("被电的人 5 秒内动不了，也不能攻击和用道具，正好补枪")
+                .text("被电的人 5 秒内动不了，身上的物品冷却至少 10 秒")
                 .independent()
                 .attachKeyFrame();
         scene.idle(100);
@@ -539,7 +541,7 @@ final class SparkCivilianScenes {
         Actors.walk(scene, second, new Vec3d(-0.4, 0, -0.8), 20);
         scene.idle(6);
         scene.overlay().showControls(overHead, Pointing.DOWN, 30).rightClick().withItem(device);
-        SceneCaptions.keyframeCaption(scene, 90, "电击装置像手雷一样扔出：落点 3×3 内除你以外一般都会被电");
+        SceneCaptions.keyframeCaption(scene, 90, "扔出电击装置，电住落点 5×5 格内除你以外的人");
         scene.idle(4);
         Actors.swing(scene, expert);
         Actors.hold(scene, expert, ItemStack.EMPTY);

@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskKind;
 import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.mightyforce.MightyForceAbility;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.swiftstep.SwiftStepAbility;
+import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStatusComponent;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat;
@@ -269,6 +270,42 @@ public final class RoleTuningGameTest implements FabricGameTest {
                 DEATH_REASONS.remove(natsume.getUuid());
                 KILLERS.remove(natsume.getUuid());
             }
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void controlExpertKitAndShop(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity expert = round.add(SparkDlcRoles.controlExpert(), 0);
+            ControlExpertFeatureService.grantLateLoadout(expert);
+            test.assertEquals(1, expert.getInventory().count(SparkDlcItems.shockDevice()), "one starting Shock Device");
+            List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(expert);
+            ShopEntry device = entries.stream().filter(row -> row.stack().isOf(SparkDlcItems.shockDevice()))
+                    .findFirst().orElseThrow();
+            ShopEntry anchor = entries.stream().filter(row -> row.stack().isOf(SparkDlcItems.realityAnchor()))
+                    .findFirst().orElseThrow();
+            test.assertTrue(device.price() == 75 && !device.hasStockLimit(), "repeat purchases cost 75 each");
+            test.assertTrue(anchor.price() == 150 && anchor.maxStock() == 1, "one anchor for 150 per round");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void taserHitFloorsCarriedItemCooldowns(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity shooter = round.add(WatheRoles.CIVILIAN, 0);
+            ServerPlayerEntity target = round.add(WatheRoles.KILLER, 20);
+            shooter.setHeadYaw(-90.0F);
+            shooter.setPitch(0.0F);
+            shooter.setStackInHand(Hand.MAIN_HAND, SparkDlcItems.taser().getDefaultStack());
+            target.setStackInHand(Hand.MAIN_HAND, WatheItems.KNIFE.getDefaultStack());
+            target.setStackInHand(Hand.OFF_HAND, Items.APPLE.getDefaultStack());
+            target.getItemCooldownManager().set(Items.APPLE, 15 * 20);
+            SparkDlcItems.taser().use(round.world, shooter, Hand.MAIN_HAND);
+            test.assertTrue(ControlExpertStun.isStunned(target), "a civilian can hit a player at 20 blocks");
+            test.assertEquals(10 * 20, ForcedCooldowns.itemRemainingTicks(target, WatheItems.KNIFE), "shock cooldown");
+            test.assertEquals(15 * 20, ForcedCooldowns.itemRemainingTicks(target, Items.APPLE), "longer cooldown kept");
         }
         test.complete();
     }

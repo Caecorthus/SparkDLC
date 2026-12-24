@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.block.ScheduleBlock;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
+import dev.caecorthus.sparkdlc.item.RealityAnchorItem;
 import dev.caecorthus.sparkdlc.item.orafist.OraFistRules;
 import dev.caecorthus.sparkdlc.item.ripple.RippleRules;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandRules;
@@ -94,6 +95,7 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             entries.put(SparkDlcItems.TASER_ID, ControlExpertRules.TASER_COOLDOWN);
             entries.put(SparkDlcItems.DISRUPTOR_ID, ControlExpertRules.DISRUPTOR_COOLDOWN);
             entries.put(SparkDlcItems.SHOCK_DEVICE_ID, ControlExpertRules.SHOCK_DEVICE_COOLDOWN);
+            entries.put(SparkDlcItems.REALITY_ANCHOR_ID, RealityAnchorItem.COOLDOWN_TICKS);
             // Hunter: the empty-gun reload cooldown, not the 4-tick follow-up. / 猎人：打空后的装填冷却，而非 4 tick 连发间隔。
             entries.put(SparkDlcItems.DOUBLE_BARREL_SHOTGUN_ID, HunterRules.EMPTY_COOLDOWN_TICKS);
             // Time Stealer: display of the authoritative ClockReadyAt. / 窃时者：权威 ClockReadyAt 的显示冷却。

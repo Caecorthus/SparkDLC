@@ -1118,13 +1118,13 @@ public final class SparkDlcRoleRegistry {
         // 布袋鬼 the Sack Ghost (owner 2026-12-09, a StarRailExpress crossover role: StarRailExpress's
         // noellesroles:ma_chen_xu): registered after the Devil's Sister and before the Stowaway, so every earlier
         // role keeps its place in WatheRoles.ROLES. A Wathe-native killer with fake mood, unlimited sprint, sees the
-        // time, drawn from 24 players (owner 2026-12-12) and never with a Specter or a Bell Ringer (the mutual
+        // time, drawn from 18 players (owner 2026-12-25) and never with a Specter or a Bell Ringer (the mutual
         // exclusions are wired after the Specter registers; the condition reads the specter field at draw time, as
         // Dio's reads jotaro). Its rules and services are in role/killer/sackghost. Never a Witch-skill role: kept out
         // of isRegisteredSkillRole.
         // 布袋鬼（所有者 2026-12-09，StarRailExpress 联动职业，即残月的 noellesroles:ma_chen_xu）：注册在恶魔之妹之后、
-        // 偷渡客之前，此前的职业在 WatheRoles.ROLES 中的位置都不变。伪装情绪、无限冲刺、可见时间的 Wathe 原生杀手，24 人起
-        // 才抽取（所有者 2026-12-12），且绝不与幽魂或敲钟人同局（互斥在幽魂注册之后接上；出现条件在抽取时才读取 specter 字段，
+        // 偷渡客之前，此前的职业在 WatheRoles.ROLES 中的位置都不变。伪装情绪、无限冲刺、可见时间的 Wathe 原生杀手，18 人起
+        // 才抽取（所有者 2026-12-25），且绝不与幽魂或敲钟人同局（互斥在幽魂注册之后接上；出现条件在抽取时才读取 specter 字段，
         // 与迪奥读取 jotaro 相同）。规则与服务位于 role/killer/sackghost。不是魔女技能职业：不加入 isRegisteredSkillRole。
         sackGhost = SparkFactionApi.registerRole(killer(SACK_GHOST_ID, SackGhostRules.ROLE_COLOR)
                 .appearanceCondition(context -> SackGhostRules.canRandomSackGhostAppear(

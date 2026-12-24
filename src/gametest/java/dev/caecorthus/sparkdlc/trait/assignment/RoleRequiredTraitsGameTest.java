@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.trait.assignment;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.role.killer.commander.CommanderRole;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
@@ -23,6 +24,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Identifier;
+import org.agmas.noellesroles.Noellesroles;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -137,6 +139,20 @@ public final class RoleRequiredTraitsGameTest implements FabricGameTest {
             traits.setTraitEnabled(saboteur, wasEnabled);
             game.readFromNbt(savedGame, world.getRegistryManager());
         }
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void engineerCannotRollOrLockImpostor(TestContext test) {
+        Role engineer = Noellesroles.ENGINEER;
+        test.assertFalse(EffectiveTraitEligibility.canSelectImpostor(engineer, 2, List.of()),
+                "the Engineer cannot roll Impostor");
+        test.assertTrue(EffectiveTraitEligibility.canSelectImpostor(WatheRoles.CIVILIAN, 2, List.of()),
+                "a plain civilian can still roll Impostor");
+        test.assertFalse(SparkTraitsApi.canLockTraitForRole(TraitRegistry.get(TraitIds.IMPOSTOR), engineer),
+                "an Impostor lock conflicts with the Engineer");
+        test.assertTrue(SparkTraitsApi.canLockTraitForRole(TraitRegistry.get(CivilianTraits.EXTROVERTED), engineer),
+                "the Engineer can still lock another civilian trait");
+        test.complete();
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)

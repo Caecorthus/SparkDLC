@@ -91,10 +91,10 @@ public final class ControlExpertFeatureService {
 
     /**
      * Mid-round entry for a player who becomes a Control Expert after the round start (Schrödinger's Cat
-     * transformation): the same per-player loadout (revolver, gadget start cooldowns, economy) the round start hands
-     * out, called once after {@code RoleAssigned}.
+     * transformation): the same loadout (revolver, Shock Device, gadget start cooldowns, economy) as at round start,
+     * called once after {@code RoleAssigned}.
      * 对局开始后才成为控场专家的玩家的中途入口（薛定谔之猫转化）：
-     * 与开局相同的个人开局装备（左轮、道具开局冷却、经济），在 {@code RoleAssigned} 之后调用一次。
+     * 与开局相同的个人开局装备（左轮、电击装置、道具开局冷却、经济），在 {@code RoleAssigned} 之后调用一次。
      */
     public static void grantLateLoadout(ServerPlayerEntity player) {
         grantRoundStartLoadout(player);
@@ -105,6 +105,7 @@ public final class ControlExpertFeatureService {
         // refuses free guns to its holder at this point; that trait rule is deliberately not bypassed.
         // 左轮沿用 initializeGame 先前按物品写入的开局冷却。内鬼词条此时会拒绝向其持有者发放免费枪械；刻意不绕过该词条规则。
         player.getInventory().insertStack(new ItemStack(WatheItems.REVOLVER));
+        player.getInventory().insertStack(SparkDlcItems.shockDevice().getDefaultStack());
         for (Item item : List.of(SparkDlcItems.disruptor(), SparkDlcItems.taser(), SparkDlcItems.shockDevice())) {
             applyExactCooldown(player, item, ControlExpertRules.INITIAL_COOLDOWN);
         }

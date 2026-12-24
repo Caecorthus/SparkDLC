@@ -761,7 +761,8 @@
     "round.mapreset.MapMonsterSpawnMixin",
     "round.mapreset.MapDifficultyMixin",
     "round.mapcontrol.MapVotePongMixin",
-    "round.mapreset.EntityListSnapshotMixin"
+    "round.mapreset.EntityListSnapshotMixin",
+    "round.mapreset.StartCommandMapResetMixin"
   ],
   "injectors": {
     "defaultRequire": 1

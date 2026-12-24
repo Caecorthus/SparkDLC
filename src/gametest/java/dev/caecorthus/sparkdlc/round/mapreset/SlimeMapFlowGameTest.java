@@ -1057,7 +1057,12 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             if (pick.phase() != DualRoleSelectionComponent.Phase.IDLE) return false;
             countDualSelectStarts();
             startsBefore[0] = dualSelectStarts;
-            GameFunctions.startGame(lobby, dualSelect, effect, dualSelect.defaultStartTime * 60 * 20);
+            // Non-command starts still take the map's mode. / 非命令开局仍按地图模式进行。
+            var instance = NativeSlimeWorld.find(copy.get());
+            var config = instance.configDocument();
+            MapRules.setGameMode(config, dualSelect.identifier.toString());
+            instance.updateConfiguration(config, instance.configuration());
+            GameFunctions.startGame(lobby, WatheGameModes.MURDER, effect, WatheGameModes.MURDER.defaultStartTime * 60 * 20);
             expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING,
                     "the lobby did not begin the start fade of the dual-select round");
             return true;
@@ -1176,7 +1181,14 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             for (int seat = 0; seat < 12; seat++) table.add(onlineActor(lobby, "FlowSelf" + seat, inReadyArea));
             watchSelfSelect(server);
             startsBefore[0] = selfSelectStarts;
-            GameFunctions.startGame(lobby, selfSelect, effect, selfSelect.defaultStartTime * 60 * 20);
+            var instance = NativeSlimeWorld.find(copy.get());
+            var config = instance.configDocument();
+            MapRules.setGameMode(config, WatheGameModes.MURDER_ID.toString());
+            instance.updateConfiguration(config, instance.configuration());
+            var dispatcher = server.getCommandManager().getDispatcher();
+            var source = server.getCommandSource().withWorld(lobby);
+            expect(dispatcher.execute("wathe start " + selfSelect.identifier + " wathe:generic", source) == 1,
+                    "the manual self-select start was refused");
             expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING,
                     "the lobby did not begin the start fade of the self-select round");
             return true;
@@ -1190,6 +1202,10 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             expect(opening.phase() == SelfSelectComponent.Phase.CHOOSING && SelfSelectFlowAccess.runsIn(server, arena),
                     "the opening did not use the destination map");
             expectSeparate(table, lobbyAreas.getReadyArea());
+            expect(GameWorldComponent.KEY.get(arena).getGameMode() == selfSelect,
+                    "the map overrode the mode named in the start command");
+            expect(server.getCommandManager().getDispatcher().execute("wathe:start wathe:murder wathe:generic",
+                    server.getCommandSource().withWorld(lobby)) == 0, "a second start reported success during boarding");
             held.set(SelfSelectFlowAccess.opening(server));
             table.getFirst().getInventory().setStack(0, new ItemStack(Items.DIAMOND));
             firstSeen[0] = server.getTicks();

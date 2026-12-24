@@ -139,6 +139,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
     nominal selection so a retry or a publish resumes by itself. A round start that throws takes everyone back to
     the lobby reset; the second in a row fails the map. Players get one plain line; causes go to the log and to
     online holders of the admin node only.
+  - **Manual starts**: `StartCommandMapResetMixin` scopes both spellings of `/wathe start` to Wathe's synchronous
+    command execution. `SlimeMaps` keeps the explicit mode on the accepted request through map preparation and
+    boarding. A second start command during preparation or boarding fails without changing that request. Auto-start
+    and the horn still use the map's mode over the lobby's over the requested one. Round length rules are unchanged.
   - **Rounds initialise only in match copies.** `SlimeMaps.interceptInitialize` lets Wathe's `initializeGame` run
     for the copy being dispatched and nowhere else: a STARTING status in the lobby without a pending start, in a
     legacy map dimension or in an editing copy is put back to INACTIVE. A start without enough ready players is

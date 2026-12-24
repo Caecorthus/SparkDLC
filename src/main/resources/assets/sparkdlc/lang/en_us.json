@@ -828,6 +828,7 @@
   "screen.sparkdlc.mapedit.library.group.all": "All maps",
   "message.sparkdlc.slime_map.preparing": "The map is loading. The round will start when it is ready.",
   "message.sparkdlc.slime_map.round_running": "A round is already running.",
+  "message.sparkdlc.slime_map.round_starting": "A round is already starting. You can't start another one.",
   "message.sparkdlc.slime_map.start_in_lobby": "Start the next round from the shared lobby.",
   "message.sparkdlc.slime_map.no_selection": "Vote for or select a match map first.",
   "message.sparkdlc.slime_map.no_ready_area": "Set the shared lobby ready area in the map editor first.",

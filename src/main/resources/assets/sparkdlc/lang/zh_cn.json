@@ -828,6 +828,7 @@
   "screen.sparkdlc.mapedit.library.group.all": "全部地图",
   "message.sparkdlc.slime_map.preparing": "地图加载中，就绪后对局将自动开始。",
   "message.sparkdlc.slime_map.round_running": "已有一个正在进行的对局。",
+  "message.sparkdlc.slime_map.round_starting": "正在开局，不能再开一局。",
   "message.sparkdlc.slime_map.start_in_lobby": "请在公共大厅发起下一局。",
   "message.sparkdlc.slime_map.no_selection": "请先投票或选择一张比赛地图。",
   "message.sparkdlc.slime_map.no_ready_area": "请先在编辑面板中设置公共大厅准备区。",

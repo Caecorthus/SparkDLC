@@ -38,10 +38,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.IntSupplier;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.MutableText;
@@ -87,6 +89,7 @@ public final class SlimeMaps {
     private static @Nullable SaveWork saving;
     private static @Nullable RegistryKey<World> selected;
     private static @Nullable Start waitingStart;
+    private static boolean inStartCommand;
     private static boolean startingLobbyFade;
     private static @Nullable ServerWorld initializingArena;
     private static volatile boolean stopping;
@@ -328,6 +331,27 @@ public final class SlimeMaps {
         retry(world.getServer(), logicalKey(world));
     }
 
+    /** Only the accepted request keeps the command's mode while a map loads. A refused command pins nothing.
+     * 只有已受理的请求在加载地图期间保留命令指定的模式；被拒绝的命令不影响后续开局。
+     */
+    public static int runStartCommand(ServerCommandSource source, IntSupplier execute) {
+        ServerWorld world = source.getWorld();
+        if (LegacyMapMode.enabled(world) || world != source.getServer().getOverworld()) {
+            return execute.getAsInt();
+        }
+        if (waitingStart != null || GameWorldComponent.KEY.get(world).getGameStatus() == GameWorldComponent.GameStatus.STARTING) {
+            source.sendError(Text.translatable("message.sparkdlc.slime_map.round_starting"));
+            return 0;
+        }
+        boolean previous = inStartCommand;
+        inStartCommand = true;
+        try {
+            return execute.getAsInt();
+        } finally {
+            inStartCommand = previous;
+        }
+    }
+
     /** Runs the round countdown and fade only in the shared overworld lobby. */
     public static boolean interceptStart(ServerWorld world, GameMode mode, MapEffect effect, int time) {
         if (LegacyMapMode.enabled(world)) return false;
@@ -373,7 +397,7 @@ public final class SlimeMaps {
             return true;
         }
         slot.prepareRequested = true;
-        waitingStart = new Start(selected, mode, effect, time, null);
+        waitingStart = new Start(selected, mode, effect, time, inStartCommand, null);
         if (slot.phase == Phase.READY && slot.runtime != null) beginFade(slot);
         else announce(world, "message.sparkdlc.slime_map.preparing", "Preparing the Slime map. The round will start when it is ready.");
         return true;
@@ -576,10 +600,11 @@ public final class SlimeMaps {
             arenaGame.readFromNbt(settings, arena.getRegistryManager());
             applyRoleDividends(arenaGame, mapConfig);
             MapSelectionSettings.initializeTraits(lobby, arena, mapConfig);
-            // The round rules: the map's game mode and round length over the lobby's, over what the lobby started
-            // with. / 对局规则：地图的游戏模式与对局时长优先于大厅的，再优先于大厅开局时传入的。
+            // A command pins only the mode. Map and lobby rules still decide round length.
+            // 手动命令只锁定模式，对局时长仍按地图和大厅规则决定。
             NbtCompound lobbyRules = dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.root();
-            GameMode mode = roundMode(start.mode(), mapConfig, lobbyRules, slot.key.getValue(), roster.size());
+            GameMode mode = start.manual() ? start.mode()
+                    : roundMode(start.mode(), mapConfig, lobbyRules, slot.key.getValue(), roster.size());
             arenaGame.setGameMode(mode);
             arenaGame.setMapEffect(start.effect());
             GameTimeComponent.KEY.get(arena).setResetTime(roundTicks(start.time(), start.mode(), mode, mapConfig, lobbyRules));
@@ -588,7 +613,7 @@ public final class SlimeMaps {
             for (ServerPlayerEntity player : roster) JOIN_ROUTES.remove(player.getUuid());
             Boarding boarding = new Boarding(slot.runtime, entries, new ArrayList<>(roster),
                     MapRules.timeOfDay(mapConfig, lobbyRules), MapRules.timeFlow(mapConfig, lobbyRules));
-            waitingStart = new Start(start.source(), mode, start.effect(), start.time(), boarding);
+            waitingStart = new Start(start.source(), mode, start.effect(), start.time(), start.manual(), boarding);
         } catch (RuntimeException error) {
             cancelPendingStart();
             abortArenaStart(slot, arena, false);
@@ -1533,7 +1558,8 @@ public final class SlimeMaps {
     }
 
     private static String id(RegistryKey<World> key) { return key.getValue().toString(); }
-    private record Start(RegistryKey<World> source, GameMode mode, MapEffect effect, int time, @Nullable Boarding boarding) { }
+    private record Start(RegistryKey<World> source, GameMode mode, MapEffect effect, int time, boolean manual,
+                         @Nullable Boarding boarding) { }
     /** Keep the original connections, not just UUIDs: a reconnect during the opening is an observer.
      * 保留原连接对应的玩家实体，而不只记 UUID：开场期间重连的玩家应当观战。
      */

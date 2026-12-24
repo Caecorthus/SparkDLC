@@ -407,9 +407,9 @@ public final class CatNecromancerGameTest implements FabricGameTest {
     // ---- Pool and cooldown store / 复活池与冷却存储 ----
 
     /**
-     * The pool gains one for each killer-side death in an ACTIVE round (Wathe's killer, a Cat Killer), none for anyone
-     * else, and the round boundary clears it.
-     * ACTIVE 回合中每死一名杀手方玩家（Wathe 杀手、猫娘杀手）复活池加一，其他人的死亡不加；回合边界清空它。
+     * The pool gains one for each killer-side death in an ACTIVE round (Wathe's killer, a Cat Killer, an Impostor),
+     * none for anyone else, and the round boundary clears it.
+     * ACTIVE 回合中每死一名杀手方玩家（Wathe 杀手、猫娘杀手、内鬼）复活池加一，其他人的死亡不加；回合边界清空它。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void thePoolCountsKillerDeaths(TestContext context) {
@@ -429,6 +429,10 @@ public final class CatNecromancerGameTest implements FabricGameTest {
             ServerPlayerEntity cat = stage.join("cp_cat", SparkDlcRoles.catKiller(), -2.0, 2.0, null);
             GameFunctions.killPlayer(cat, true, null, GameConstants.DeathReasons.GUN);
             check(pool.available() == 2, "one each for a killer and a Cat Killer: " + pool.available());
+            ServerPlayerEntity impostor = stage.join("cp_impostor", WatheRoles.CIVILIAN, 2.0, 0.0, null);
+            SparkTraitsApi.grantActiveTraitForRuntime(impostor, TraitIds.IMPOSTOR);
+            GameFunctions.killPlayer(impostor, true, null, GameConstants.DeathReasons.GUN);
+            check(pool.available() == 3, "an Impostor's death adds one revival: " + pool.available());
             invokeStatic(CatNecromancerReviveService.class, "clearPool", new Class<?>[]{World.class}, stage.world);
             check(pool.available() == 0, "the round boundary clears the pool");
         } finally {

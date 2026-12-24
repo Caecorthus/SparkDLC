@@ -596,7 +596,9 @@
     "item.handcuffs.CuffedFirstPersonHandsMixin",
     "hud.rolecard.BoardingFadeMixin",
     "hud.rolecard.BoardingSoundMixin",
-    "hud.rolecard.BoardingWorldMixin"
+    "hud.rolecard.BoardingWorldMixin",
+    "role.neutral.lonewalker.LoneWalkerWatcherHudMixin",
+    "role.neutral.lonewalker.LoneWalkerWatcherMenuMixin"
   ],
   "injectors": {
     "defaultRequire": 1

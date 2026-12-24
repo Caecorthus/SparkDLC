@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.command.trait.TraitLockValidationService;
 import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
 import dev.caecorthus.sparkdlc.component.WraithRoundComponent;
 import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyWorldComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthSpectators;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
 import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;
@@ -92,6 +93,10 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.world.level.ServerWorldProperties;
+import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.corruptcop.CorruptCopPlayerComponent;
+import org.agmas.noellesroles.music.MusicMomentType;
+import org.agmas.noellesroles.music.WorldMusicComponent;
 import org.agmas.noellesroles.professor.IronManPlayerComponent;
 import org.jetbrains.annotations.Nullable;
 
@@ -288,6 +293,38 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             test.assertTrue(round.game.isPlayerDead(refugee.getUuid()), "the Lone Walker stays dead");
             test.assertTrue(olderBody.isAlive(), "an earlier body survives the rewind");
             test.assertFalse(SparkTraitsApi.isRoleSkillBlocked(victim), "skills are free again");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindRestoresTheCorruptCopMomentTrack(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity walker = round.add("Walker", WatheRoles.CIVILIAN);
+            ServerPlayerEntity cop = round.add("Cop", Noellesroles.CORRUPT_COP);
+            round.add("Killer", WatheRoles.KILLER);
+            CorruptCopPlayerComponent moment = CorruptCopPlayerComponent.KEY.get(cop);
+            WorldMusicComponent music = WorldMusicComponent.KEY.get(round.world);
+            MusicMomentType previous = music.getCurrentMoment();
+            int previousIndex = music.getMusicIndex();
+            try {
+                long now = round.world.getTime();
+                GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+                moment.initializeForGame(10);
+                moment.checkAndTriggerMoment(2);
+                int track = music.getMusicIndex();
+                test.assertEquals(music.getCurrentMoment(), MusicMomentType.CORRUPT_COP_MOMENT, "cop moment opened");
+                LoneWalkerMomentDriver.open(round.world, walker, now);
+                GameFunctions.killPlayer(cop, true, walker, GameConstants.DeathReasons.KNIFE, true);
+                test.assertEquals(music.getCurrentMoment(), MusicMomentType.NONE, "death stops the track");
+                GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+                round.component.tickAt(round.world, now + 1);
+                test.assertTrue(moment.isCorruptCopMomentActive(), "cop moment restored");
+                test.assertEquals(music.getCurrentMoment(), MusicMomentType.CORRUPT_COP_MOMENT, "world music restored");
+                test.assertEquals(music.getMusicIndex(), track, "same track as before the rewind");
+            } finally {
+                music.startMusic(previous, previousIndex);
+            }
         }
         test.complete();
     }
@@ -786,6 +823,9 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             test.assertFalse(RefugeeComponent.isWatcher(earlier), "nor is a player who died before the Moment");
 
             GameFunctions.killPlayer(victim, true, null, GameConstants.DeathReasons.KNIFE, true);
+            test.assertFalse(BodyHealthSpectators.watches(victim), "no living roster for a returning watcher");
+            test.assertTrue(BodyHealthSpectators.watches(earlier), "ordinary spectators keep the roster");
+            test.assertTrue(RefugeeComponent.isWatcher(victim), "hide Tab at death, before the next tick");
             component.tickAt(round.world, now + 1);
             test.assertTrue(RefugeeComponent.isWatcher(victim), "killed during the Moment: a watcher");
             test.assertTrue(victim.getCameraEntity() == refugee, "who looks through the Lone Walker's eyes");

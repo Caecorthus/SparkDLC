@@ -148,8 +148,9 @@ public final class CatNecromancerReviveService {
         if (game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                 // The victim's traits are already wiped here; the trait feature's death snapshot answers.
                 // 此时死者的词条已被清空，由词条功能的死亡快照回答。
-                && CatNecromancerRules.isKillerSide(game.getRole(victim),
-                        SparkTraitsApi.heldTraitAtDeath(victim, TraitIds.CONSCIENCE))) {
+                && (SparkTraitsApi.heldTraitAtDeath(victim, TraitIds.IMPOSTOR)
+                        || CatNecromancerRules.isKillerSide(game.getRole(victim),
+                                SparkTraitsApi.heldTraitAtDeath(victim, TraitIds.CONSCIENCE)))) {
             CatReviveWorldComponent.KEY.get(world).add();
         }
     }

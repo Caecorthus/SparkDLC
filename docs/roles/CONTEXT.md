@@ -549,7 +549,9 @@ Current build baseline:
     both C2S ids are in the Control Expert stun and Seeker remote-view deny-lists.
 - `role/civilian/saint/`: the Saint (`sparkdlc:saint`, 圣徒). Refuse Death (2026-12-20) shares the Charon's
   `charon_pardon` immunity, 60 s opening cooldown, server-only 1.5 s window, cues, replay and G request. Only the
-  raw Saint with at least 75 coins can open it. `SaintPardonService` charges on the press, including a whiff
+  raw Saint with at least 75 coins can open it. If G arrives on the last tick of needle poison, Wathe resolves
+  that hit before the press is judged, so a second injection and G in the same tick do not count as a whiff.
+  `SaintPardonService` charges on the press, including a whiff
   (30 s cooldown; success 90 s). No gaze or ferry. The counter locks the weapon captured on impact for 10 s,
   even after a hand swap. `WatheGunPunishments` and Niko's repeats leave the disarm pending until a fatal replay.
   A Saint carrying a gun at the press also roots and lights up the attacker as with a shot. `FerrymanHud` shows
@@ -3035,6 +3037,8 @@ Current build baseline:
   - Fallen Rival Blades stay dead with their bodies: their duels already ended. Living ones still rewind.
     After restoring player components, the rewind counts active `PsychoType.tracksCounter` forms for Wathe's world
     sound. Restoring player NBT alone bypasses the start/stop hooks that normally maintain the counter.
+    NoellesRoles also keeps the Corrupt Cop Moment track on the world. A restored active cop gets the opening
+    track back without triggering the Moment again. Another event's current track is never replaced.
   - The Specter's Otherworld is a world timer and does not rewind. After restoring the caster's components and effects,
     `SpecterSecondSkillComponent.reconcileAfterRewind` caps the personal window and cast invisibility at the time left
     in the world. If it has closed, the shield and speed end and the skill enters cooldown before the owner sync.
@@ -3071,7 +3075,9 @@ Current build baseline:
     early texture returns from disguises and psycho skins). The player list, spectator HUD and teleport menu mask
     portraits on read, leaving the skin cache intact. `LoneWalkerWatcherBodyMixin` skips other players' bodies at
     dispatch, including Morphling stand-ins. The client also vetoes their `CanTargetBody` checks for crosshair labels.
-    The watcher's own skin and body are unchanged.
+    The watcher's own skin and body are unchanged. Snapshotted deaths join the watcher set at `markPlayerDead`,
+    before the next camera tick. `LoneWalkerWatcherHudMixin` hides Tab, `LoneWalkerWatcherMenuMixin` closes the
+    spectator teleport list, and `BodyHealthSpectators` withholds the living roster and health sync from watchers.
   - The rewind and the Sack Ghost (`role.killer.sackghost.SackGhostRewind`, called by `LoneWalkerMomentManager`;
     robustness, not an owner ruling; `SackGhostCountersGameTest`). The Lone Walker gets no way through the Sack
     Ghost's forms (the counter is the Final Moment's Loose End, another role). A realm that is open when the Moment
@@ -3136,8 +3142,9 @@ Current build baseline:
     lives in the `role` root, not in `round.revive`, because it names Morphling and Scavenger rows and the shared core
     names no role feature.
   - Pool and cooldown: `CatReviveWorldComponent` (`sparkdlc:cat_necromancer_revives`, synced) gains one in a
-    `KillPlayer.AFTER` listener for every death of a killer-side player (raw `canUseKiller()`) in an ACTIVE round, a Cat
-    Killer's own included, and is cleared at `ON_FINISH_INITIALIZE` and `ON_FINISH_FINALIZE` (listed in
+    `KillPlayer.AFTER` listener for each death of a killer without Conscience or a player holding Impostor at death
+    in an ACTIVE round. Impostor deaths grant charges, not extra starting killer slots. The pool is cleared at
+    `ON_FINISH_INITIALIZE` and `ON_FINISH_FINALIZE` (listed in
     `damage-parity.gradle` as bookkeeping). `CatNecromancerComponent` (`sparkdlc:cat_necromancer_player`, owner-synced
     absolute ready tick) is cleared on `RoleAssigned` and `ResetPlayer`; no opening cooldown. Forced-cooldown store
     `sparkdlc:cat_necromancer_revive` (store 42, after 「角争」) only raises it.
@@ -8696,7 +8703,9 @@ classic mode is unchanged for them. A poison arrow of the Detective bow or the D
 the Dream bow's cooldown lifted for a wearer of the Dream mask) deals `RoundBowItem.ARROW_DAMAGE` 8.5 on the part its
 flight enters (`onProjectile`, the arrow handed in by `PersistentProjectilePoisonArrowMixin`), as the revolver. The
 Dream bow also accepts the shooter's bound active Vendetta despite Wathe recording the victim dead; the normal
-terminal kill hook ends the bond. The Detective's Impostor price and the bow cooldown follow the target's real
+terminal kill hook ends the bond. For a Detective bow's poison arrow between living round players, a vanilla PvP
+or friendly-fire veto does not discard the collision: `DetectiveCombat.hit` applies the round's own protections
+instead of vanilla damage. The Detective's Impostor price and the bow cooldown follow the target's real
 death, a bleed-out included. The Dream axe:
 the first hit of a pair only marks, in both modes, and the killing hit deals `DreamRole.AXE_DAMAGE` 9.0 on the part the
 swinger's look strikes (`onLook`), as the tactical tomahawk; its three-kills cooldown is the axe's own consequence,

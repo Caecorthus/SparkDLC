@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.health;
 
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -67,12 +68,13 @@ public final class BodyHealthSpectators {
 
     /**
      * Whether {@code viewer} may see other players' body health now, on either side: a spectator of a running round
-     * whose Last Stand is not pending ({@link #watches(boolean, boolean, boolean, boolean)}).
-     * {@code viewer} 此刻能否查看其他玩家的部位血量（两端皆可调用）：进行中对局的旁观者，且其背水一战不处于待决状态
-     * （{@link #watches(boolean, boolean, boolean, boolean)}）。
+     * who is neither awaiting Last Stand nor watching through the Lone Walker.
+     * {@code viewer} 此刻能否查看其他玩家的部位血量（两端皆可调用）：进行中对局的旁观者，不在等待背水一战，也没有被锁定在孤行者视角。
      */
     public static boolean watches(PlayerEntity viewer) {
-        if (viewer == null || !viewer.isSpectator()) {
+        // A Moment watcher returns to play; the roster itself identifies survivors even without portraits.
+        // 孤行者时刻的观看者会回到对局，即使遮住头像，名单本身也会暴露存活者。
+        if (viewer == null || !viewer.isSpectator() || RefugeeComponent.isWatcher(viewer)) {
             return false;
         }
         boolean running = GameWorldComponent.KEY.get(viewer.getWorld()).isRunning();

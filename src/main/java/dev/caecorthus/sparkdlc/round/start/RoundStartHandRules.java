@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.round.start;
 
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
+
 import java.util.function.IntPredicate;
 
 /**
@@ -9,9 +11,9 @@ import java.util.function.IntPredicate;
 public final class RoundStartHandRules {
     /**
      * The hotbar slot Wathe's client selects when it sees the round start (WatheClient START_WORLD_TICK sets
-     * {@code selectedSlot = 8}); round-start items fill the hotbar from slot 0, so it is the empty one.
+     * {@code selectedSlot = 8}). Starting gear fills the hotbar from slot 0 and can reach this slot too.
      * Wathe 客户端看到开局时选中的快捷栏位（WatheClient 的 START_WORLD_TICK 写入 {@code selectedSlot = 8}）；
-     * 开局物品从 0 号栏开始填充，因此它是空的那一格。
+     * 开局物品从 0 号栏开始填充，也可能填到这一格。
      */
     public static final int HIDDEN_SLOT = 8;
     /**
@@ -26,10 +28,8 @@ public final class RoundStartHandRules {
     }
 
     /**
-     * Where a stack found in the selected hidden slot goes: the leftmost empty hotbar slot other than the hidden one,
-     * or {@link #NO_SLOT} when the rest of the hotbar is full (the stack then stays; nothing is dropped or destroyed).
-     * 在被选中的隐藏栏位里发现的物品去往何处：隐藏栏位以外最左侧的空快捷栏位；其余快捷栏都满时为 {@link #NO_SLOT}
-     * （物品留在原处，不丢出也不销毁）。
+     * First free hotbar slot, then the visible second row. When both are full the stack stays in hand, never hidden.
+     * 先找快捷栏空位，再找可见第二行。两行全满时保留手中物品，不能塞进隐藏栏位。
      */
     public static int destinationSlot(IntPredicate emptySlot) {
         for (int slot = 0; slot < HIDDEN_SLOT; slot++) {
@@ -37,6 +37,6 @@ public final class RoundStartHandRules {
                 return slot;
             }
         }
-        return NO_SLOT;
+        return LimitedInventoryRows.firstEmptySecondRowSlot(emptySlot);
     }
 }

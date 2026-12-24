@@ -1,9 +1,12 @@
 package dev.caecorthus.sparkdlc.mixin.item;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.PersistentProjectileEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -36,6 +39,18 @@ public abstract class PersistentProjectilePoisonArrowMixin {
             arrow.discard();
             ci.cancel();
         }
+    }
+
+    /**
+     * Vanilla drops the collision before onEntityHit when PvP or friendly fire is off. The Detective bow uses
+     * the round's target rules there instead of vanilla damage.
+     * 原版关闭 PvP 或友伤时，会在 onEntityHit 前丢弃碰撞。侦探弓在那里按对局规则判定目标，不造成原版伤害。
+     */
+    @WrapOperation(method = "tick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/entity/player/PlayerEntity;shouldDamagePlayer(Lnet/minecraft/entity/player/PlayerEntity;)Z"))
+    private boolean sparkdlc$keepDetectiveArrowHit(PlayerEntity shooter, PlayerEntity target, Operation<Boolean> original) {
+        return original.call(shooter, target)
+                || DetectiveCombat.handlesHit(shooter, target, (PersistentProjectileEntity) (Object) this);
     }
 
     @Inject(method = "onEntityHit", at = @At("HEAD"), cancellable = true)

@@ -20,11 +20,11 @@ import net.minecraft.server.world.ServerWorld;
  * round start has just put a key, a knife, a gun or whatever the role is given, and broadcasts that stack as the
  * player's held item; with a slow connection everyone sees it once the fade lifts (bug T-0052). At Wathe's
  * {@code ON_FINISH_INITIALIZE} the server now selects slot 8 itself and tells the client, and for the fade-out after
- * the start it moves a stack that a later grant puts into that selected slot to a free hotbar slot.
+ * the start it moves a stack that a later grant puts into that selected slot to a free visible slot.
  * 服务端的开局空手。Wathe 只在客户端隐藏开局物品：其客户端看到对局运行后选中 8 号快捷栏，服务端要等客户端下一次发送
  * 选中栏位数据包才知道。在此之前服务端仍以玩家在大厅时选中的栏位为准，而开局刚往那里放入了钥匙、刀、枪或职业发放的
  * 任何物品，并把它作为手持物品广播；网络慢时淡出结束后所有人都能看到（问题 T-0052）。现在服务端在 Wathe 的
- * {@code ON_FINISH_INITIALIZE} 自行选中 8 号栏并通知客户端，并在开局后的淡出期间把之后发放到该选中栏位的物品移到空快捷栏位。
+ * {@code ON_FINISH_INITIALIZE} 自行选中 8 号栏并通知客户端，并在开局后的淡出期间把之后发放到该选中栏位的物品移到可见空位。
  */
 public final class RoundStartHandGuard {
     /** Player id to the last world tick of their guard. / 玩家 id 到其保护期最后一个世界 tick。 */
@@ -84,8 +84,8 @@ public final class RoundStartHandGuard {
     }
 
     /**
-     * While the hidden slot is selected, moves a stack in it to a free hotbar slot; a slot the player chose is theirs.
-     * 隐藏栏位被选中时，把其中的物品移到空快捷栏位；玩家自己选的栏位不受影响。
+     * While the hidden slot is selected, moves its stack to a free visible slot; a slot the player chose is theirs.
+     * 隐藏栏位被选中时，把其中的物品移到可见空位；玩家自己选的栏位不受影响。
      */
     private static void clearHiddenSlot(ServerPlayerEntity player) {
         PlayerInventory inventory = player.getInventory();

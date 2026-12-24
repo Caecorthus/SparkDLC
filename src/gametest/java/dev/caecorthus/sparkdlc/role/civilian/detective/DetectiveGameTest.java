@@ -1,10 +1,18 @@
 package dev.caecorthus.sparkdlc.role.civilian.detective;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.economy.RoleEconomyRules;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
+import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService;
+import dev.caecorthus.sparkdlc.round.start.RoundStartHandGuard;
+import dev.caecorthus.sparkdlc.round.start.RoundStartHandRules;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.api.event.TaskComplete;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -17,7 +25,12 @@ import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.entity.projectile.ArrowEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
@@ -36,6 +49,60 @@ public final class DetectiveGameTest implements FabricGameTest {
     /** Targets a test-only affect policy protects from the detective arrow. / 测试专用影响策略保护其免受侦探箭的目标。 */
     private static final Set<UUID> PROTECTED = ConcurrentHashMap.newKeySet();
     private static boolean policyRegistered;
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void impostorStartsEmptyHandedWithFullHotbar(TestContext test) throws ReflectiveOperationException {
+        try (var round = new Round(test)) {
+            FakePlayer detective = round.add(detective(), 0, 0);
+            RoleAssigned.EVENT.invoker().assignRole(detective, detective());
+            SparkTraitsApi.grantActiveTraitForRuntime(detective, TraitIds.IMPOSTOR);
+            PlayerInventory inventory = detective.getInventory();
+            inventory.selectedSlot = RoundStartHandRules.HIDDEN_SLOT;
+            for (int slot = 0; slot < inventory.selectedSlot; slot++) {
+                if (inventory.getStack(slot).isEmpty()) {
+                    inventory.setStack(slot, new ItemStack(Items.PAPER));
+                }
+            }
+            StaticRopeService.grantStarterAscender(detective, round.state);
+            test.assertTrue(detective.getMainHandStack().isOf(SparkDlcItems.powerAscender()), "last grant fills slot 8");
+            var guard = RoundStartHandGuard.class.getDeclaredMethod("clearHiddenSlot", ServerPlayerEntity.class);
+            guard.setAccessible(true);
+            guard.invoke(null, detective);
+            test.assertTrue(detective.getMainHandStack().isEmpty(), "the starter gear is not exposed in hand");
+            test.assertTrue(inventory.getStack(LimitedInventoryRows.SECOND_ROW_START).isOf(SparkDlcItems.powerAscender()),
+                    "the ascender is still available in the visible inventory");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void impostorFiresTheStarterBowAtACivilian(TestContext test) {
+        try (var round = new Round(test)) {
+            FakePlayer detective = round.add(detective(), 0, 0);
+            FakePlayer target = round.add(WatheRoles.CIVILIAN, 0, 2);
+            RoleAssigned.EVENT.invoker().assignRole(detective, detective());
+            SparkTraitsApi.grantActiveTraitForRuntime(detective, TraitIds.IMPOSTOR);
+            PlayerShopComponent.KEY.get(detective).setBalance(50);
+            PlayerInventory inventory = detective.getInventory();
+            inventory.selectedSlot = inventory.getSlotWithStack(new ItemStack(SparkDlcItems.detectiveBow()));
+            ItemStack bow = detective.getMainHandStack();
+            test.assertTrue(bow.isOf(SparkDlcItems.detectiveBow()), "the starter bow is in hand");
+            bow.onStoppedUsing(round.world, detective, bow.getMaxUseTime(detective) - 20);
+            ArrowEntity arrow = round.world.getEntitiesByClass(ArrowEntity.class, detective.getBoundingBox().expand(2),
+                    shot -> detective.equals(shot.getOwner())).getFirst();
+            boolean pvp = round.world.getServer().isPvpEnabled();
+            try {
+                round.world.getServer().setPvpEnabled(false);
+                arrow.setVelocity(0, 0, 3);
+                arrow.tick();
+                test.assertTrue(round.state.isPlayerDead(target.getUuid()), "a paid arrow kills the civilian it hits");
+            } finally {
+                round.world.getServer().setPvpEnabled(pvp);
+                arrow.discard();
+            }
+        }
+        test.complete();
+    }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void protectedTargetNeverShamesTheDetective(TestContext test) {

@@ -382,6 +382,12 @@ public final class FerrymanPardonService {
                 player.sendMessage(Text.translatable(COOLING_KEY, (cooldown + 19) / 20), true);
                 return false;
             }
+            if (saint) {
+                SaintPardonService.resolveDueNeedle(player);
+                if (!GameFunctions.isPlayerPlayingAndAlive(player)) {
+                    return false;
+                }
+            }
         }
         if (saint && !SaintPardonService.tryPay(player)) {
             return false;

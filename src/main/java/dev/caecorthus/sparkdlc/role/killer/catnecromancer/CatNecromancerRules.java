@@ -77,9 +77,9 @@ public final class CatNecromancerRules {
     /**
      * {@link #isKillerSide(Role)} for a player: a player holding Conscience is on the good side, so a Conscience Cat
      * Killer (or Necromancer) neither feeds the pool by dying nor takes a killer slot while alive (owner 2026-12-11:
-     * "善良猫娘杀手算好人阵营的"). Impostor is not asked.
+     * "善良猫娘杀手算好人阵营的"). Impostor deaths also feed the pool, but Wathe counts no opening slot for them.
      * 针对玩家的 {@link #isKillerSide(Role)}：持有善良的玩家属于好人阵营，因此善良猫娘杀手（或召唤师）死亡不增加复活池，存活时也不占
-     * 杀手名额（所有者 2026-12-11：“善良猫娘杀手算好人阵营的”）。不考虑内鬼。
+     * 杀手名额（所有者 2026-12-11：“善良猫娘杀手算好人阵营的”）。内鬼死亡也增加复活池，但 Wathe 开局不为内鬼计入名额。
      */
     public static boolean isKillerSide(@Nullable Role role, boolean conscience) {
         return !conscience && isKillerSide(role);

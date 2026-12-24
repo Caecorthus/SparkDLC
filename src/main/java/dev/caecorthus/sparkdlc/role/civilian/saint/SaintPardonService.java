@@ -14,6 +14,7 @@ import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostThreat;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.doctor4t.wathe.cca.PlayerPoisonComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -57,6 +58,21 @@ public final class SaintPardonService {
     public static boolean mayOpen(ServerPlayerEntity saint, ServerPlayerEntity attacker, Identifier reason) {
         return !saint.isSpectator() && PlayerShopComponent.KEY.get(saint).getBalance() >= SaintRules.PARDON_COST
                 && !SaintGunShotService.isNonLethalShot(saint, attacker, reason);
+    }
+
+    /**
+     * A second needle can leave one tick between the interaction and Wathe's lethal hit. Resolve that hit before
+     * billing a whiff. Wathe clears the timer before asking protections, so the normal tick cannot hit twice.
+     * 第二针可能让毒发只差一刻。先让 Wathe 结算这次致命伤，再判断是否空放。Wathe 在询问保护前就清掉计时，正常刻不会重复毒发。
+     */
+    public static void resolveDueNeedle(ServerPlayerEntity saint) {
+        PlayerPoisonComponent poison = PlayerPoisonComponent.KEY.get(saint);
+        if (poison.poisonTicks == 1 && poison.poisoner != null
+                && SparkTraitsApi.isNeedlePoisonKill(saint.getUuid(), GameConstants.DeathReasons.POISON)
+                && saint.getServerWorld().getPlayerByUuid(poison.poisoner) instanceof ServerPlayerEntity attacker
+                && mayOpen(saint, attacker, GameConstants.DeathReasons.POISON)) {
+            poison.serverTick();
+        }
     }
 
     public static boolean tryPay(ServerPlayerEntity saint) {

@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.mixin.wathe.PlayerPsychoComponentAccessor;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
+import dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopRules;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRewind;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFeignService;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
@@ -47,6 +48,9 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
+import org.agmas.noellesroles.corruptcop.CorruptCopPlayerComponent;
+import org.agmas.noellesroles.music.MusicMomentType;
+import org.agmas.noellesroles.music.WorldMusicComponent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -408,6 +412,7 @@ public final class LoneWalkerMomentManager {
         Set<UUID> watchers = component.watchers();
         boolean finalMomentAtStart = component.finalMomentAtStart();
         int teamPurse = component.teamPurseAtStart();
+        int copTrack = component.copTrackAtStart();
         component.endMoment();
         // Before anybody is put back: a watcher who is not restored below (offline snapshot, a failed restore) must
         // not stay on the dead Lone Walker's view. / 放回任何人之前：下面没有被恢复的观看者（快照离线、恢复失败）不能留在已死孤行者的视角上。
@@ -446,12 +451,40 @@ public final class LoneWalkerMomentManager {
         // starting money into it. / 杀手团队的共享钱包同样回溯（所有者 2026-12-12），放在最后：上面放回的身份可能已向其中存入开局金币。
         KillerTeamEconomyService.rewindBalance(world, teamPurse);
         game.setPsychosActive(countPublicPsychos(world));
+        rewindCopMusic(world, game, copTrack);
 
         Text title = Text.translatable("title.sparkdlc.lone_walker.moment_end").formatted(Formatting.GOLD);
         Text subtitle = Text.translatable("title.sparkdlc.lone_walker.moment_end.subtitle").formatted(Formatting.AQUA);
         sendTitle(world, title, subtitle);
         for (ServerPlayerEntity viewer : world.getPlayers()) {
             viewer.playSoundToPlayer(SoundEvents.ENTITY_ENDER_DRAGON_DEATH, SoundCategory.PLAYERS, 1.0F, 1.0F);
+        }
+    }
+
+    /**
+     * NoellesRoles keeps the effect on the cop but the track on the world. Never retrigger the rewards or replace
+     * another event's music. / 黑警效果在玩家身上，曲目在世界上。不要重发奖励或打断其他事件的配乐。
+     */
+    private static void rewindCopMusic(ServerWorld world, GameWorldComponent game, int track) {
+        WorldMusicComponent music = WorldMusicComponent.KEY.get(world);
+        MusicMomentType current = music.getCurrentMoment();
+        if (current != MusicMomentType.NONE && current != MusicMomentType.CORRUPT_COP_MOMENT) {
+            return;
+        }
+        if (track == 0 && current == MusicMomentType.NONE) {
+            return;
+        }
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            if (CorruptCopRules.isCorruptCop(game.getRole(player)) && GameFunctions.isPlayerPlayingAndAlive(player)
+                    && CorruptCopPlayerComponent.KEY.get(player).isCorruptCopMomentActive()) {
+                if (track != 0) {
+                    music.startMusic(MusicMomentType.CORRUPT_COP_MOMENT, track);
+                }
+                return;
+            }
+        }
+        if (current == MusicMomentType.CORRUPT_COP_MOMENT) {
+            music.stopMusic();
         }
     }
 

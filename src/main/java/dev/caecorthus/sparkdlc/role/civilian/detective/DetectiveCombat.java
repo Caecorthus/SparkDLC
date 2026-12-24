@@ -175,8 +175,12 @@ public final class DetectiveCombat {
      * round; no role is read (AGENTS.md, items are never bound to a role). / {@code player} 此刻能否用侦探之弓射向玩家：进行中
      * 对局里任何在局存活的持有者；不读取职业（AGENTS.md，物品永不绑定职业）。
      */
-    private static boolean canShoot(ServerPlayerEntity player) {
-        return GameFunctions.isPlayerPlayingAndAlive(player)
+    public static boolean handlesHit(PlayerEntity player, PlayerEntity target, PersistentProjectileEntity arrow) {
+        ItemStack bow = arrow.getWeaponStack();
+        return player instanceof ServerPlayerEntity && target instanceof ServerPlayerEntity && player != target
+                && bow != null && bow.isOf(SparkDlcItems.detectiveBow())
+                && arrow.getItemStack().isOf(SparkDlcItems.poisonArrow())
+                && GameFunctions.isPlayerPlayingAndAlive(player) && GameFunctions.isPlayerPlayingAndAlive(target)
                 && GameWorldComponent.KEY.get(player.getWorld()).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE;
     }
 
@@ -195,7 +199,9 @@ public final class DetectiveCombat {
      * 标记属于侦探；其他持有者没有标记。
      */
     public static void hit(ServerPlayerEntity player, ServerPlayerEntity target, PersistentProjectileEntity arrow) {
-        if (!canShoot(player) || player == target || !GameFunctions.isPlayerPlayingAndAlive(target)) return;
+        if (!handlesHit(player, target, arrow)) {
+            return;
+        }
         boolean impostor = hasImpostor(player);
         State state = DETECTIVES.get(player.getUuid());
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());

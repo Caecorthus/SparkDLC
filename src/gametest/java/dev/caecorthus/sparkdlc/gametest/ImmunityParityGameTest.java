@@ -51,6 +51,7 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerPoisonComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -75,10 +76,13 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import org.agmas.noellesroles.ModItems;
+import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -367,6 +371,40 @@ public final class ImmunityParityGameTest implements FabricGameTest {
                     "a whiff costs 75 and 30 seconds");
         } finally {
             round.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void saintCanRefuseDeathFromASecondPoisonNeedle(TestContext context) {
+        for (boolean pool : new boolean[]{false, true}) {
+            Round round = new Round(context, "needle_" + pool);
+            try {
+                round.begin(pool, Noellesroles.POISONER, SparkDlcRoles.saint());
+                ServerPlayerEntity poisoner = round.attacker;
+                round.join(poisoner);
+                ServerPlayerEntity saint = round.victim;
+                FerrymanPlayerComponent skill = FerrymanPlayerComponent.KEY.get(saint);
+                skill.setCooldown(0);
+                PlayerShopComponent.KEY.get(saint).setBalance(75);
+                PlayerPoisonComponent poison = PlayerPoisonComponent.KEY.get(saint);
+                poisoner.setStackInHand(Hand.MAIN_HAND, ModItems.POISON_NEEDLE.getDefaultStack());
+                ModItems.POISON_NEEDLE.useOnEntity(poisoner.getMainHandStack(), poisoner, saint, Hand.MAIN_HAND);
+                poison.serverTick();
+                poisoner.setStackInHand(Hand.OFF_HAND, ModItems.CATALYST.getDefaultStack());
+                ModItems.CATALYST.use(round.world, poisoner, Hand.OFF_HAND);
+                ModItems.POISON_NEEDLE.useOnEntity(poisoner.getMainHandStack(), poisoner, saint, Hand.MAIN_HAND);
+                check(poison.poisonTicks == 1, mode(pool) + "second needle brings poison down to one tick");
+                // The second interaction and the key can reach the server before the same player tick.
+                // 第二针和按键可能在同一次玩家刻之前到达服务端。
+                boolean refused = FerrymanPardonService.onPress(saint);
+                poison.serverTick();
+                check(refused && GameFunctions.isPlayerPlayingAndAlive(saint) && !skill.isPardoning()
+                                && PlayerShopComponent.KEY.get(saint).getBalance() == 0 && skill.cooldownTicks() == 90 * 20,
+                        mode(pool) + "pressing on the second needle must refuse death, not pay for a whiff");
+            } finally {
+                round.restore();
+            }
         }
         context.complete();
     }

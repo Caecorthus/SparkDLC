@@ -258,7 +258,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   packet arrived the server kept the lobby slot selected and broadcast whatever the round start had put there as the
   held item (T-0052, "漏刀"). At `ON_FINISH_INITIALIZE` the server selects slot 8 for every living round player and
   sends it to the client; for the 40-tick fade-out after the start, a stack that lands in that still-selected slot is
-  moved to the leftmost free hotbar slot. A slot the player selects is left alone.
+  moved to the leftmost free hotbar slot, then the visible second row (27–35) if the hotbar is full. A slot the
+  player selects is left alone. If both rows are full the stack stays in place.
 - **Final deaths**: `round/revive/FinalDeaths`, the round's set of players whose death nothing may undo (emptied when
   a round finishes initializing, at finalize and at server stop). A feature seals its final kill (`seal`, right
   before the kill; the Sack Ghost's realm execution); every way back for the dead asks `isSealed`: `RevivalOffers`

@@ -26,6 +26,8 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import org.agmas.noellesroles.music.MusicMomentType;
+import org.agmas.noellesroles.music.WorldMusicComponent;
 import org.jetbrains.annotations.Nullable;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
@@ -89,6 +91,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     private boolean rewindPending;
     private boolean passengerVictoryPending;
     private boolean finalMomentAtStart;
+    private int copTrackAtStart;
     /**
      * The killer team's shared purse when the Moment opened (owner 2026-12-12: "孤行者时刻回溯不会回溯团队经济"); the
      * rewind puts it back. / 时刻开启时杀手团队的共享钱包（所有者 2026-12-12：“孤行者时刻回溯不会回溯团队经济”）；回溯时放回。
@@ -199,6 +202,13 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     public void recordMomentDeath(UUID uuid) {
         if (isMomentActive()) {
             momentDeaths.add(uuid);
+            // Do not leave a held Tab key a tick to expose the living before the camera settles.
+            // 不等下一刻固定镜头，避免按住 Tab 的死者先看到存活名单。
+            if (snapshots.containsKey(uuid) && !loneWalkers.contains(uuid)) {
+                Set<UUID> next = new LinkedHashSet<>(watchers);
+                next.add(uuid);
+                setWatchers(next);
+            }
         }
     }
 
@@ -430,6 +440,8 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     void startMoment(long now, int clockBefore, Map<UUID, PlayerStatsBeforeRefugee> captured) {
         momentStartTick = now;
         finalMomentAtStart = SparkTraitsApi.isFinalMomentActive(world);
+        WorldMusicComponent music = WorldMusicComponent.KEY.get(world);
+        copTrackAtStart = music.getCurrentMoment() == MusicMomentType.CORRUPT_COP_MOMENT ? music.getMusicIndex() : 0;
         teamPurseAtStart = KillerTeamEconomyWorldComponent.KEY.get(world).getBalance();
         momentEndTick = now + LoneWalkerMomentRules.MOMENT_TICKS;
         lastTime = clockBefore;
@@ -452,6 +464,10 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
 
     boolean finalMomentAtStart() {
         return finalMomentAtStart;
+    }
+
+    int copTrackAtStart() {
+        return copTrackAtStart;
     }
 
     int teamPurseAtStart() {
@@ -504,6 +520,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         momentDeaths.clear();
         rewindPending = false;
         finalMomentAtStart = false;
+        copTrackAtStart = 0;
         teamPurseAtStart = 0;
         if (wasActive) {
             KEY.sync(world);
@@ -525,6 +542,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         rewindPending = false;
         passengerVictoryPending = false;
         finalMomentAtStart = false;
+        copTrackAtStart = 0;
         teamPurseAtStart = 0;
         lastTime = 0;
         if (synced) {

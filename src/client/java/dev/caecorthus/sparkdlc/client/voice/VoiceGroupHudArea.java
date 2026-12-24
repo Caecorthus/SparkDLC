@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Where Simple Voice Chat draws its group HUD (the column of the group members' heads), so that a panel of ours can
- * keep out of it: the spectator health HUD, the status-effect column and the in-round top-left corner (body health
+ * Simple Voice Chat's status icon (avoided by the effect row) and group HUD (the column of group members' heads).
+ * The heads are avoided by the spectator health HUD and the in-round top-left corner (body health
  * figure, mood flag, task list), which a living player in a voice group, such as a team's voice, would otherwise see
  * under the heads. Wathe puts every dead player into the spectators' voice group, so a spectator with Simple Voice Chat
  * always has that column, by default at (4, 4) going down, one 10-unit icon per member on an 11-unit pitch at the
@@ -19,8 +19,8 @@ import java.util.Map;
  * Chat is a real optional mod and its client settings have no API, so they are read by reflection
  * ({@code VoicechatClient.CLIENT_CONFIG}, {@code GroupChatManager.getGroupMembers}); without the mod there is no area,
  * and if the read fails the default column is assumed, the whole screen tall. Client render thread only.
- * Simple Voice Chat 绘制其群组 HUD（群组成员头像的一列）的位置，使本模组的面板能避开它：旁观者血量 HUD、状态效果列与对局左上角
- * （身体健康示意图、心情旗帜、任务清单）；处于语音群组（例如团队语音）中的存活玩家原本会看到这些内容被头像压住。Wathe 把每名死亡
+ * 效果行避开 Simple Voice Chat 的状态图标；旁观者血量 HUD 与对局左上角（身体健康示意图、心情旗帜、任务清单）避开群组头像列。
+ * 处于语音群组（例如团队语音）中的存活玩家原本会看到这些内容被头像压住。Wathe 把每名死亡
  * 玩家放入旁观者语音群组，因此装有 Simple Voice Chat 的旁观者总有这一列，默认从 (4, 4) 向下排列，每名成员一个 10 单位的图标、
  * 间距 11 单位，再乘以图标缩放（默认 2.0）；其角落、方向与缩放是玩家自己的语音设置。Simple Voice Chat 是真正的可选模组，其客户端设置没有 API，因此通过
  * 反射读取（{@code VoicechatClient.CLIENT_CONFIG}、{@code GroupChatManager.getGroupMembers}）；未安装该模组时没有区域；读取失败时
@@ -28,6 +28,9 @@ import java.util.Map;
  */
 public final class VoiceGroupHudArea {
     private static final String MOD_ID = "voicechat";
+    /** SVC 2.6 RenderEvents.renderIcon, before scaling. / SVC 2.6 的状态图标缩放前边长。 */
+    private static final int STATUS_ICON = 16;
+    private static final int DEFAULT_STATUS_INSET = 16;
     /** Icon side and pitch, in icon units (scaled by the icon scale). / 图标边长与间距（图标单位，乘以图标缩放）。 */
     private static final int ICON = 10, PITCH = 11;
     private static final int DEFAULT_POS = 4;
@@ -52,6 +55,37 @@ public final class VoiceGroupHudArea {
     }
 
     /**
+     * Reserve the shared mic/mute/disconnect slot even between words so the effect row stays still.
+     * 开麦、静音和断线图标共用一个位置；说话间歇也保留，避免效果行来回跳动。
+     */
+    public static @Nullable Area microphone(int screenWidth, int screenHeight) {
+        if (!FabricLoader.getInstance().isModLoaded(MOD_ID)) {
+            return null;
+        }
+        try {
+            resolve();
+            Object config = configField == null ? null : configField.get(null);
+            if (config != null && entryGet != null) {
+                if (iconsHidden(config)) {
+                    return null;
+                }
+                int posX = ((Number) setting(config, "hudIconPosX")).intValue();
+                int posY = ((Number) setting(config, "hudIconPosY")).intValue();
+                float scale = ((Number) setting(config, "hudIconScale")).floatValue();
+                int size = (int) Math.ceil(STATUS_ICON * scale);
+                return anchored(screenWidth, screenHeight, posX, posY, size, size);
+            }
+        } catch (ReflectiveOperationException | ClassCastException failure) {
+            // Unknown SVC settings: reserve its default slot. / SVC 设置不可读时按默认位置留空。
+        }
+        return anchored(screenWidth, screenHeight, DEFAULT_STATUS_INSET, -DEFAULT_STATUS_INSET, STATUS_ICON, STATUS_ICON);
+    }
+
+    private static boolean iconsHidden(Object config) throws ReflectiveOperationException {
+        return (Boolean) setting(config, "hideIcons") || !(Boolean) setting(config, "showHudIcons");
+    }
+
+    /**
      * The group HUD's rectangle on a screen of {@code screenWidth} x {@code screenHeight}, or null when Simple Voice
      * Chat is absent, its HUD icons or its group HUD are off (the switches its own HUD render checks), or it draws no
      * member.
@@ -69,8 +103,7 @@ public final class VoiceGroupHudArea {
             if (config == null || entryGet == null || members == null) {
                 return fallback(screenHeight);
             }
-            if ((Boolean) setting(config, "hideIcons") || !(Boolean) setting(config, "showHudIcons")
-                    || !(Boolean) setting(config, "showGroupHud")) {
+            if (iconsHidden(config) || !(Boolean) setting(config, "showGroupHud")) {
                 return null;
             }
             boolean own = (Boolean) setting(config, "showOwnGroupIcon");
@@ -98,8 +131,10 @@ public final class VoiceGroupHudArea {
                             int count) {
         int icon = (int) Math.ceil(ICON * scale);
         int run = (int) Math.ceil((PITCH * count - 1) * scale);
-        int width = vertical ? icon : run;
-        int height = vertical ? run : icon;
+        return anchored(screenWidth, screenHeight, posX, posY, vertical ? icon : run, vertical ? run : icon);
+    }
+
+    private static Area anchored(int screenWidth, int screenHeight, int posX, int posY, int width, int height) {
         int x = posX >= 0 ? posX : screenWidth + posX - width;
         int y = posY >= 0 ? posY : screenHeight + posY - height;
         return new Area(x, y, width, height);

@@ -1,7 +1,9 @@
 package dev.caecorthus.sparkdlc.client.hud.moodle;
 
+import dev.caecorthus.sparkdlc.client.voice.VoiceGroupHudArea;
 import net.minecraft.entity.effect.StatusEffectCategory;
 import net.minecraft.util.math.MathHelper;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -243,9 +245,25 @@ public final class MoodleRules {
         return byTier != 0 ? byTier : Integer.compare(leftRawId, rightRawId);
     }
 
-    /** Top of the HUD row's badges. / HUD 效果行徽章的顶边。 */
-    public static int rowY(int screenHeight) {
-        return screenHeight - BOTTOM - BADGE;
+    public record Origin(int x, int y) {
+    }
+
+    /**
+     * Keep two places (pinned instinct and overflow). If they won't fit beside the mic, go above it instead.
+     * 保留两个位置（置顶本能与溢出圆圈）。麦克风旁边放不下时，整行改放在它上方。
+     */
+    public static Origin origin(int screenWidth, int screenHeight, @Nullable VoiceGroupHudArea.Area mic) {
+        int y = screenHeight - BOTTOM - BADGE;
+        if (mic == null || mic.x() >= rowRight(screenWidth) + WIGGLE_AMPLITUDE
+                || mic.x() + mic.width() <= LEFT - WIGGLE_AMPLITUDE
+                || mic.y() >= y + BADGE || mic.y() + mic.height() <= y) {
+            return new Origin(LEFT, y);
+        }
+        int left = mic.x() + mic.width() + LEFT;
+        if (fit(screenWidth, left) >= 2) {
+            return new Origin(left, y);
+        }
+        return new Origin(LEFT, mic.y() - BOTTOM - BADGE);
     }
 
     /** Right edge nothing of the row may pass: short of the hotbar. / 效果行任何部分都不得越过的右边界：快捷栏之前。 */
@@ -254,8 +272,8 @@ public final class MoodleRules {
     }
 
     /** How many badges fit side by side left of the hotbar, at least one. / 快捷栏左侧并排放得下的徽章数，至少为一。 */
-    public static int fit(int screenWidth) {
-        return Math.max(1, (rowRight(screenWidth) - LEFT + PITCH - BADGE) / PITCH);
+    private static int fit(int screenWidth, int left) {
+        return Math.max(1, (rowRight(screenWidth) - left + PITCH - BADGE) / PITCH);
     }
 
     /**
@@ -277,23 +295,23 @@ public final class MoodleRules {
     }
 
     /**
-     * Lays out {@code count} badges left to right from {@link #LEFT}. A badge with a name label pushes the ones right of
+     * Lays out {@code count} badges left to right from {@code left}. A badge with a name label pushes the ones right of
      * it further right by {@code extras[i]} (owner 2026-12-04: the label shows right of its own badge). At most
      * {@link #MAX_SHOWN} places and nothing past {@link #rowRight}: when the badges do not all fit, the last place is a
      * "+N" circle, and a label that pushes the row too far folds the badges at its end into the circle while it shows.
-     * 从 {@link #LEFT} 起自左向右排列 {@code count} 个徽章。带名称标签的徽章把其右侧的徽章再右移 {@code extras[i]}（所有者 2026-12-04：
+     * 从 {@code left} 起自左向右排列 {@code count} 个徽章。带名称标签的徽章把其右侧的徽章再右移 {@code extras[i]}（所有者 2026-12-04：
      * 标签显示在自己徽章的右边）。最多 {@link #MAX_SHOWN} 个位置，且不越过 {@link #rowRight}：徽章放不下时，最后一个位置是“+N”圆圈；
      * 标签把效果行推得过远时，其显示期间末尾的徽章并入圆圈。
      */
-    public static Row hudRow(int count, int screenWidth, int[] extras) {
-        int places = Math.min(MAX_SHOWN, fit(screenWidth));
+    public static Row hudRow(int count, int screenWidth, int left, int[] extras) {
+        int places = Math.min(MAX_SHOWN, fit(screenWidth, left));
         int right = rowRight(screenWidth);
         int shown = count <= places ? count : places - 1;
         while (true) {
             boolean circle = shown < count;
             int[] x = new int[shown];
-            int next = LEFT;
-            int end = LEFT;
+            int next = left;
+            int end = left;
             for (int i = 0; i < shown; i++) {
                 x[i] = next;
                 end = next + BADGE + extras[i];

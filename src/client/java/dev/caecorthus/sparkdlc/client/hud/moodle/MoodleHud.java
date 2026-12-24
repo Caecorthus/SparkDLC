@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.client.health.condition.BodyConditionMarks;
 import dev.caecorthus.sparkdlc.client.instinct.InstinctMoodles;
 import dev.caecorthus.sparkdlc.client.item.handcuffs.HandcuffedMoodle;
 import dev.caecorthus.sparkdlc.client.role.killer.specter.SpecterFearMoodle;
+import dev.caecorthus.sparkdlc.client.voice.VoiceGroupHudArea;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import net.minecraft.client.MinecraftClient;
@@ -91,6 +92,13 @@ public final class MoodleHud {
     private MoodleHud() {
     }
 
+    /** Also the lower boundary for panels above the row. / 也是效果行上方面板的下边界。 */
+    public static MoodleRules.Origin origin(DrawContext context) {
+        int width = context.getScaledWindowWidth();
+        int height = context.getScaledWindowHeight();
+        return MoodleRules.origin(width, height, VoiceGroupHudArea.microphone(width, height));
+    }
+
     /**
      * Draws the row in place of vanilla's status-effect overlay (from {@code StatusEffectMoodleMixin}).
      * 代替原版状态效果层绘制效果行（由 {@code StatusEffectMoodleMixin} 调用）。
@@ -123,21 +131,23 @@ public final class MoodleHud {
             Track track = shown.get(i);
             extras[i] = labelShown(track, now) ? LABEL_GAP + labelWidth(textRenderer, track) + LABEL_TRAIL : 0;
         }
-        MoodleRules.Row row = MoodleRules.hudRow(count, context.getScaledWindowWidth(), extras);
+        MoodleRules.Origin origin = origin(context);
+        int width = context.getScaledWindowWidth();
+        MoodleRules.Row row = MoodleRules.hudRow(count, width, origin.x(), extras);
         // The pinned instinct moodle is always drawn: when its own label would fold it into the circle (a narrow
         // screen), it goes without the label. / 置顶的本能 moodle 总是画出：若其标签会把它并入圆圈（窄屏），则不显示标签。
         boolean pinnedLabelDropped = false;
         if (row.shown() == 0 && shown.getFirst().moodle.pinned() && extras[0] > 0) {
             extras[0] = 0;
             pinnedLabelDropped = true;
-            row = MoodleRules.hudRow(count, context.getScaledWindowWidth(), extras);
+            row = MoodleRules.hudRow(count, width, origin.x(), extras);
         }
-        int y = MoodleRules.rowY(context.getScaledWindowHeight());
+        int y = origin.y();
         int hidden = 0;
         for (int i = 0; i < count; i++) {
             Track track = shown.get(i);
             if (i < row.shown()) {
-                track.moveTo(row.x()[i], y, frameMs);
+                track.moveTo(row.x()[i], origin, frameMs);
             } else {
                 // Folded into the circle: shown again where its place is then, not glided in from here.
                 // 并入圆圈：再次显示时直接出现在当时的位置，而不是从这里滑过去。
@@ -369,16 +379,11 @@ public final class MoodleHud {
             moodle = next;
         }
 
-        /** Glides to the slot; a new badge starts there. / 滑向目标位置；新徽章直接从那里开始。 */
-        void moveTo(int slotX, int slotY, long frameMs) {
-            if (!placed) {
-                x = slotX;
-                y = slotY;
-                placed = true;
-                return;
-            }
-            x = MoodleRules.glide(x, slotX, frameMs);
-            y = MoodleRules.glide(y, slotY, frameMs);
+        /** Glide within the row, never through the mic when the origin changes. / 仅在行内滑动，换行起点时不穿过麦克风。 */
+        void moveTo(int slotX, MoodleRules.Origin origin, long frameMs) {
+            x = placed && y == origin.y() && x >= origin.x() ? MoodleRules.glide(x, slotX, frameMs) : slotX;
+            y = origin.y();
+            placed = true;
         }
     }
 }

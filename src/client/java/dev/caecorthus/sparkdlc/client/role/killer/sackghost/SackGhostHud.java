@@ -6,7 +6,7 @@ package dev.caecorthus.sparkdlc.client.role.killer.sackghost;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
-import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleRules;
+import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleHud;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHud;
 import dev.caecorthus.sparkdlc.client.navigation.TaskNavigationHud;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.realm.SackGhostRealmFx;
@@ -168,7 +168,7 @@ public final class SackGhostHud {
         // Between the top-left corner block (figure, flag, tasks) and the bottom-left effect row.
         // 位于左上角区块（人形、旗帜、任务）与左下角效果行之间。
         SackGhostHudRules.Panel panel = SackGhostHudRules.panel(width, height, widest, panelLines.size(),
-                font.fontHeight, TopLeftHud.reachBottom(), MoodleRules.rowY(height),
+                font.fontHeight, TopLeftHud.reachBottom(), MoodleHud.origin(context).y(),
                 SackGhostHudRules.panelScale(client.getWindow().getScaleFactor()));
         MatrixStack matrices = context.getMatrices();
         matrices.push();

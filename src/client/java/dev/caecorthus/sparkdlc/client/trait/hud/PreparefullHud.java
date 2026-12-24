@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.trait.hud;
 
+import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleHud;
 import dev.caecorthus.sparkdlc.trait.component.PreparefullComponent;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -26,8 +27,8 @@ public final class PreparefullHud {
             return;
         }
         Text label = Text.translatable("hud.sparkdlc.preparefull", component.percent());
-        // Bottom-left, one line above the hotbar edge. 左下角，热键栏上沿之上留一行。
-        int y = context.getScaledWindowHeight() - 40;
+        // One line above the effect row. / 位于效果行上方一行。
+        int y = MoodleHud.origin(context).y() - renderer.fontHeight - 3;
         context.drawTextWithShadow(renderer, label, MARGIN, y, component.isCharged() ? CHARGED_COLOR : CHARGING_COLOR);
     }
 }

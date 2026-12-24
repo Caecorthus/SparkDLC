@@ -98,6 +98,11 @@ Wathe's acting-role check here. Saint and Karma layout belongs to `SaintHudRende
 `renderMainHudTail` is hidden by vanilla under F1. The Magician stays outside the confirmation gate, and body
 and spectator health decide their own visibility after all role layers.
 
+**Bottom-left effect row**:
+`MoodleHud.origin` keeps the row clear of Simple Voice Chat's microphone slot even between words. `VoiceGroupHudArea`
+reads the icon switches, position and scale independently of group membership. `MoodleRules` fits the row to its right
+or, when even the pinned badge and overflow would not fit, above it. Panels just above the row use the same origin.
+
 **Bottom-right HUD portal**:
 The one layout of the bottom-right corner (`client.hud.corner.CornerHudStack`), in two zones stacked from the bottom
 edge up: the skill zone (active skills, cooldowns, role status) and above it the equipment zone (readouts of the item in

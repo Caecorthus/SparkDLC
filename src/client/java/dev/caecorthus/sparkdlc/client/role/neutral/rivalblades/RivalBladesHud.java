@@ -6,7 +6,7 @@ package dev.caecorthus.sparkdlc.client.role.neutral.rivalblades;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
-import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleRules;
+import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleHud;
 import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -250,7 +250,7 @@ public final class RivalBladesHud {
             return;
         }
         int lineHeight = font.fontHeight + 3;
-        int bottom = MoodleRules.rowY(context.getScaledWindowHeight()) - GAP_ABOVE_MOODLES - font.fontHeight;
+        int bottom = MoodleHud.origin(context).y() - GAP_ABOVE_MOODLES - font.fontHeight;
         int top = bottom - (lines.size() - 1) * lineHeight;
         int widest = 0;
         for (Line line : lines) {

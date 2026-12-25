@@ -328,6 +328,40 @@ public final class DualSelectGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void movingDioDuringBoardingDoesNotGiveHimBothKillerSeats(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.game.setGameMode(WatheGameModes.MURDER);
+            table.traits.setTraitSlotRollChance(0.0F);
+            List<ServerPlayerEntity> players = table.add(2 * table.game.getKillerDividend());
+            Role dio = SparkDlcRoles.dio();
+            UUID first = players.getFirst().getUuid();
+            UUID otherKiller = players.get(1).getUuid();
+            UUID second = players.get(2).getUuid();
+            table.selector.addForcedRole(dio, first);
+            table.selector.addForcedRole(WatheRoles.KILLER, otherKiller);
+            table.selector.addForcedRole(WatheRoles.CIVILIAN, second);
+            table.ready();
+            require(DualSelectService.holdStart(table.world), "ordinary murder boards before the deal");
+            countDownToReady(table.pick, table);
+            require(table.pick.plannedRole(first) == dio && table.pick.plannedRole(second) == WatheRoles.CIVILIAN,
+                    "the preview seats Dio and the civilian before the lock moves");
+
+            // Move the one lock, not a second forced Dio. / 改指定另一人为迪奥，而非强制指定两名迪奥。
+            table.selector.removeForcedRole(first);
+            table.selector.removeForcedRole(second);
+            table.selector.addForcedRole(dio, second);
+            int count = record(() -> MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(
+                    table.world, players, table.game));
+            require(count == 2 && table.game.getRole(first) == dio && table.game.getRole(second) == WatheRoles.CIVILIAN
+                            && table.selector.getForcedRoleForPlayer(second) == dio
+                            && table.game.getRole(otherKiller) == WatheRoles.KILLER
+                            && ASSIGNED.stream().filter(dealt -> dealt.role() == SparkDlcRoles.jotaro()).count() == 1,
+                    "one Dio, one other killer and one Jotaro: " + ASSIGNED.stream().map(a -> id(a.role())).toList());
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void murderRestartsBoardingWhenTheOnlyKillerLeaves(TestContext test) {
         try (Table table = new Table(test)) {
             table.game.setGameMode(WatheGameModes.MURDER);

@@ -6,11 +6,13 @@
 package dev.caecorthus.sparkdlc.role.civilian.tomatohead;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.event.RoundStateReset;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHurt;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
+import dev.caecorthus.sparkdlc.health.VanillaHit;
+import dev.caecorthus.sparkdlc.item.InnocentKillPunishment;
+import dev.caecorthus.sparkdlc.item.firepoker.FirePokerFallAttributionService;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoRules;
 import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -20,12 +22,15 @@ import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.damage.DamageTypes;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
 
 import java.util.HashMap;
@@ -35,7 +40,8 @@ import java.util.UUID;
 /**
  * "任意玩家都可以左键把你击退" (owner 2026-12-09): in an ACTIVE round a living participant's left click on a living
  * Tomato Head knocks it back, {@link TomatoHeadRules#PUNCH_KNOCKBACK} horizontally away from the attacker, at most
- * once per attacker in {@link TomatoHeadRules#PUNCH_GATE_TICKS}. Both modes show the hit. On the pool it deals one punch.
+ * once per attacker in {@link TomatoHeadRules#PUNCH_GATE_TICKS}. Vanilla decides the victim's hurt cooldown and
+ * whether to knock back. The body pool takes the same hit through {@link VanillaHit}.
  *
  * <p>Wathe seam: Wathe wraps {@code PlayerEntity.attack} and lets a click on a player through only for a creative
  * attacker, its knife, or an item an {@code AllowPlayerPunching} listener allows; every other click does nothing. The
@@ -49,8 +55,8 @@ import java.util.UUID;
  * main-hand attack damage (bat, blades, tomahawk ...), passes and stays that weapon's. The attacker's item is read,
  * never anyone's role but the victim's. Works on a Tomato Head in tomato form too.</p>
  * “任意玩家都可以左键把你击退”（所有者 2026-12-09）：ACTIVE 回合中，存活参与者对存活特码头的左键会将其击退，水平方向背离攻击者，
- * 强度 {@link TomatoHeadRules#PUNCH_KNOCKBACK}，每名攻击者每 {@link TomatoHeadRules#PUNCH_GATE_TICKS} 刻至多一次。两种模式都表现受击，
- * 部位血量池按空手一击扣血。
+ * 强度 {@link TomatoHeadRules#PUNCH_KNOCKBACK}，每名攻击者每 {@link TomatoHeadRules#PUNCH_GATE_TICKS} 刻至多一次。
+ * 受击间隔和是否击退由原版决定，部位血量池经 {@link VanillaHit} 结算同一击。
  *
  * <p>Wathe 接缝：Wathe 包装了 {@code PlayerEntity.attack}，只有创造模式攻击者、它的小刀或被 {@code AllowPlayerPunching} 监听器放行
  * 的物品才能对玩家点击生效；其余点击什么也不做。击退恰好接管这些本来无效的点击（{@link TomatoHeadRules#punchKnocksBack}）：
@@ -82,12 +88,14 @@ public final class TomatoHeadPunchService {
         AttackEntityCallback.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, PUNCH_PHASE);
         AttackEntityCallback.EVENT.register(PUNCH_PHASE, (attacker, world, hand, entity, hitResult) ->
                 punch(attacker, world, entity) ? ActionResult.SUCCESS : ActionResult.PASS);
+        BodyDamageService.registerVanillaHitRule((victim, source) ->
+                source instanceof Punch punch && punch.victim == victim ? punch : null);
         RoundStateReset.registerEndAndStop(NEXT_PUNCH::clear);
     }
 
     /**
-     * Server only: knocks {@code target} back when {@code attacker}'s left click is the Tomato Head knockback; true
-     * when it did. / 仅服务端：当 {@code attacker} 的左键属于特码头击退时击退 {@code target}；击退发生时返回 true。
+     * True when vanilla accepted the punch, including a damage difference without a shove.
+     * 原版受理这一拳时返回 true，包括只补伤害差额而不击退的情况。
      */
     public static boolean punch(PlayerEntity attacker, World world, Entity target) {
         if (world.isClient() || !(attacker instanceof ServerPlayerEntity serverAttacker)
@@ -99,7 +107,6 @@ public final class TomatoHeadPunchService {
             return false;
         }
         long now = world.getTime();
-        Long next = NEXT_PUNCH.get(attacker.getUuid());
         ItemStack held = attacker.getMainHandStack();
         if (!TomatoHeadRules.punchKnocksBack(true,
                 game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
@@ -109,35 +116,58 @@ public final class TomatoHeadPunchService {
                 attacker.isCreative() || held.isOf(WatheItems.KNIFE)
                         || AllowPlayerPunching.EVENT.invoker().allowPunching(attacker, victim),
                 heldItemAttacks(held),
-                next == null || now >= next)) {
+                now >= NEXT_PUNCH.getOrDefault(attacker.getUuid(), 0L))) {
+            return false;
+        }
+        Punch punch = new Punch(serverAttacker, victim);
+        if (!victim.damage(punch, punch.amount())) {
             return false;
         }
         NEXT_PUNCH.put(attacker.getUuid(), now + TomatoHeadRules.PUNCH_GATE_TICKS);
-        double dx = victim.getX() - attacker.getX();
-        double dz = victim.getZ() - attacker.getZ();
-        double length = Math.sqrt(dx * dx + dz * dz);
-        if (length < 1.0E-4) {
-            // On top of each other: along the attacker's look. / 两人重叠：沿攻击者的朝向。
-            float yaw = attacker.getYaw() * MathHelper.RADIANS_PER_DEGREE;
-            dx = -MathHelper.sin(yaw);
-            dz = MathHelper.cos(yaw);
-            length = 1.0;
-        }
-        // takeKnockback pushes against the direction it is given. / takeKnockback 沿所给方向的反方向推。
-        victim.takeKnockback(TomatoHeadRules.PUNCH_KNOCKBACK, -dx / length, -dz / length);
-        victim.velocityModified = true;
-        // Keep our single shove and 8-tick gate. A second vanilla attack would add knockback and invulnerability frames.
-        // 保留一次击退和 8 刻间隔。再发起一次原版攻击会叠加击退和无敌帧。
-        BodyHurt.showSwing(victim, serverAttacker);
-        // In classic mode strike runs the kill callback immediately. A punch only goes through the active pool.
-        // 经典模式下 strike 会直接执行击杀回调。普通拳击只在启用部位血量时结算伤害。
-        Identifier reason = GameConstants.DeathReasons.VANILLA_DEATH;
-        if (Attacks.landsOnPool(victim, serverAttacker, reason)) {
-            Attacks.strike(BodyHit.of(victim, world.getDamageSources().playerAttack(serverAttacker), serverAttacker, reason)
-                            .onLook(serverAttacker, MeleeAttackDamage.BARE_HAND).withoutWeapon().withoutHurtShown().build(),
-                    () -> GameFunctions.killPlayer(victim, true, serverAttacker, reason));
+        if (punch.knockedBack && GameFunctions.isPlayerPlayingAndAlive(victim)) {
+            // AIR identifies the bare punch even with bread in hand; a later weapon push replaces it.
+            // 手持面包也算空手，用 AIR 标记这一拳；后续武器推击会覆盖这次归因。
+            FirePokerFallAttributionService.recordPush(serverAttacker, victim, Items.AIR);
         }
         return true;
+    }
+
+    /** Only vanilla's knockback branch gives a punch fall credit. / 只有进入原版击退分支的拳击才记录坠车归因。 */
+    public static double knockbackStrength(DamageSource source, double vanilla) {
+        if (source instanceof Punch punch) {
+            punch.knockedBack = true;
+            return TomatoHeadRules.PUNCH_KNOCKBACK;
+        }
+        return vanilla;
+    }
+
+    /** A player attack scoped to this click, not every melee hit against a Tomato Head.
+     * 只标记这次点击的玩家攻击，不影响其他打向特码头的近战攻击。 */
+    private static final class Punch extends DamageSource implements VanillaHit {
+        private final ServerPlayerEntity attacker;
+        private final ServerPlayerEntity victim;
+        private boolean knockedBack;
+
+        private Punch(ServerPlayerEntity attacker, ServerPlayerEntity victim) {
+            super(attacker.getRegistryManager().get(RegistryKeys.DAMAGE_TYPE).entryOf(DamageTypes.PLAYER_ATTACK), attacker);
+            this.attacker = attacker;
+            this.victim = victim;
+        }
+
+        @Override
+        public float amount() {
+            return MeleeAttackDamage.BARE_HAND;
+        }
+
+        @Override
+        public Identifier deathReason() {
+            return GameConstants.DeathReasons.VANILLA_DEATH;
+        }
+
+        @Override
+        public void declare(BodyHit.Builder blow) {
+            blow.withoutWeapon().whenVictimDies(InnocentKillPunishment.before(attacker, victim));
+        }
     }
 
     /**

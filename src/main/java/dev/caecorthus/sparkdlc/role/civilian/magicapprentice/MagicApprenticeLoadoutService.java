@@ -66,7 +66,7 @@ public final class MagicApprenticeLoadoutService {
             // 此时对局仍处于 STARTING，运行态判定会拒绝所有玩家。
             if (receivesRoundStartWand(game.hasAnyRole(player), game.isPlayerDead(player.getUuid()),
                     game.getRole(player))) {
-                grantIfMissing(player);
+                grantIfMissing(player, true);
             }
         }
     }
@@ -85,11 +85,11 @@ public final class MagicApprenticeLoadoutService {
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
         if (game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                 && GameFunctions.isPlayerPlayingAndAlive(player)) {
-            grantIfMissing(player);
+            grantIfMissing(player, false);
         }
     }
 
-    private static void grantIfMissing(ServerPlayerEntity player) {
+    private static void grantIfMissing(ServerPlayerEntity player, boolean roundStart) {
         PlayerInventory inventory = player.getInventory();
         if (inventory.contains(ApprenticeWands::isWand)) {
             return;
@@ -98,6 +98,9 @@ public final class MagicApprenticeLoadoutService {
         // then the limited inventory's second row), so it is in reach.
         // 新法杖读作 ApprenticeWandState.INITIAL（满魔力，只有火球术）。优先放入显示栏位（快捷栏，再受限物品栏第二行），保证拿得到。
         ItemStack wand = new ItemStack(SparkDlcItems.apprenticeWand());
+        if (roundStart) {
+            ApprenticeWands.startFireballOpeningCooldown(wand, player.getWorld().getTime());
+        }
         if (!LimitedInventoryDelivery.insertInShownSlot(player, wand)) {
             inventory.insertStack(wand);
         }

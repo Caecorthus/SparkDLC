@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.compat.mapcontent.MapMountableBlock;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapToiletBlock;
 import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskKind;
 import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
+import dev.caecorthus.sparkdlc.moodtask.ExtraTrainTask;
 import dev.caecorthus.sparkdlc.item.BlueBelladonnaItem;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.nav.TrainNavGrid;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.nav.WorldNavBlocks;
@@ -33,6 +34,7 @@ import net.minecraft.entity.attribute.EntityAttributeInstance;
 import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.registry.tag.FluidTags;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.hit.BlockHitResult;
@@ -770,19 +772,34 @@ public final class NavigationWorld {
         return feet.distanceTo(centre) <= 1.5;
     }
 
-    /**
-     * Whether a task can be navigated to: every task with an indexed point, so sleep, food, drink and the fixture
-     * tasks. Outside breathing is paused, and the other StarRailExpress tasks (exercise, meditate, bathe, be alone)
-     * have no point to lead to. / 任务能否导航：有索引点的任务，即睡觉、进食、饮用与设施任务。室外呼吸已暂停；其余
-     * 残月任务（锻炼、冥想、洗澡、独处）没有可指引的点。
-     */
+    /** A standing target marks the feet cell, not a block to click. / 站位目标标记脚下位置，不是可点击的方块。 */
+    public static boolean standingTask(PlayerMoodComponent.Task task) {
+        ExtraMoodTaskKind kind = ExtraMoodTasks.kind(task);
+        return task == PlayerMoodComponent.Task.OUTSIDE || kind == ExtraMoodTaskKind.EXERCISE
+                || kind == ExtraMoodTaskKind.BATHE;
+    }
+
     public static boolean navigable(PlayerMoodComponent.Task task) {
-        if (task == PlayerMoodComponent.Task.OUTSIDE) {
+        ExtraMoodTaskKind kind = ExtraMoodTasks.kind(task);
+        return task != PlayerMoodComponent.Task.OUTSIDE && (kind == null || kind.usesBlock || standingTask(task));
+    }
+
+    /** Test only cells the search reaches, never index every water or floor block on the map.
+     * 仅检查搜索走到的格子，不为全图的水和地板建索引。 */
+    private boolean standingSpot(PlayerMoodComponent.Task task, Profile profile, Vec3d standing) {
+        BlockPos feet = BlockPos.ofFloored(standing);
+        if (!world.isChunkLoaded(feet)) {
             return false;
         }
-        ExtraMoodTaskKind kind = ExtraMoodTasks.kind(task);
-        return kind == null || kind == ExtraMoodTaskKind.READ_BOOK || kind == ExtraMoodTaskKind.NOTE_BLOCK
-                || kind == ExtraMoodTaskKind.TOILET || kind == ExtraMoodTaskKind.CHAIR;
+        if (task == PlayerMoodComponent.Task.OUTSIDE) {
+            return outsideVisible(profile, standing);
+        }
+        if (ExtraMoodTasks.kind(task) == ExtraMoodTaskKind.EXERCISE) {
+            return ExtraTrainTask.onExerciseFloor(world, feet);
+        }
+        var fluid = world.getFluidState(feet);
+        return fluid.isIn(FluidTags.WATER) && feet.getY() + fluid.getHeight() > standing.y
+                || ExtraTrainTask.underSprinkler(world, feet);
     }
 
     /**
@@ -818,9 +835,8 @@ public final class NavigationWorld {
             return result;
         }
         for (Map.Entry<PlayerMoodComponent.Task, PlayerMoodComponent.TrainTask> entry : mood.tasks.entrySet()) {
-            // Breathing navigation is paused; Wathe still owns and completes the actual task. Tasks without a point
-            // (exercise, meditate, bathe, be alone) are left out the same way.
-            // 暂停室外呼吸导航，原生任务的计时与完成仍由 Wathe 处理。没有任务点的任务（锻炼、冥想、洗澡、独处）同样排除。
+            // Breathing guidance is paused. Meditation and solitude have no fixed destination.
+            // 暂停室外呼吸导航；冥想和独处没有固定地点。
             if (!navigable(entry.getKey())) continue;
             PlayerMoodComponent.TrainTask task = entry.getValue();
             if (task != null && !task.isFulfilled(player)) {
@@ -929,11 +945,9 @@ public final class NavigationWorld {
         }
         Profile profile = profile(player);
         TrainNavGrid grid = grid(profile.body());
-        if (goal.task() == PlayerMoodComponent.Task.OUTSIDE) {
-            if (!outsideVisible(profile, goal.standing())) {
-                return false;
-            }
-            return standableNear(grid, goal.standing());
+        if (standingTask(goal.task())) {
+            return standingSpot(goal.task(), profile, goal.standing())
+                    && grid.isStandable(goal.point().getX(), goal.point().getY(), goal.point().getZ());
         }
         Long key = footprintIndex.get(goal.point().asLong());
         TaskPoint point = key == null ? null : points.get(key);
@@ -958,8 +972,10 @@ public final class NavigationWorld {
         if (goal == null) {
             return false;
         }
-        if (goal.task() == PlayerMoodComponent.Task.OUTSIDE) {
-            return outsideVisible(profile(player), player.getPos());
+        if (standingTask(goal.task())) {
+            return ExtraMoodTasks.kind(goal.task()) == ExtraMoodTaskKind.BATHE
+                    ? ExtraTrainTask.bathing(player)
+                    : standingSpot(goal.task(), profile(player), player.getPos());
         }
         Long key = footprintIndex.get(goal.point().asLong());
         TaskPoint point = key == null ? null : points.get(key);
@@ -1347,18 +1363,16 @@ public final class NavigationWorld {
         private final ServerPlayerEntity player;
         private final Profile profile;
         private final TrainNavGrid grid;
-        private final boolean outsideWanted;
+        private final EnumSet<PlayerMoodComponent.Task> standingTasks;
         private final NavigationKeyBudget budget;
-        /** The tasks this query actually targets; nothing else ever becomes a goal. / 本查询真正针对的任务；别的绝不会成为目标。 */
+        /** Tasks requiring an interaction point; standing tasks are resolved at the cell itself.
+         * 需要交互点的任务；站位任务直接在格子上判定。 */
         private final EnumSet<PlayerMoodComponent.Task> wanted;
         /** The pinned point and task in fixed-target mode, nulls in nearest-goal mode. / 定点模式下钉住的点与任务；最近目标模式下为 null。 */
         private final @Nullable BlockPos preferredPoint;
         private final @Nullable PlayerMoodComponent.Task preferredTask;
-        /** Cell → pinned goal for fixed outside spots. / 格子 → 定点室外目标。 */
-        private final Map<Long, Goal> pinned = new HashMap<>();
         /** Cell → lazily resolved goal or null, shared across every resource state of the cell. / 格子 → 惰性解析的目标或 null，在该格的所有资源状态间共享。 */
         private final Long2ObjectOpenHashMap<Goal> goalCache = new Long2ObjectOpenHashMap<>();
-        private final Long2BooleanOpenHashMap outsideMemo = new Long2BooleanOpenHashMap();
         private final Long2BooleanOpenHashMap doorMemo = new Long2BooleanOpenHashMap();
         private final Long2ObjectOpenHashMap<List<Vec3d>> segmentMemo = new Long2ObjectOpenHashMap<>();
         /** State → opaque node id; identical states share one id so the search dedupes them itself. / 状态 → 不透明节点 id；相同状态共享一个 id，搜索自身完成去重。 */
@@ -1397,30 +1411,15 @@ public final class NavigationWorld {
             this.profile = NavigationWorld.this.profile(player);
             this.grid = NavigationWorld.this.grid(profile.body());
             this.budget = NavigationKeyBudget.of(player);
-            this.wanted = EnumSet.noneOf(PlayerMoodComponent.Task.class);
-            this.wanted.addAll(tasks);
-            if (preferred != null) {
-                this.wanted.add(preferred.task());
-            }
-            this.preferredPoint = preferred == null || preferred.task() == PlayerMoodComponent.Task.OUTSIDE
-                    ? null : preferred.point();
+            this.wanted = preferred == null ? tasks.clone() : EnumSet.of(preferred.task());
+            this.standingTasks = wanted.clone();
+            standingTasks.removeIf(task -> !standingTask(task));
+            wanted.removeAll(standingTasks);
+            this.preferredPoint = preferred == null ? null : preferred.point();
             this.preferredTask = preferred == null ? null : preferred.task();
-            this.outsideWanted = this.wanted.contains(PlayerMoodComponent.Task.OUTSIDE)
-                    && (preferred == null || preferred.task() != PlayerMoodComponent.Task.OUTSIDE);
             long startCell = findStart(player);
             this.start = startCell == Long.MIN_VALUE ? Long.MIN_VALUE
                     : nodeId(new NodeState(startCell, 0, 0));
-            if (preferred != null && preferred.task() == PlayerMoodComponent.Task.OUTSIDE) {
-                // An outside goal has no indexed point: pin it to its own standable cell so the fixed-stage
-                // search walks back to the same spot. / 室外目标没有索引点：钉在它自己的可站立格上，让定点搜索
-                // 走回同一位置。
-                long cell = TrainNavGrid.key((int) Math.floor(preferred.point().getX()),
-                        (int) Math.floor(preferred.point().getY()), (int) Math.floor(preferred.point().getZ()));
-                if (grid.isStandable(cell)) {
-                    pinned.putIfAbsent(cell, new Goal(PlayerMoodComponent.Task.OUTSIDE,
-                            preferred.point(), positionOfCell(cell)));
-                }
-            }
             // Standing cells, interaction rays and per-point usability deliberately stay unresolved here: they are
             // answered lazily in isGoal, only for cells the search actually pops. A constructor that pre-resolved
             // every point on the map would blow the shared tick budget for a crowd of parallel queries.
@@ -1454,27 +1453,32 @@ public final class NavigationWorld {
 
         /**
          * The honest goal of one physical cell, resolved lazily and cached per cell for every later resource state:
-         * the pinned outside spot, or a standing candidate of a wanted task point nearby whose interaction ray is
-         * clear. Points are gathered from the shared spatial index, resolved at most once per query, and nothing is
-         * ever scanned that the search never walks into. / 一个物理格的诚实目标，惰性解析并按格缓存供后续各资源状态
-         * 共享：钉住的室外点，或附近被需要任务点的某个交互射线畅通的站立候选格。任务点从共享空间索引聚集，每次查询
-         * 最多解析一次，搜索从未走到的地方绝不被扫描。
+         * a usable fixture within reach or a task done by standing here. / 同一格的各资源状态共用结果：触手可及的设施或
+         * 在此站立即可进行的任务。每个格子只在搜索真正走到时检查一次。
          */
         private @Nullable Goal goalAt(long cell) {
-            Goal pinnedGoal = pinned.get(cell);
-            if (pinnedGoal != null) {
-                return pinnedGoal;
-            }
             if (goalCache.containsKey(cell)) {
                 return goalCache.get(cell);
             }
             Goal found = null;
-            List<TaskPoint> near = pointsNear(cell);
-            for (TaskPoint point : near) {
-                Goal goal = resolvePointGoal(point, cell);
-                if (goal != null) {
-                    found = goal;
-                    break;
+            if (!wanted.isEmpty()) {
+                for (TaskPoint point : pointsNear(cell)) {
+                    found = resolvePointGoal(point, cell);
+                    if (found != null) {
+                        break;
+                    }
+                }
+            }
+            if (found == null && !standingTasks.isEmpty()) {
+                BlockPos pos = new BlockPos(TrainNavGrid.x(cell), TrainNavGrid.y(cell), TrainNavGrid.z(cell));
+                if (preferredPoint == null || preferredPoint.equals(pos)) {
+                    Vec3d standing = positionOfCell(cell);
+                    for (PlayerMoodComponent.Task task : standingTasks) {
+                        if (standingSpot(task, profile, standing)) {
+                            found = new Goal(task, pos, standing);
+                            break;
+                        }
+                    }
                 }
             }
             goalCache.put(cell, found);
@@ -1686,37 +1690,8 @@ public final class NavigationWorld {
             if (state == null) {
                 return false;
             }
-            long cell = state.cell();
-            Goal goal = goalAt(cell);
-
-            if (goal != null) {
-
-                matched = goal;
-                return true;
-            }
-            // OUTSIDE goals are not indexed points: any standable cell passing Wathe's sky test is one.
-            // OUTSIDE 目标不是索引点：任何通过 Wathe 天空判定的可站立格都是目标。
-            if (!outsideWanted) {
-                return false;
-            }
-            if (outsideMemo.containsKey(cell)) {
-                if (outsideMemo.get(cell)) {
-                    matched = outsideGoal(cell);
-                }
-                return outsideMemo.get(cell);
-            }
-            boolean outside = grid.isStandable(cell) && outsideVisible(profile, positionOfCell(cell));
-            outsideMemo.put(cell, outside);
-            if (outside) {
-                matched = outsideGoal(cell);
-            }
-            return outside;
-        }
-
-        private Goal outsideGoal(long cell) {
-            return new Goal(PlayerMoodComponent.Task.OUTSIDE,
-                    new BlockPos(TrainNavGrid.x(cell), TrainNavGrid.y(cell), TrainNavGrid.z(cell)),
-                    positionOfCell(cell));
+            matched = goalAt(state.cell());
+            return matched != null;
         }
 
         /**
@@ -1755,6 +1730,22 @@ public final class NavigationWorld {
             }
             labels.add(new Label(distance, state.rooms(), state.trains()));
             return true;
+        }
+
+        /** A change outside every explored step cannot break a secondary route. The goal is checked separately.
+         * 已探索步幅以外的变化不会破坏次要路线，目标本身另行复核。 */
+        boolean exploredNear(BlockPos pos) {
+            int vertical = yEventMargin();
+            for (int x = pos.getX() - XZ_EVENT_MARGIN; x <= pos.getX() + XZ_EVENT_MARGIN; x++) {
+                for (int z = pos.getZ() - XZ_EVENT_MARGIN; z <= pos.getZ() + XZ_EVENT_MARGIN; z++) {
+                    for (int y = pos.getY() - vertical; y <= pos.getY() + vertical; y++) {
+                        if (settledLabels.containsKey(TrainNavGrid.key(x, y, z))) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
         }
 
         @Override

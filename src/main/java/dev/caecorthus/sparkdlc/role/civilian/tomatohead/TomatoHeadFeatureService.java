@@ -2,12 +2,18 @@ package dev.caecorthus.sparkdlc.role.civilian.tomatohead;
 
 import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
+import dev.caecorthus.sparkdlc.item.InnocentKillPunishment;
+import dev.caecorthus.sparkdlc.item.firepoker.FirePokerFallAttributionService;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoThrows;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.game.GameConstants;
+import net.minecraft.item.Items;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Tomato Head registration hub: the single line in RoleEvents. The order of the services below is behaviour.
@@ -48,10 +54,10 @@ public final class TomatoHeadFeatureService {
         // “死亡后掉落一颗西红柿”：ACTIVE 回合中特码头的最终死亡，无论死因、是否在形态中。KillPlayer.AFTER 对被背水一战拦截的死亡同样
         // 会运行（该玩家会重新站起，之后可能真正死亡），那一次不掉落：一名特码头只掉一颗西红柿。它是掉落物而非背包物品，因此死亡删除
         // 与丢弃拦截都碰不到它；回合停止时 Wathe 会清除所有掉落物实体。
-        KillPlayer.AFTER.register((victim, killer, reason) -> dropTomato(victim));
+        KillPlayer.AFTER.register(TomatoHeadFeatureService::afterDeath);
     }
 
-    private static void dropTomato(ServerPlayerEntity victim) {
+    private static void afterDeath(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason) {
         GameWorldComponent game = GameWorldComponent.KEY.get(victim.getWorld());
         if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
                 || !TomatoHeadRules.isTomatoHead(game.getRole(victim))
@@ -60,5 +66,9 @@ public final class TomatoHeadFeatureService {
         }
         TomatoThrows.spawnGroundDrop(victim.getServerWorld(), victim.getPos().add(0.0, DEATH_DROP_Y_OFFSET, 0.0),
                 Vec3d.ZERO, victim);
+        if (GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.equals(reason)
+                && FirePokerFallAttributionService.creditedWeaponOfSettlingFall() == Items.AIR) {
+            InnocentKillPunishment.afterDeath(killer, victim);
+        }
     }
 }

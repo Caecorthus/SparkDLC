@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.occlusion.SmokeOutlineMask;
 import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
 import dev.caecorthus.sparkdlc.navigation.NavigationStatus;
+import dev.caecorthus.sparkdlc.navigation.NavigationWorld;
 import dev.caecorthus.sparkdlc.navigation.TaskNavigationPackets;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.doctor4t.wathe.block_entity.BeveragePlateBlockEntity;
@@ -314,7 +315,7 @@ public final class TaskNavigationOutlines {
         if (taskOrdinal < 0 || taskOrdinal >= types.length) {
             return false;
         }
-        return types[taskOrdinal] != PlayerMoodComponent.Task.OUTSIDE;
+        return !NavigationWorld.standingTask(types[taskOrdinal]);
     }
 
     /**
@@ -410,12 +411,11 @@ public final class TaskNavigationOutlines {
     /**
      * One half of the bed, translated exactly like the world pass renders it. Vanilla beds draw through their
      * block entity renderer; Wathe's trimmed beds — the beds of the real maps — are MODEL-rendered baked models
-     * whose block entity only ticks, so the baked model is drawn for them instead. The dispatcher call is a
-     * silent no-op for a block entity type without a renderer, so both channels run unconditionally and every
-     * bed family covers itself exactly once.
+     * whose block entity only ticks, so the baked model is drawn for them instead. Call the renderer directly for
+     * visible navigation targets: the dispatcher culls distant beds even in loaded chunks.
      * 床的一半，按世界渲染批次相同的方式平移。原版床经由方块实体渲染器绘制；Wathe 的修剪床——真实地图上的床——
-     * 是以烘焙模型按 MODEL 渲染的，其方块实体只负责 tick，因此改为绘制其烘焙模型。没有对应渲染器的方块实体
-     * 类型会让调度器调用静默空转，因此两条通道都无条件执行，每种床恰好覆盖自己一次。
+     * 是以烘焙模型按 MODEL 渲染的，其方块实体只负责 tick，因此改为绘制其烘焙模型。导航直接调用渲染器，避免调度器
+     * 裁掉已加载区块内较远的床。
      */
     private static boolean renderBedHalf(ClientWorld world, MinecraftClient client, BlockPos pos,
                                          MatrixStack matrices, VertexConsumerProvider provider) {
@@ -423,22 +423,38 @@ public final class TaskNavigationOutlines {
         if (!(state.getBlock() instanceof BedBlock)) {
             return false;
         }
-        boolean rendered = false;
+        if (state.getRenderType() != net.minecraft.block.BlockRenderType.MODEL) {
+            return renderBlockEntity(world, client, pos, matrices, provider);
+        }
         matrices.push();
-        matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
-        if (state.getRenderType() == net.minecraft.block.BlockRenderType.MODEL) {
+        try {
+            matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
             client.getBlockRenderManager().renderBlockAsEntity(state, matrices, provider,
                     net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
                     net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
-            rendered = true;
+        } finally {
+            matrices.pop();
         }
-        BlockEntity blockEntity = world.getBlockEntity(pos);
-        if (blockEntity != null) {
-            client.getBlockEntityRenderDispatcher().render(blockEntity, 0.0F, matrices, provider);
-            rendered = true;
+        return true;
+    }
+
+    private static boolean renderBlockEntity(ClientWorld world, MinecraftClient client, BlockPos pos,
+                                             MatrixStack matrices, VertexConsumerProvider provider) {
+        var entity = world.getBlockEntity(pos);
+        var renderer = entity == null ? null : client.getBlockEntityRenderDispatcher().get(entity);
+        if (renderer == null) {
+            return false;
         }
-        matrices.pop();
-        return rendered;
+        matrices.push();
+        try {
+            matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
+            renderer.render(entity, client.getRenderTickCounter().getTickDelta(false), matrices, provider,
+                    net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
+                    net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
+        } finally {
+            matrices.pop();
+        }
+        return true;
     }
 
     /**
@@ -496,21 +512,7 @@ public final class TaskNavigationOutlines {
         if (state.getRenderType() == net.minecraft.block.BlockRenderType.ENTITYBLOCK_ANIMATED) {
             // A fixture drawn only by its block entity (the Jiangnan folk fixtures): that renderer, through the
             // outline-only provider. / 只由方块实体绘制的任务点（江南民俗任务台）：经仅描边 provider 调用其渲染器。
-            var entity = world.getBlockEntity(pos);
-            var renderer = entity == null ? null : client.getBlockEntityRenderDispatcher().get(entity);
-            if (renderer == null) {
-                return false;
-            }
-            matrices.push();
-            try {
-                matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
-                renderer.render(entity, client.getRenderTickCounter().getTickDelta(false), matrices, provider,
-                        net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
-                        net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
-            } finally {
-                matrices.pop();
-            }
-            return true;
+            return renderBlockEntity(world, client, pos, matrices, provider);
         }
         if (state.getRenderType() != net.minecraft.block.BlockRenderType.MODEL) {
             return false;

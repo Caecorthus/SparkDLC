@@ -8,6 +8,8 @@ package dev.caecorthus.sparkdlc.item.apprenticewand;
 public final class ApprenticeWandRules {
     /** Hold 0.3 s before a release casts. / 蓄力 0.3 秒后松开才会施法。 */
     public static final int CHARGE_TICKS = 6;
+    /** Only the starter wand's Fireball waits 60 s. / 开局法杖只有火球术需等待 60 秒。 */
+    public static final int FIREBALL_OPENING_TICKS = 60 * 20;
     /** Cooldown after a successful cast: 12 s. / 成功施法后的冷却：12 秒。 */
     public static final int COOLDOWN_TICKS = 12 * 20;
     public static final int MAX_MANA = 100;

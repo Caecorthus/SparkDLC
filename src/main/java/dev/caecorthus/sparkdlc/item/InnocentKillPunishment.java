@@ -11,8 +11,8 @@ import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The friendly-fire punishment ("小脑") of the items adapted from StarRailExpress that work for whoever holds them: the
- * Apprentice Wand, the Throwing Knife and the Ora Fist. StarRailExpress punishes every death a good player causes to a
+ * The friendly-fire punishment ("小脑") of the Apprentice Wand, the Throwing Knife, the Ora Fist and bare punches
+ * against the Tomato Head. StarRailExpress punishes every death a good player causes to a
  * good player ({@code XiaoNaoHandler}: the killer dies of {@code shot_innocent}), whatever the weapon; here each weapon
  * declares it, and this class is the one rule they share (owner 2026-12-11: the crossover good roles follow
  * StarRailExpress). A holder of the civilian side who really kills a player of the civilian side dies of Wathe's own
@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
  * (an Impostor is a killer, a Conscience killer a civilian), so a killer holding the same item, as Dio with the
  * Throwing Knife, is never punished. It follows a real death only, never a wound, an absorbed or a voided hit, an
  * intercepted Last Stand death or a fake death (owner 2026-11-30).
- * 改编自 StarRailExpress、谁拿着谁就能用的物品的误杀惩罚（“小脑”）：见习法杖、飞刀与欧拉一拳。StarRailExpress 对好人造成好人
+ * 见习法杖、飞刀、欧拉一拳和对特码头的普通拳击共用的误杀惩罚（“小脑”）。StarRailExpress 对好人造成好人
  * 死亡的每一种情况都予以惩罚（{@code XiaoNaoHandler}：凶手死于 {@code shot_innocent}），不论凶器；在这里由每件武器自行声明，本类
  * 是它们共用的唯一规则（所有者 2026-12-11：联动好人角色与 StarRailExpress 保持一致）。平民一方的持有者真正杀死平民一方的玩家时，
  * 死于 Wathe 自带的 {@code wathe:shot_innocent}，与 Wathe 左轮的惩罚一样是非强制击杀。阵营取有效阵营（内鬼算杀手，善良的杀手算

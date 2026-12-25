@@ -130,7 +130,7 @@ public final class TaskNavigationService {
          * finished route instead of cancelling the search. / 当前查询运行期间几何或门锁发生变化的方块位置；用来核对
          * 搜索完成的路线，而不是取消搜索。
          */
-        final List<BlockPos> searchChanges = new ArrayList<>();
+        final Set<BlockPos> searchChanges = new HashSet<>();
         boolean searchChangesOverflow;
         Stage stage = Stage.ANY;
         NavigationWorld.Query query;
@@ -617,13 +617,8 @@ public final class TaskNavigationService {
                 >= (session.control.status() == NavigationStatus.NO_ROUTE ? 64.0 : 4.0);
         if (!session.scheduled && session.query == null
                 && (session.refresh || changedTasks || moved || session.waitingRevision != cache.revision())) {
-            session.waitingRevision = cache.revision();
-            if (!cache.ready()) {
-                session.refresh = true;
-                session.control.publish(session.control.generation(), NavigationStatus.SEARCHING);
-                publish(session);
-                return;
-            }
+            // Queue before prepare(): on a busy map the index may only be ready inside the scheduler.
+            // 先排队再等索引：地图每刻都有更新时，只有调度器内的 prepare 完成后索引才就绪。
             enqueue(session);
         }
         session.refresh = false;
@@ -653,7 +648,7 @@ public final class TaskNavigationService {
         boolean moved = tick >= session.nextMovingTargetsTick
                 && session.player.squaredDistanceTo(session.lastTargetsOrigin) >= 1.0;
         boolean geometryChanged = session.targetsRevision != session.cache.revision();
-        if (session.targetsJob == null && session.cache.ready()
+        if (session.targetsJob == null
                 && (changed || geometryChanged || moved || tick >= session.nextTargetsTick)) {
             session.targetsConditions = conditions;
             session.targetsRevision = session.cache.revision();
@@ -1058,12 +1053,11 @@ public final class TaskNavigationService {
     /** Remembers a change for the running query, if any. / 若有进行中的查询，为它记下一处变化。 */
     private static void noteSearchChange(Session session, BlockPos pos) {
         if (session.query == null || session.searchChangesOverflow) return;
-        if (session.searchChanges.size() >= MAX_SEARCH_CHANGES) {
+        session.searchChanges.add(pos.toImmutable());
+        if (session.searchChanges.size() > MAX_SEARCH_CHANGES) {
             session.searchChangesOverflow = true;
             session.searchChanges.clear();
-            return;
         }
-        session.searchChanges.add(pos.toImmutable());
     }
 
     private static void appendPoint(ArrayList<Vec3d> points, Vec3d point) {
@@ -1339,6 +1333,13 @@ public final class TaskNavigationService {
                     invalidate(session, true);
                 } else {
                     noteSearchChange(session, pos);
+                    // Only skip this one revision. A missed chunk event or an earlier affected step stays stale.
+                    // 只跳过本次无关变化，不能覆盖之前的区块变动或路径失效。
+                    TargetsJob job = session.targetsJob;
+                    if (job != null && job.query != null && job.revision + 1 == cache.revision()
+                            && !job.query.exploredNear(pos)) {
+                        job.revision = cache.revision();
+                    }
                     session.refresh = session.route.isEmpty();
                     session.probeWanted = true;
                 }

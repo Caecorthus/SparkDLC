@@ -763,7 +763,8 @@
     "round.mapcontrol.MapVotePongMixin",
     "round.mapreset.EntityListSnapshotMixin",
     "round.mapreset.StartCommandMapResetMixin",
-    "round.mapreset.UniformBlockPaletteMixin"
+    "round.mapreset.UniformBlockPaletteMixin",
+    "role.civilian.tomatohead.LivingEntityTomatoPunchMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -16,7 +16,8 @@ import java.util.Map;
  *     <li>While anyone is frenzied the pistol never goes on cooldown; a shot fired with nobody frenzied (leftover
  *     bullets) keeps NoellesRoles' 10 s.</li>
  *     <li>A shot that hits a frenzied player costs no bullet (spent, then given back), whoever fires it.</li>
- *     <li>For a Demon Hunter the pistol alone is no "already has a gun" when picking a gun up from the ground.</li>
+ *     <li>When picking up another kind of gun, an empty pistol never counts as a held gun. A Demon Hunter's
+ *     loaded pistol is exempt too.</li>
  * </ul>
  * 猎魔枪重做（所有者 2026-11-28）的纯规则。枪是 NoellesRoles 的 {@code noellesroles:demon_hunter_pistol}；“疯魔”指任何一种
  * Wathe 疯魔（玩家还有疯魔 tick），不只是 {@code GameWorldComponent#isPsychoActive} 统计的公开疯魔。
@@ -25,7 +26,7 @@ import java.util.Map;
  *     收走：打光最后一发不会，最后一段疯魔结束也不会。</li>
  *     <li>只要有人处于疯魔，猎魔枪就不进冷却；没人疯魔时用剩余子弹开的枪保留 NoellesRoles 的 10 秒。</li>
  *     <li>打中疯魔玩家的那一枪不耗子弹（先扣再还），不论开枪的是谁。</li>
- *     <li>对猎魔人来说，从地上捡枪时只带着猎魔枪不算“已经有枪”。</li>
+ *     <li>从地上捡其他种类的枪时，空猎魔枪不算“已经有枪”。猎魔人有弹的猎魔枪也不算。</li>
  * </ul>
  */
 public final class DemonHunterPistolRules {
@@ -99,13 +100,12 @@ public final class DemonHunterPistolRules {
     }
 
     /**
-     * Whether, for this ground pickup, the picker's pistols are left out of "already has a gun": the picker is a
-     * Demon Hunter and the stack on the ground is a gun other than the pistol (a second pistol is still refused).
-     * 这次地面拾取中，拾取者身上的猎魔枪是否不计入“已经有枪”：拾取者是猎魔人，且地上的是猎魔枪以外的枪（第二把猎魔枪仍然拒绝）。
+     * A retained empty pistol cannot fire or gain frenzy ammo after reassignment. Only a Demon Hunter may
+     * carry a loaded one without using up the ordinary gun slot.
+     * 转职后保留的空猎魔枪既不能开火，也不会因疯魔补弹。只有猎魔人携带有弹的猎魔枪时也不占普通枪名额。
      */
-    public static boolean ignoresPistolForPickup(boolean pickerKeepsPistol, boolean groundIsGun,
-                                                 boolean groundIsPistol) {
-        return pickerKeepsPistol && groundIsGun && !groundIsPistol;
+    public static boolean ignoresPistolForPickup(boolean pickerKeepsPistol, int bullets) {
+        return bullets <= 0 || pickerKeepsPistol;
     }
 
     /** The mod's key for a pistol tooltip line, or the key itself. / 猎魔枪提示行对应的本模组键；没有则原样返回。 */

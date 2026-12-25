@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.navigation;
 
+import dev.caecorthus.sparkdlc.client.compat.mapcontent.MapTaskGuidanceGlow;
 import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskKind;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHud;
@@ -194,11 +195,15 @@ public final class TaskNavigationHud {
     private static final ItemStack ICON_SLEEP = WatheBlocks.WHITE_TRIMMED_BED.asItem().getDefaultStack();
     private static final ItemStack ICON_EAT = new ItemStack(Items.APPLE);
     private static final ItemStack ICON_DRINK = WatheItems.OLD_FASHIONED.getDefaultStack();
-    /** The StarRailExpress fixture tasks: a book, a note block, a roll of paper and a stair seat. / 残月设施任务的图标。 */
+    /** Extra mood tasks and the separate scene-task bearing. / 扩展理智任务与独立的场景任务方位。 */
     private static final ItemStack ICON_READ_BOOK = new ItemStack(Items.BOOK);
+    private static final ItemStack ICON_EXERCISE = new ItemStack(Items.LEATHER_BOOTS);
+    private static final ItemStack ICON_BATHE = new ItemStack(Items.WATER_BUCKET);
     private static final ItemStack ICON_NOTE_BLOCK = new ItemStack(Items.NOTE_BLOCK);
     private static final ItemStack ICON_TOILET = new ItemStack(Items.PAPER);
     private static final ItemStack ICON_CHAIR = new ItemStack(Items.OAK_STAIRS);
+    private static final int SCENE_MARKER = -1;
+    private static final ItemStack ICON_SCENE = new ItemStack(Items.MAP);
 
     // Render-thread caches of the small distance lines, one slot per task ordinal: a Text is rebuilt only when the
     // metres it shows change, the language or font (renderer or glyph options) is replaced. The metres key alone
@@ -396,6 +401,13 @@ public final class TaskNavigationHud {
             result.add(new TargetView(NavigationSession.snapshotTask, NavigationSession.snapshotGoal.getX() + 0.5,
                     NavigationSession.snapshotGoal.getY() + 0.5, NavigationSession.snapshotGoal.getZ() + 0.5,
                     true, primaryMetres()));
+        }
+        // Scene guidance supplies a bearing even beyond client view distance, but no walkable route length.
+        // 场景任务点在客户端视距外仍可指示方向，服务端没有给出步行距离。
+        MapTaskGuidanceGlow.State scene = MapTaskGuidanceGlow.state();
+        if (scene.present() && player.getWorld().getRegistryKey().getValue().equals(scene.world())) {
+            result.add(new TargetView(SCENE_MARKER, scene.pos().getX() + 0.5, scene.pos().getY() + 0.5,
+                    scene.pos().getZ() + 0.5, false, -1));
         }
         result.sort((a, b) -> Boolean.compare(b.main(), a.main()));
         return result;
@@ -773,6 +785,8 @@ public final class TaskNavigationHud {
         if (extra == null) return ICON_SLEEP;
         return switch (extra) {
             case READ_BOOK -> ICON_READ_BOOK;
+            case EXERCISE -> ICON_EXERCISE;
+            case BATHE -> ICON_BATHE;
             case NOTE_BLOCK -> ICON_NOTE_BLOCK;
             case TOILET -> ICON_TOILET;
             default -> ICON_CHAIR;
@@ -785,6 +799,10 @@ public final class TaskNavigationHud {
         try {
             context.getMatrices().translate((float) centreX, (float) centreY, 0.0F);
             context.getMatrices().scale(scale, scale, 1.0F);
+            if (task == SCENE_MARKER) {
+                context.drawItem(ICON_SCENE, -8, -8);
+                return;
+            }
             PlayerMoodComponent.Task[] types = PlayerMoodComponent.Task.values();
             PlayerMoodComponent.Task kind = task >= 0 && task < types.length ? types[task] : PlayerMoodComponent.Task.SLEEP;
             if (kind == PlayerMoodComponent.Task.OUTSIDE) {

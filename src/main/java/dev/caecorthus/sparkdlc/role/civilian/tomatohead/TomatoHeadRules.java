@@ -34,7 +34,7 @@ public final class TomatoHeadRules {
     // ---- Punch / 左键击退 ----
     /** StarRailExpress {@code KNOCKBACK}: horizontal strength, away from the attacker. / 水平击退强度，方向背离攻击者。 */
     public static final double PUNCH_KNOCKBACK = 1.15D;
-    /** One knockback per attacker in this many ticks. / 每名攻击者在这么多刻内只能击退一次。 */
+    /** One punch per attacker in this many ticks. / 每名攻击者在这么多刻内只能出拳一次。 */
     public static final int PUNCH_GATE_TICKS = 8;
 
     // ---- Tomato form / 西红柿形态 ----

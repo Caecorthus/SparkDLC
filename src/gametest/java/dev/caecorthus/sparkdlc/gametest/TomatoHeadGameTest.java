@@ -22,6 +22,7 @@ import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxRules;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyPartHit;
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
+import dev.caecorthus.sparkdlc.item.firepoker.FirePokerFallAttributionService;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoEffects;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoRules;
@@ -91,6 +92,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.level.ServerWorldProperties;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -707,7 +709,7 @@ public final class TomatoHeadGameTest implements FabricGameTest {
     // ---- The knockback / 击退 ----
 
     /**
-     * Any role's bare left click knocks a Tomato Head back, away from the attacker, once per 8 ticks. It hurts
+     * Any role's bare left click knocks a Tomato Head back, away from the attacker, on a vanilla hit. It hurts
      * in both modes and takes a punch off the pool, in tomato form too. A weapon's click, a click on another role and a click outside an ACTIVE
      * round are not the knockback's.
      */
@@ -715,6 +717,8 @@ public final class TomatoHeadGameTest implements FabricGameTest {
     public void anyoneKnocksATomatoHeadBack(TestContext context) {
         for (boolean healthMode : new boolean[]{false, true}) {
             Stage stage = new Stage(context, healthMode);
+            ServerWorldProperties clock = (ServerWorldProperties) stage.world.getLevelProperties();
+            long start = clock.getTime();
             try {
                 String tag = healthMode ? "_h" : "";
                 ServerPlayerEntity tomato = stage.join("tp_tomato" + tag, SparkDlcRoles.tomatoHead(), 1.0, 0.0, null);
@@ -729,7 +733,8 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 check(AttackEntityCallback.EVENT.invoker().interact(civilian, stage.world, Hand.MAIN_HAND, tomato,
                         null) == ActionResult.SUCCESS, "a Civilian's bare click is taken by the knockback");
                 Vec3d pushed = tomato.getVelocity();
-                check(pushed.x > 0.3 && Math.abs(pushed.z) < 1.0E-6, "pushed east, away from the attacker: " + pushed);
+                check(Math.abs(pushed.x - TomatoHeadRules.PUNCH_KNOCKBACK) < 1.0E-6 && Math.abs(pushed.z) < 1.0E-6,
+                        "one Tomato Head shove, not a vanilla shove on top: " + pushed);
                 check(GameFunctions.isPlayerPlayingAndAlive(tomato) && body.totalHealth() == afterPunch,
                         "exactly one bare hit on the pool: " + body.totalHealth());
                 check(((ListeningNetworkHandler) tomato.networkHandler).hurtPackets == 1,
@@ -738,10 +743,19 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 tomato.setVelocity(Vec3d.ZERO);
                 check(!TomatoHeadPunchService.punch(civilian, stage.world, tomato)
                         && tomato.getVelocity().equals(Vec3d.ZERO), "the same attacker waits 8 ticks");
-                check(body.totalHealth() == afterPunch, "the gate also prevents repeated damage");
+                check(tomato.timeUntilRegen == 20 && !tomato.damage(stage.world.getDamageSources().playerAttack(killer), 1.0F),
+                        "the punch starts the vanilla hurt cooldown in both modes");
+                clock.setTime(start + 9);
+                tomato.timeUntilRegen = 11;
+                check(!TomatoHeadPunchService.punch(killer, stage.world, tomato)
+                                && tomato.getVelocity().equals(Vec3d.ZERO) && body.totalHealth() == afterPunch,
+                        "another attacker cannot bypass the Tomato Head's hit interval");
+                clock.setTime(start + 10);
+                tomato.timeUntilRegen = 10;
                 check(TomatoHeadPunchService.punch(killer, stage.world, tomato) && tomato.getVelocity().x > 0.1
                         && tomato.getVelocity().z < -0.1, "a Killer's click knocks back too: " + tomato.getVelocity());
 
+                tomato.timeUntilRegen = 0;
                 // A weapon's left click stays the weapon's. / 武器的左键仍归武器。
                 hold(armed, new ItemStack(WatheItems.KNIFE));
                 tomato.setVelocity(Vec3d.ZERO);
@@ -780,6 +794,7 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 ServerPlayerEntity victim = stage.join("tp_victim" + tag, SparkDlcRoles.tomatoHead(), 1.0, 2.0, null);
                 TomatoHeadTransformService.start(tomato, stage.world.getTime() + 600);
                 tomato.setVelocity(Vec3d.ZERO);
+                tomato.timeUntilRegen = 0;
                 int inForm = body.totalHealth();
                 check(TomatoHeadPunchService.punch(second, stage.world, tomato) && tomato.getVelocity().x < -0.3,
                         "a tomato is knocked back, west this time: " + tomato.getVelocity());
@@ -796,10 +811,43 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 stage.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
                 check(!outside && tomato.getVelocity().equals(Vec3d.ZERO), "nothing outside an ACTIVE round");
             } finally {
+                clock.setTime(start);
                 stage.restore();
             }
         }
         context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void civilianPunchOffTrainPunishesOnlyThePusher(TestContext context) {
+        Stage stage = new Stage(context, false);
+        try {
+            ServerPlayerEntity tomato = stage.join("fall_t", SparkDlcRoles.tomatoHead(), 1, 0, null);
+            ServerPlayerEntity pusher = stage.join("fall_c", WatheRoles.CIVILIAN, 0, 0, null);
+            ServerPlayerEntity other = stage.join("fall_other", WatheRoles.CIVILIAN, 0, 1, null);
+            check(TomatoHeadPunchService.punch(pusher, stage.world, tomato), "a civilian punches the Tomato Head");
+            check(!stage.game.isPlayerDead(pusher.getUuid()), "the shove itself is not a kill");
+            tomato.timeUntilRegen = 0;
+            check(tomato.damage(stage.world.getDamageSources().generic(), 0.5F), "a weaker vanilla hit lands");
+            tomato.setVelocity(Vec3d.ZERO);
+            check(TomatoHeadPunchService.punch(other, stage.world, tomato) && tomato.getVelocity().equals(Vec3d.ZERO),
+                    "a damage difference is not a second shove");
+            FirePokerFallAttributionService.resolveFallKill(tomato, false, null,
+                    GameConstants.DeathReasons.FELL_OUT_OF_TRAIN);
+            DeathCause fall = DeathCause.last(tomato);
+            check(fall != null && fall.attacker() == pusher && !stage.game.isPlayerDead(other.getUuid()),
+                    "only the punch that landed owns the train fall: " + fall);
+            checkPunished(pusher);
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    private static void checkPunished(ServerPlayerEntity attacker) {
+        DeathCause death = DeathCause.last(attacker);
+        check(death != null && GameConstants.DeathReasons.SHOT_INNOCENT.equals(death.weapon()),
+                "a civilian who punched a Tomato Head to death dies of shot_innocent: " + death);
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -809,7 +857,7 @@ public final class TomatoHeadGameTest implements FabricGameTest {
             try {
                 var tomato = stage.join("last_t", SparkDlcRoles.tomatoHead(), 1, 0, null);
                 var attacker = stage.join("last_a", WatheRoles.KILLER, 0, 0, null);
-                stage.join("last_c", WatheRoles.CIVILIAN, 1, 2, null);
+                ServerPlayerEntity civilian = stage.join("last_c", WatheRoles.CIVILIAN, 1, 2, null);
                 BodyHealthComponent body = BodyHealthComponent.KEY.get(tomato);
                 // A disabled pool may still contain the previous round's lethal values.
                 // 关闭血量模式时，即使部位血量残留致命数值也不能据此击杀玩家。
@@ -819,6 +867,17 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 check(TomatoHeadPunchService.punch(attacker, stage.world, tomato), "a single punch lands");
                 check(stage.game.isPlayerDead(tomato.getUuid()) == health, "only an active pool can cause death, health mode=" + health);
                 check(groundTomatoes(stage).size() == (health ? 1 : 0), "exactly one drop on a lethal punch");
+                check(GameFunctions.isPlayerPlayingAndAlive(attacker), "a killer owes no friendly-fire punishment");
+                if (health) {
+                    ServerPlayerEntity other = stage.join("last_other", SparkDlcRoles.tomatoHead(), 2, 2, null);
+                    for (BodyPart part : BodyPart.values()) {
+                        BodyHealthComponent.KEY.get(other).setHealth(part, 1);
+                    }
+                    civilian.setYaw(-90);
+                    check(TomatoHeadPunchService.punch(civilian, stage.world, other)
+                            && stage.game.isPlayerDead(other.getUuid()), "a civilian lands a lethal punch");
+                    checkPunished(civilian);
+                }
             } finally {
                 stage.restore();
             }
@@ -1312,6 +1371,7 @@ public final class TomatoHeadGameTest implements FabricGameTest {
         private final List<ServerPlayerEntity> cast = new ArrayList<>();
         private final GameWorldComponent.GameStatus statusBefore;
         private final boolean modeBefore;
+        private final boolean pvpBefore;
 
         Stage(TestContext context, boolean healthMode) {
             world = context.getWorld();
@@ -1322,6 +1382,7 @@ public final class TomatoHeadGameTest implements FabricGameTest {
             playerList = playerList(world);
             statusBefore = game.getGameStatus();
             modeBefore = mode.isEnabled();
+            pvpBefore = world.getServer().isPvpEnabled();
             centre = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(4, 2, 4)));
             // See BodyDamageGameTest.Round: a test may start inside the fade of Wathe's own stop at server start.
             // 见 BodyDamageGameTest.Round：测试可能在服务器启动时 Wathe 自身停止流程的淡出期间开始。
@@ -1329,6 +1390,7 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
             }
             check(!game.isRunning(), "no round runs when a test starts: " + statusBefore);
+            world.getServer().setPvpEnabled(true);
             mode.setEnabled(healthMode);
             game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
         }
@@ -1369,6 +1431,7 @@ public final class TomatoHeadGameTest implements FabricGameTest {
             }
             // Clears the punch gates and the running-form table. / 清空击退门槛与进行中形态表。
             GameEvents.ON_FINISH_FINALIZE.invoker().onFinishFinalize(world, game);
+            world.getServer().setPvpEnabled(pvpBefore);
             if (mode.isEnabled() != modeBefore) {
                 mode.setEnabled(modeBefore);
             }
@@ -1405,6 +1468,14 @@ public final class TomatoHeadGameTest implements FabricGameTest {
         ServerPlayerEntity player = new ServerPlayerEntity(world.getServer(), world, new GameProfile(uuid, name),
                 SyncedClientOptions.createDefault());
         new ListeningNetworkHandler(player, heard);
+        // The test players never tick through vanilla's join protection. / 测试玩家不会自然度过原版入服保护期。
+        try {
+            Field ticks = ServerPlayerEntity.class.getDeclaredField("joinInvulnerabilityTicks");
+            ticks.setAccessible(true);
+            ticks.setInt(player, 0);
+        } catch (ReflectiveOperationException e) {
+            throw new GameTestException("cannot end join protection: " + e);
+        }
         check(player.networkHandler != null && !player.isSpectator() && !player.isCreative(),
                 "a new server player is connected and in survival");
         return player;

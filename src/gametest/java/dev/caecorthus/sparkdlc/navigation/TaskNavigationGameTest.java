@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.navigation;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskKind;
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.RemovedDoorsWorldComponent;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.nav.NavBlocks;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.nav.TrainNavGrid;
@@ -8,8 +10,10 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.block.SmallDoorBlock;
+import dev.doctor4t.wathe.block_entity.BeveragePlateBlockEntity;
 import dev.doctor4t.wathe.block_entity.DoorBlockEntity;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.index.WatheBlocks;
@@ -360,6 +364,95 @@ public final class TaskNavigationGameTest implements FabricGameTest {
         test.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void standingTasksLeadOntoTheRequiredBlock(TestContext test) {
+        try (Round round = new Round(test)) {
+            floor(test);
+            BlockPos exercise = test.getAbsolutePos(new BlockPos(6, 1, 2));
+            BlockPos bath = test.getAbsolutePos(new BlockPos(6, 1, 5));
+            round.world.setBlockState(exercise.down(), Blocks.BLACK_CONCRETE.getDefaultState(), QUIET);
+            round.world.setBlockState(bath, Blocks.WATER.getDefaultState(), QUIET);
+            NavigationWorld nav = prepared(test, new Box(Vec3d.of(test.getAbsolutePos(new BlockPos(0, 1, 0))),
+                    Vec3d.of(test.getAbsolutePos(new BlockPos(8, 3, 8)))));
+            ServerPlayerEntity player = round.join(WatheRoles.CIVILIAN, "walker", test.getAbsolute(new Vec3d(1.5, 1, 3.5)));
+            for (ExtraMoodTaskKind kind : List.of(ExtraMoodTaskKind.EXERCISE, ExtraMoodTaskKind.BATHE)) {
+                PlayerMoodComponent.Task task = ExtraMoodTasks.task(kind);
+                PlayerMoodComponent.KEY.get(player).tasks.put(task, ExtraMoodTasks.create(task));
+                test.assertTrue(NavigationWorld.tasks(player).contains(task), kind + " missing from navigation");
+                Route route = route(test, nav, player, task);
+                expect(test, NavigationSearch.State.FOUND, route.search.state(), kind + " route");
+                NavigationWorld.Goal goal = route.query.goal();
+                expect(test, kind == ExtraMoodTaskKind.EXERCISE ? exercise : bath, BlockPos.ofFloored(goal.standing()),
+                        kind + " must be reached, not just within clicking distance");
+                test.assertTrue(nav.valid(player, goal) && !nav.arrived(player, goal), kind + " marker before arrival");
+            }
+            round.world.setBlockState(bath, Blocks.AIR.getDefaultState(), QUIET);
+            round.world.setBlockState(bath.up(3), WatheBlocks.GOLD_SPRINKLER.getDefaultState(), QUIET);
+            Route shower = route(test, nav, player, ExtraMoodTasks.task(ExtraMoodTaskKind.BATHE));
+            expect(test, NavigationSearch.State.FOUND, shower.search.state(), "sprinkler route without water");
+            expect(test, bath, shower.query.goal().point(), "stand directly under the sprinkler");
+        }
+        test.complete();
+    }
+
+    /** Fake players have no client channel; drive the session before packet delivery. / 假玩家没有客户端通道，在发包前驱动会话。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void unrelatedBlockChangesDoNotStarveNavigation(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            floor(test);
+            BlockPos bed = placeBed(round.world, test.getAbsolutePos(new BlockPos(6, 1, 3)), Direction.EAST);
+            BlockPos tray = test.getAbsolutePos(new BlockPos(4, 1, 1));
+            round.world.setBlockState(tray, WatheBlocks.DRINK_TRAY.getDefaultState(), QUIET);
+            ((BeveragePlateBlockEntity) round.world.getBlockEntity(tray)).addItem(WatheItems.MOJITO.getDefaultStack());
+            BlockPos other = test.getAbsolutePos(new BlockPos(0, 1, 7));
+            ServerPlayerEntity player = round.join(WatheRoles.CIVILIAN, "walker", test.getAbsolute(new Vec3d(1.5, 1, 3.5)));
+            needsSleep(player);
+            PlayerMoodComponent.KEY.get(player).tasks.put(PlayerMoodComponent.Task.DRINK, new PlayerMoodComponent.DrinkTask());
+            MapVariablesWorldComponent map = MapVariablesWorldComponent.KEY.get(round.world);
+            Box previous = map.getPlayArea();
+            Class<TaskNavigationService> service = TaskNavigationService.class;
+            var joined = service.getDeclaredMethod("joined", ServerPlayerEntity.class);
+            var sessions = service.getDeclaredField("SESSIONS");
+            var tick = service.getDeclaredMethod("tick", net.minecraft.server.MinecraftServer.class);
+            var remove = service.getDeclaredMethod("removePlayer", UUID.class);
+            var reset = service.getDeclaredMethod("resetWorld", ServerWorld.class);
+            for (var member : List.of(joined, sessions, tick, remove, reset)) {
+                member.setAccessible(true);
+            }
+            try {
+                map.setPlayArea(new Box(Vec3d.of(test.getAbsolutePos(new BlockPos(0, 1, 0))),
+                        Vec3d.of(test.getAbsolutePos(new BlockPos(8, 3, 8)))));
+                joined.invoke(null, player);
+                Object session = ((java.util.Map<?, ?>) sessions.get(null)).get(player.getUuid());
+                var control = session.getClass().getDeclaredField("control");
+                control.setAccessible(true);
+                ((NavigationControl) control.get(session)).request(true);
+                var targets = service.getDeclaredMethod("snapshotTargets", session.getClass());
+                targets.setAccessible(true);
+                var refresh = service.getDeclaredMethod("refresh", session.getClass());
+                refresh.setAccessible(true);
+                for (int i = 0; i < 20; i++) {
+                    round.world.setBlockState(other, (i % 2 == 0 ? Blocks.STONE : Blocks.AIR).getDefaultState(), QUIET);
+                    // The server clock stays fixed inside a GameTest tick. / 同一测试刻内服务端时钟不走。
+                    if (i % 5 == 0) {
+                        refresh.invoke(null, session);
+                    }
+                    tick.invoke(null, round.world.getServer());
+                }
+                test.assertTrue(TaskNavigationService.isEnabled(player), "navigation must be available");
+                List<?> markers = (List<?>) targets.invoke(null, session);
+                List<BlockPos> points = markers.stream().map(marker -> ((TaskNavigationPackets.Target) marker).goal()).toList();
+                test.assertTrue(points.contains(bed) && points.contains(tray),
+                        "expected both bed and drink markers during unrelated updates, got " + points);
+            } finally {
+                remove.invoke(null, player.getUuid());
+                reset.invoke(null, round.world);
+                map.setPlayArea(previous);
+            }
+        }
+        test.complete();
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /**
@@ -496,7 +589,12 @@ public final class TaskNavigationGameTest implements FabricGameTest {
      * 为玩家做一次最近睡觉目标搜索，像调度器那样按有界步数推进，直到结束。
      */
     private static Route route(TestContext test, NavigationWorld nav, ServerPlayerEntity player) {
-        NavigationWorld.Query query = nav.query(player, EnumSet.of(PlayerMoodComponent.Task.SLEEP), null);
+        return route(test, nav, player, PlayerMoodComponent.Task.SLEEP);
+    }
+
+    private static Route route(TestContext test, NavigationWorld nav, ServerPlayerEntity player,
+                               PlayerMoodComponent.Task task) {
+        NavigationWorld.Query query = nav.query(player, EnumSet.of(task), null);
         test.assertTrue(query.start() != Long.MIN_VALUE, "the player stands on a legal start cell");
         NavigationSearch search = new NavigationSearch(query, query.start());
         for (int step = 0; step < 200 && search.state() == NavigationSearch.State.SEARCHING; step++) {

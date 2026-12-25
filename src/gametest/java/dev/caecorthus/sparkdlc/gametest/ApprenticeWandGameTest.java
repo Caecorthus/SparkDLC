@@ -21,6 +21,10 @@ import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeLoadoutService;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeRules;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeShopRules;
+import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
+import dev.caecorthus.sparkdlc.trait.civilian.CivilianTraits;
+import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
+import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -40,6 +44,7 @@ import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Item;
@@ -678,6 +683,42 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
 
     // ---- Frostball and Poison / 冰球术与毒术 ----
 
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void frostballExpiresDuringDepressionFakeDeath(TestContext context) throws ReflectiveOperationException {
+        Stage stage = new Stage(context, false);
+        ServerWorldProperties clock = (ServerWorldProperties) stage.world.getLevelProperties();
+        long timeBefore = clock.getTime();
+        try {
+            ServerPlayerEntity killer = stage.join("ice_killer", WatheRoles.KILLER, -2.0, 0.0, null);
+            ServerPlayerEntity target = stage.join("ice_target", WatheRoles.CIVILIAN, 2.0, 0.0, null);
+            TraitPlayerComponent.KEY.get(target).setActiveTraits(List.of(CivilianTraits.DEPRESSION),
+                    TraitAssignmentReason.INTERNAL);
+            double speed = target.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED);
+            castEast(killer, WandSpell.FROSTBALL);
+            check(target.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED) < speed, "Frostball slowed the target");
+            GameFunctions.killPlayer(target, false, killer, GameConstants.DeathReasons.KNIFE);
+            check(DepressionTraitService.isPending(target), "Depression intercepted the kill");
+            Method tick = DepressionTraitService.class.getDeclaredMethod("tickWorld", ServerWorld.class);
+            tick.setAccessible(true);
+            for (int i = 1; i <= DepressionTraitService.FAKE_DEATH_TICKS; i++) {
+                clock.setTime(timeBefore + i);
+                target.baseTick();
+                tick.invoke(null, stage.world);
+            }
+            check(DepressionTraitService.isPsychoActive(target), "Depression entered rage");
+            StatusEffectInstance slow = target.getStatusEffect(StatusEffects.SLOWNESS);
+            GameFunctions.resetPlayer(target);
+            check(slow == null, "expired Frostball returned after fake death: " + slow);
+            check(!target.hasStatusEffect(StatusEffects.SLOWNESS)
+                    && target.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED) == speed,
+                    "no Slowness or speed penalty after round reset");
+        } finally {
+            clock.setTime(timeBefore);
+            stage.restore();
+        }
+        context.complete();
+    }
+
     /**
      * The Frostball gives Slowness II and Mining Fatigue V for 5 s and kills nobody. Behind a wall the Fireball stops
      * at the wall (a miss that still costs), and Poison goes through it: Wathe poison of 240 ticks from the caster.
@@ -1013,6 +1054,44 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
     }
 
     // ---- Starter wand / 开局法杖 ----
+
+    /** Only the starter Fireball waits 60 s, even after switching spells. / 只有开局火球术需等待 60 秒，切换法术也不能跳过。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void starterFireballWaitsSixtySeconds(TestContext context) {
+        Stage stage = new Stage(context, false);
+        ServerWorldProperties clock = (ServerWorldProperties) stage.world.getLevelProperties();
+        long start = clock.getTime();
+        try {
+            ServerPlayerEntity caster = stage.join("sw_caster", SparkDlcRoles.magicApprentice(), -2.0, 0.0, null);
+            ServerPlayerEntity target = stage.join("sw_target", WatheRoles.KILLER, 2.0, 0.0, null);
+            grantRoundStartWands(stage);
+            ItemStack wand = firstWand(caster);
+            hold(caster, wand);
+            aimEast(caster);
+            check(!wand.use(stage.world, caster, Hand.MAIN_HAND).getResult().isAccepted() && !caster.isUsingItem(),
+                    "the starter Fireball cannot charge at round start");
+
+            ApprenticeWands.setState(wand, select(ApprenticeWands.state(wand), WandSpell.FROSTBALL));
+            release(caster, ApprenticeWandRules.CHARGE_TICKS);
+            check(target.hasStatusEffect(StatusEffects.SLOWNESS), "the opening delay does not block Frostball");
+            ApprenticeWands.setState(wand, ApprenticeWands.state(wand).cycle());
+            caster.getItemCooldownManager().remove(wand.getItem());
+            clock.setTime(start + 60 * 20 - 1);
+            wand.getItem().onStoppedUsing(wand, stage.world, caster,
+                    wand.getMaxUseTime(caster) - ApprenticeWandRules.CHARGE_TICKS);
+            check(GameFunctions.isPlayerPlayingAndAlive(target) && mana(wand) == 95 && !coolingDown(caster),
+                    "the server refuses a charged Fireball one tick early without spending mana or starting a cooldown");
+
+            clock.setTime(start + 60 * 20);
+            release(caster, ApprenticeWandRules.CHARGE_TICKS);
+            check(stage.game.isPlayerDead(target.getUuid()) && ExactItemCooldowns.remainingTicks(caster, wand.getItem()) == 12 * 20,
+                    "at 60 s the Fireball kills and starts the normal 12 s cooldown");
+        } finally {
+            clock.setTime(start);
+            stage.restore();
+        }
+        context.complete();
+    }
 
     /**
      * The round-start grant gives a living Magic Apprentice one wand and never a second; a Civilian and a dead Magic

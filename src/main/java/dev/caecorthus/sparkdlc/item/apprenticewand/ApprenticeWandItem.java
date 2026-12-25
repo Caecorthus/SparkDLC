@@ -16,6 +16,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.text.Text;
 import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
 import net.minecraft.util.UseAction;
@@ -59,6 +60,14 @@ public class ApprenticeWandItem extends Item {
         if (user.isSpectator() || user.getItemCooldownManager().isCoolingDown(this)
                 || !SparkPlayers.isLivingParticipant(user)) {
             return TypedActionResult.pass(stack);
+        }
+        int opening = ApprenticeWands.openingTicksRemaining(stack, world.getTime());
+        if (opening > 0) {
+            if (!world.isClient()) {
+                user.sendMessage(Text.translatable("hud.sparkdlc.skill.cooldown",
+                        Text.translatable(ApprenticeWandSpellRules.spellNameKey(WandSpell.FIREBALL)), (opening + 19) / 20), true);
+            }
+            return TypedActionResult.fail(stack);
         }
         user.setCurrentHand(hand);
         return TypedActionResult.consume(stack);

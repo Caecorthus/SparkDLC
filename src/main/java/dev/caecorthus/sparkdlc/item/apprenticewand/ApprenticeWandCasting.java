@@ -83,7 +83,8 @@ public final class ApprenticeWandCasting {
     static boolean mayCast(ServerPlayerEntity caster, ItemStack wand) {
         return CASTER.test(caster)
                 && !SparkTraitsApi.blocksWeaponAction(caster, wand)
-                && !caster.getItemCooldownManager().isCoolingDown(wand.getItem());
+                && !caster.getItemCooldownManager().isCoolingDown(wand.getItem())
+                && ApprenticeWands.openingTicksRemaining(wand, caster.getWorld().getTime()) == 0;
     }
 
     /**

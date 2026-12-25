@@ -20,6 +20,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.screen.LecternScreenHandler;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.world.BlockView;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -88,9 +89,9 @@ public final class ExtraTrainTask implements PlayerMoodComponent.TrainTask {
     private boolean holds(PlayerEntity player) {
         return switch (kind) {
             case READ_BOOK -> player.currentScreenHandler instanceof LecternScreenHandler;
-            case EXERCISE -> player.getWorld().getBlockState(player.getBlockPos().down()).isOf(Blocks.BLACK_CONCRETE);
+            case EXERCISE -> onExerciseFloor(player.getWorld(), player.getBlockPos());
             case MEDITATE -> keepsStillCrouching(player);
-            case BATHE -> player.isTouchingWater() || underSprinkler(player);
+            case BATHE -> bathing(player);
             case TOILET -> onToilet(player);
             case CHAIR -> isSeat(player.getVehicle());
             case BE_ALONE -> alone(player);
@@ -111,10 +112,18 @@ public final class ExtraTrainTask implements PlayerMoodComponent.TrainTask {
         return player.isInSneakingPose() && dx * dx + dy * dy + dz * dz < STILL_SQUARED;
     }
 
-    static boolean underSprinkler(PlayerEntity player) {
-        BlockPos feet = player.getBlockPos();
+    /** Shared with navigation, measured at the player's feet. / 与导航共用，以玩家脚部为准。 */
+    public static boolean onExerciseFloor(BlockView world, BlockPos feet) {
+        return world.getBlockState(feet.down()).isOf(Blocks.BLACK_CONCRETE);
+    }
+
+    public static boolean bathing(PlayerEntity player) {
+        return player.isTouchingWater() || underSprinkler(player.getWorld(), player.getBlockPos());
+    }
+
+    public static boolean underSprinkler(BlockView world, BlockPos feet) {
         for (int y = 0; y < SPRINKLER_REACH; y++) {
-            if (player.getWorld().getBlockState(feet.up(y)).isIn(WatheBlockTags.SPRINKLERS)) {
+            if (world.getBlockState(feet.up(y)).isIn(WatheBlockTags.SPRINKLERS)) {
                 return true;
             }
         }

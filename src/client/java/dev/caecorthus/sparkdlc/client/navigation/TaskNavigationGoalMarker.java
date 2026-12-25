@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.navigation;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
 import dev.caecorthus.sparkdlc.navigation.NavigationStatus;
+import dev.caecorthus.sparkdlc.navigation.NavigationWorld;
 import dev.caecorthus.sparkdlc.navigation.TaskNavigationPackets;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -28,12 +29,11 @@ import net.minecraft.world.RaycastContext;
 import org.lwjgl.opengl.GL11;
 
 /**
- * The ground marker of the outside goal: a flat gold diamond on the ground where the task is fulfilled, the one
- * goal that has no model to silhouette — the goal is a patch of open sky, so its standable ground gets the mark
- * instead. Like the block targets it stays visible through terrain while guidance is available. It is drawn
+ * Standing tasks mark the actual place to stand with a flat gold diamond instead of outlining an interaction block.
+ * Like the block targets it stays visible through terrain while guidance is available. It is drawn
  * after the translucent pass without depth testing or depth writes, then restores the pass's previous state.
- * 室外目标的地面标记：在任务达成位置的地面上放平一枚金色菱形。露天目标没有可描边的模型，因此标记它可站立的地面，
- * 并与其他任务目标一样在引导开启时穿过地形显示；绘制后恢复原有深度状态。
+ * 站位任务用一枚金色菱形标记实际站位，不描边交互方块。与其他任务目标一样，
+ * 引导开启时地标穿过地形显示；绘制后恢复原有深度状态。
  */
 public final class TaskNavigationGoalMarker {
     /** Wathe's lobby gold, translucent, matching the compass and the dust. / Wathe 大厅金色，半透明。 */
@@ -42,10 +42,10 @@ public final class TaskNavigationGoalMarker {
     private static final float RADIUS = 0.6f;
     /** Height above the ground block's top, enough to win against z-fighting without floating. / 高出地面顶面的距离。 */
     private static final float LIFT = 0.005f;
-    private static ClientWorld groundWorld;
-    private static BlockPos groundGoal;
-    private static BlockState groundHere, groundBelow, groundLower;
-    private static double groundY = Double.NaN;
+    private static final Ground[] GROUND = new Ground[TaskNavigationPackets.MAX_TARGETS];
+
+    private record Ground(ClientWorld world, BlockPos goal, BlockState here, BlockState below, BlockState lower, double y) {
+    }
     /** A slow breathing of the alpha, one cycle in about two seconds. / alpha 的缓慢呼吸，约两秒一轮。 */
     private static final float PULSE_ALPHA = 0.20f;
 
@@ -53,10 +53,7 @@ public final class TaskNavigationGoalMarker {
     }
 
     public static void reset() {
-        groundWorld = null;
-        groundGoal = null;
-        groundHere = groundBelow = groundLower = null;
-        groundY = Double.NaN;
+        java.util.Arrays.fill(GROUND, null);
     }
 
     /** Registers the world-render hook; called once from the navigation client entry. / 注册世界渲染钩子。 */
@@ -68,32 +65,25 @@ public final class TaskNavigationGoalMarker {
      * Ground contact is cached per target and support states, not raycast every rendered frame.
      * 地面接触高度按目标及其下方支撑方块的状态缓存，而不是每个渲染帧都做射线检测。
      */
-    private static double groundHeight(ClientWorld world, BlockPos goal) {
+    private static double groundHeight(ClientWorld world, BlockPos goal, int task) {
         if (!world.isChunkLoaded(goal)) return Double.NaN;
         BlockState here = world.getBlockState(goal);
         BlockState below = world.getBlockState(goal.down());
         BlockState lower = world.getBlockState(goal.down(2));
-        if (world != groundWorld || !goal.equals(groundGoal) || here != groundHere
-                || below != groundBelow || lower != groundLower) {
-            groundWorld = world;
-            groundGoal = goal.toImmutable();
-            groundHere = here;
-            groundBelow = below;
-            groundLower = lower;
-            Vec3d top = new Vec3d(goal.getX() + 0.5, goal.getY() + 1.25, goal.getZ() + 0.5);
-            var hit = world.raycast(new RaycastContext(top, top.add(0, -3.5, 0),
-                    RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, ShapeContext.absent()));
-            groundY = hit.getType() == HitResult.Type.BLOCK ? hit.getPos().y : Double.NaN;
+        Ground cached = GROUND[task];
+        if (cached != null && world == cached.world() && goal.equals(cached.goal()) && here == cached.here()
+                && below == cached.below() && lower == cached.lower()) {
+            return cached.y();
         }
-        return groundY;
+        Vec3d top = new Vec3d(goal.getX() + 0.5, goal.getY() + 1.25, goal.getZ() + 0.5);
+        var hit = world.raycast(new RaycastContext(top, top.add(0, -3.5, 0),
+                RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, ShapeContext.absent()));
+        double y = hit.getType() == HitResult.Type.BLOCK ? hit.getPos().y : Double.NaN;
+        GROUND[task] = new Ground(world, goal, here, below, lower, y);
+        return y;
     }
 
-    /**
-     * After the translucent pass: the diamond, only for an outside goal in a drawable state. The same visibility
-     * gates as the silhouettes; world content, so screens and F1 do not hide it.
-     * 半透明渲染之后：仅当室外目标处于可绘制状态时绘制菱形。可见性门槛与剪影相同；属于世界内容，因此打开界面与
-     * F1 不会隐藏它。
-     */
+    /** The same visibility gates as silhouettes; screens and F1 do not hide it. / 与剪影一样，界面与 F1 不隐藏地标。 */
     private static void render(WorldRenderContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
         ClientPlayerEntity player = client.player;
@@ -101,10 +91,17 @@ public final class TaskNavigationGoalMarker {
         if (player == null || world == null || !visible(client, player, world)) {
             return;
         }
-        TaskNavigationPackets.Target outside = outsideTarget();
-        if (outside == null) return;
-        BlockPos goal = outside.goal();
-        double surface = groundHeight(world, goal);
+        PlayerMoodComponent.Task[] types = PlayerMoodComponent.Task.values();
+        for (TaskNavigationPackets.Target target : NavigationSession.snapshotTargets) {
+            if (target.task() < types.length && NavigationWorld.standingTask(types[target.task()])) {
+                drawMarker(context, world, target);
+            }
+        }
+    }
+
+    private static void drawMarker(WorldRenderContext context, ClientWorld world, TaskNavigationPackets.Target target) {
+        BlockPos goal = target.goal();
+        double surface = groundHeight(world, goal, target.task());
         if (!Double.isFinite(surface)) return;
         var camera = context.camera().getPos();
         double x = goal.getX() + 0.5 - camera.x;
@@ -116,11 +113,11 @@ public final class TaskNavigationGoalMarker {
                 * Math.PI / 20.0);
         float alpha = ALPHA * pulse;
 
-        // The outside goal follows the same through-terrain rule as the other task targets, so the depth test is
+        // Standing goals follow the same through-terrain rule as other task targets, so the depth test is
         // switched off here rather than inherited (the particle pass usually leaves it on, the scope's lens pass
         // skips particles), and a translucent plate never writes depth. Whatever was set before is put back
         // afterwards.
-        // 室外目标与其他任务目标一样穿过地形显示，因此在此显式关闭深度测试而非继承（粒子渲染通常会留下开启的深度
+        // 站位目标与其他任务目标一样穿过地形显示，因此在此显式关闭深度测试而非继承（粒子渲染通常会留下开启的深度
         // 测试，瞄准镜镜内渲染会跳过粒子）；半透明的菱形板也绝不写入深度。之前的设置在绘制后恢复。
         boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
@@ -154,20 +151,7 @@ public final class TaskNavigationGoalMarker {
         else RenderSystem.disableDepthTest();
     }
 
-    /**
-     * The outside target of the snapshot, if any. The server sends none while outside navigation is paused
-     * ({@code NavigationWorld.tasks}), so the marker stays dormant until that pause is lifted.
-     * 快照中的室外目标（如有）。室外导航暂停期间（{@code NavigationWorld.tasks}）服务端不会下发它，因此该标记在暂停
-     * 解除前一直休眠。
-     */
-    private static TaskNavigationPackets.Target outsideTarget() {
-        for (TaskNavigationPackets.Target target : NavigationSession.snapshotTargets) {
-            if (target.task() == PlayerMoodComponent.Task.OUTSIDE.ordinal()) return target;
-        }
-        return null;
-    }
-
-    /** The outside-goal half of the shared visibility gate. / 共用可见性门槛的室外目标部分。 */
+    /** Ground markers share the silhouette visibility gate. / 地标与剪影共用可见性门槛。 */
     private static boolean visible(MinecraftClient client, ClientPlayerEntity player, ClientWorld world) {
         if (!NavigationSession.hasSnapshot || BlackoutSightClient.isBlackoutActive()
                 || !NavigationSession.snapshotEnabled) {
@@ -177,7 +161,7 @@ public final class TaskNavigationGoalMarker {
         if (status == NavigationStatus.OFF || status == NavigationStatus.PAUSED) {
             return false;
         }
-        if (outsideTarget() == null) {
+        if (NavigationSession.snapshotTargets.isEmpty()) {
             return false;
         }
         if (NavigationSession.snapshotWorld == null

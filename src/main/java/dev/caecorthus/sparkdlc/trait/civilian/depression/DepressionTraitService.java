@@ -305,10 +305,10 @@ public final class DepressionTraitService {
     /**
      * ResetPlayer variant: Wathe has already cleared this player's effects, inventory, psycho and stamina and moved
      * them to spawn, so the fake-death and psycho exits only drop Depression's own state. They must not put the
-     * pre-fake-death effects or the pre-psycho Speed back, nor play the rage-to-docile cue at the lobby spawn. The
+     * pre-fake-death Blindness or the pre-psycho Speed back, nor play the rage-to-docile cue at the lobby spawn. The
      * rest is the normal cleanup, which then finds neither state left.
      * ResetPlayer 专用：Wathe 已清空该玩家的效果、背包、疯魔与体力并将其传送到出生点，因此假死与疯魔的退出只清理抑郁自身的状态，
-     * 不能把假死前的效果或疯魔前的速度加回去，也不能在大厅出生点播放“由怒转静”的提示音。其余部分沿用常规清理，
+     * 不能把假死前的失明或疯魔前的速度加回去，也不能在大厅出生点播放“由怒转静”的提示音。其余部分沿用常规清理，
      * 届时这两种状态都已不存在。
      */
     public static void clearPlayerAfterReset(ServerPlayerEntity player) {
@@ -513,7 +513,7 @@ public final class DepressionTraitService {
                 attacker.getUuid(),
                 world.getTime() + FAKE_DEATH_TICKS,
                 body == null ? null : body.getUuid(),
-                EffectSnapshot.capture(player),
+                DepressionPsychoLoadout.copyStatusEffect(player.getStatusEffect(StatusEffects.BLINDNESS)),
                 player.isInvulnerable(),
                 player.getPos(),
                 player.getYaw(),
@@ -568,7 +568,7 @@ public final class DepressionTraitService {
         discardFakeBodies(player);
         player.changeGameMode(GameMode.ADVENTURE);
         player.setInvulnerable(state.wasInvulnerable());
-        state.effects().restore(player);
+        state.restoreBlindness(player);
         player.teleport(player.getServerWorld(), state.deathPos().x, state.deathPos().y, state.deathPos().z, Set.of(), state.deathYaw(), state.deathPitch());
 
         StatusEffectInstance prePsychoSpeed = DepressionPsychoLoadout.copyStatusEffect(player.getStatusEffect(StatusEffects.SPEED));
@@ -748,7 +748,7 @@ public final class DepressionTraitService {
         discardFakeBodies(player);
         player.setInvulnerable(state.wasInvulnerable());
         if (restoreEffects) {
-            state.effects().restore(player);
+            state.restoreBlindness(player);
         }
         TraitPlayerComponent.KEY.get(player).setDepressionPsychoState(false, null);
         ServerPlayerEntity attacker = player.getServer().getPlayerManager().getPlayer(state.attackerUuid());
@@ -811,13 +811,21 @@ public final class DepressionTraitService {
             UUID attackerUuid,
             long startPsychoTime,
             @Nullable UUID bodyUuid,
-            EffectSnapshot effects,
+            @Nullable StatusEffectInstance preFakeDeathBlindness,
             boolean wasInvulnerable,
             Vec3d deathPos,
             float deathYaw,
             float deathPitch,
             int initialArmour
     ) {
+        // Only Blindness is held by holdPending. Replaying other effects would restart expired slows.
+        // 假死只维持失明；回放其他效果会让已经到期的减速重新生效。
+        void restoreBlindness(ServerPlayerEntity player) {
+            player.removeStatusEffect(StatusEffects.BLINDNESS);
+            if (preFakeDeathBlindness != null) {
+                player.addStatusEffect(preFakeDeathBlindness);
+            }
+        }
     }
 
     private record ActiveState(
@@ -830,21 +838,6 @@ public final class DepressionTraitService {
     ) {
         ActiveState withChaseLoopTicks(int chaseTicks) {
             return new ActiveState(playerUuid, attackerUuid, inventory, maxArmour, chaseTicks, prePsychoSpeed);
-        }
-    }
-
-    private record EffectSnapshot(List<StatusEffectInstance> effects) {
-        static EffectSnapshot capture(ServerPlayerEntity player) {
-            return new EffectSnapshot(player.getStatusEffects().stream()
-                    .map(StatusEffectInstance::new)
-                    .toList());
-        }
-
-        void restore(ServerPlayerEntity player) {
-            player.clearStatusEffects();
-            for (StatusEffectInstance effect : effects) {
-                player.addStatusEffect(new StatusEffectInstance(effect));
-            }
         }
     }
 

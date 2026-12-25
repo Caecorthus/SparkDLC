@@ -26,9 +26,9 @@ import java.util.function.Predicate;
  */
 public final class DemonHunterPistolService {
     /**
-     * The Demon Hunter whose ground gun pickup is being decided right now, else null: written by the server thread
+     * The player whose ground gun pickup is being decided right now, else null: written by the server thread
      * around {@code ItemEntity#onPlayerCollision}, compared by identity (a client-side player object never matches).
-     * 此刻正在判定地面捡枪的猎魔人，否则为 null：由服务端线程在 {@code ItemEntity#onPlayerCollision} 前后写入，按对象身份比较
+     * 此刻正在判定地面捡枪的玩家，否则为 null：由服务端线程在 {@code ItemEntity#onPlayerCollision} 前后写入，按对象身份比较
      * （客户端的玩家对象永远不会相等）。
      */
     private static @Nullable PlayerEntity gunPickupBy;
@@ -111,18 +111,13 @@ public final class DemonHunterPistolService {
     }
 
     /**
-     * Opens the window in which this player's pistols are not counted as a held gun, when the rule applies to this
-     * ground pickup. True = opened; the caller must close it with {@link #endGunPickup}.
-     * 规则适用于这次地面拾取时，打开“该玩家的猎魔枪不算持有的枪”的窗口。返回 true 表示已打开，调用方必须用
-     * {@link #endGunPickup} 关闭。
+     * Never exempt a second Demon Hunter pistol. Close a successful pickup window with {@link #endGunPickup}.
+     * 捡第二把猎魔枪时不豁免。成功打开窗口后必须用 {@link #endGunPickup} 关闭。
      */
     public static boolean beginGunPickup(PlayerEntity player, ItemStack groundStack) {
         // The tag test goes first: every item a player touches comes through here. / 先判标签：玩家碰到的每个掉落物都会经过这里。
-        if (player.getWorld().isClient || !groundStack.isIn(WatheItemTags.GUNS)) {
-            return false;
-        }
-        if (!DemonHunterPistolRules.ignoresPistolForPickup(keepsPistol(player), true,
-                groundStack.isOf(ModItems.DEMON_HUNTER_PISTOL))) {
+        if (player.getWorld().isClient || !groundStack.isIn(WatheItemTags.GUNS)
+                || groundStack.isOf(ModItems.DEMON_HUNTER_PISTOL)) {
             return false;
         }
         gunPickupBy = player;
@@ -135,24 +130,26 @@ public final class DemonHunterPistolService {
     }
 
     /**
-     * {@code PlayerInventory#contains(Predicate)} of {@code owner}: inside the window of {@link #beginGunPickup} the
-     * test never sees a pistol, so Wathe's "already has a gun" (its {@code wathe:guns} inventory scan) answers for
-     * the other guns only. Outside the window, and for every other player, the test is returned untouched.
-     * {@code owner} 的 {@code PlayerInventory#contains(Predicate)}：在 {@link #beginGunPickup} 的窗口内，判定永远看不到猎魔枪，
-     * 因此 Wathe 的“已经有枪”（它对 {@code wathe:guns} 的背包扫描）只针对其他枪作答。窗口之外以及其他任何玩家，判定原样返回。
+     * Filter each pistol separately: one empty pistol must not hide another loaded gun from Wathe's inventory scan.
+     * 逐把判定猎魔枪，避免一把空枪让 Wathe 的背包检查漏掉其他有弹的枪。
      */
     public static Predicate<ItemStack> heldGunTest(PlayerEntity owner, Predicate<ItemStack> test) {
         if (owner == null || owner != gunPickupBy) {
             return test;
         }
-        return exceptPistol(test);
+        return stack -> {
+            if (stack.isOf(ModItems.DEMON_HUNTER_PISTOL)
+                    && DemonHunterPistolRules.ignoresPistolForPickup(keepsPistol(owner),
+                            stack.getOrDefault(ModItems.BULLETS, 0))) {
+                return false;
+            }
+            return test.test(stack);
+        };
     }
 
     /**
-     * The test, never true for a Demon Hunter pistol. Also the client's "which gun did I just drop" test
-     * ({@code GunDropKeepsDemonHunterPistolMixin}): the pistol is never the gun Wathe's punishment drops.
-     * 同一个判定，但对猎魔枪永远为 false。也用于客户端“我刚丢下的是哪把枪”的判定
-     * （{@code GunDropKeepsDemonHunterPistolMixin}）：Wathe 的惩罚丢下的枪从来不是猎魔枪。
+     * Wathe's client-side gun-drop punishment never drops the pistol, regardless of ammunition.
+     * Wathe 的客户端丢枪惩罚从不丢弃猎魔枪，与弹量无关。
      */
     public static Predicate<ItemStack> exceptPistol(Predicate<ItemStack> test) {
         return stack -> !stack.isOf(ModItems.DEMON_HUNTER_PISTOL) && test.test(stack);

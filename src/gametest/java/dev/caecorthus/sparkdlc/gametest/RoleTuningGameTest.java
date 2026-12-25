@@ -91,6 +91,7 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -1107,6 +1108,32 @@ public final class RoleTuningGameTest implements FabricGameTest {
             handler.setCursorStack(net.minecraft.item.ItemStack.EMPTY);
             ResetPlayer.EVENT.invoker().onReset(player);
             test.assertEquals(0, inventory.count(ModItems.DEMON_HUNTER_PISTOL), "round reset still removes the pistol");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void onlyAnEmptyPistolAllowsGunPickupAfterReassignment(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity player = round.add(Noellesroles.DEMON_HUNTER, 0);
+            RoleAssigned.EVENT.invoker().assignRole(player, Noellesroles.DEMON_HUNTER);
+            var inventory = player.getInventory();
+            var pistol = inventory.getStack(0);
+            round.game.addRole(player, WatheRoles.CIVILIAN);
+            RoleAssigned.EVENT.invoker().assignRole(player, WatheRoles.CIVILIAN);
+
+            ItemEntity revolver = new ItemEntity(round.world, player.getX(), player.getY(), player.getZ(),
+                    WatheItems.REVOLVER.getDefaultStack());
+            pistol.set(ModItems.BULLETS, 1);
+            revolver.onPlayerCollision(player);
+            test.assertFalse(revolver.isRemoved(), "a civilian's loaded pistol still counts as a gun");
+
+            pistol.set(ModItems.BULLETS, 0);
+            revolver.onPlayerCollision(player);
+            test.assertTrue(revolver.isRemoved() && inventory.count(WatheItems.REVOLVER) == 1,
+                    "an empty pistol must not block the revolver");
+            test.assertTrue(inventory.getStack(0) == pistol && pistol.isOf(ModItems.DEMON_HUNTER_PISTOL),
+                    "the empty pistol stays in its slot");
         }
         test.complete();
     }

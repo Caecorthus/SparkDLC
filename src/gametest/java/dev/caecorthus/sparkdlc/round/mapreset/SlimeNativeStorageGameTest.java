@@ -77,6 +77,22 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void uniformSectionKeepsItsStateAndTheFirstEdit(TestContext context) {
+        var ids = net.minecraft.block.Block.STATE_IDS;
+        var provider = net.minecraft.world.chunk.PalettedContainer.PaletteProvider.BLOCK_STATE;
+        var stone = Blocks.STONE.getDefaultState();
+        var section = new net.minecraft.world.chunk.PalettedContainer<>(ids, stone, provider);
+        var uniform = section.serialize(ids, provider);
+        context.assertTrue(uniform.paletteEntries().equals(List.of(stone)) && uniform.storage().isEmpty(),
+                "a uniform non-air section must save its one state without indices");
+        section.set(15, 15, 15, Blocks.AIR.getDefaultState());
+        var edited = section.serialize(ids, provider);
+        context.assertTrue(edited.paletteEntries().equals(List.of(stone, Blocks.AIR.getDefaultState()))
+                && edited.storage().isPresent(), "the last block was lost when the section stopped being uniform");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void nativeRegionReadsAndScansUseIndependentCopyOnWriteLayers(TestContext context) throws Exception {
         Path root = Files.createTempDirectory("sparkdlc-slime-io-");
         var store = new SlimeTemplateStore(root.resolve("templates"));

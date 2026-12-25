@@ -442,6 +442,37 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         return actual.squaredDistanceTo(expected) < 1.0E-6;
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_flow_disconnect")
+    public void directDisconnectReleasesPlayerSessions(TestContext context) throws Exception {
+        var player = loggedInActor(context.getWorld().getServer(), "FlowLeave", Vec3d.ZERO);
+        var connection = LOGINS.remove(player);
+        try {
+            var sessions = dev.caecorthus.sparkdlc.navigation.TaskNavigationService.class.getDeclaredField("SESSIONS");
+            sessions.setAccessible(true);
+            var navigation = (Map<?, ?>) sessions.get(null);
+            var tracked = net.fabricmc.fabric.impl.networking.GlobalReceiverRegistry.class.getDeclaredField("trackedAddons");
+            tracked.setAccessible(true);
+            var addons = (java.util.Set<?>) tracked.get(net.fabricmc.fabric.impl.networking.server.ServerNetworkingImpl.PLAY);
+            var addon = net.fabricmc.fabric.impl.networking.server.ServerNetworkingImpl.getAddon(player.networkHandler);
+            player.setStackInHand(net.minecraft.util.Hand.MAIN_HAND, new ItemStack(SparkDlcItems.m67()));
+            dev.caecorthus.sparkdlc.item.m67.M67UseService.refreshEquipment(player);
+            var equipment = dev.caecorthus.sparkdlc.item.m67.M67UseService.class.getDeclaredField("EQUIPMENT");
+            equipment.setAccessible(true);
+            var equipped = (Map<?, ?>) equipment.get(null);
+            expect(equipped.containsKey(player), "the departing player did not equip the grenade");
+            expect(navigation.containsKey(player.getUuid()) && addons.contains(addon), "login did not create both sessions");
+            // Carpet calls the play handler directly, without closing a Netty channel first.
+            // Carpet 直接调用游戏连接处理器，不会先关闭 Netty 通道。
+            player.networkHandler.onDisconnected(new net.minecraft.network.DisconnectionInfo(net.minecraft.text.Text.empty()));
+            expect(!navigation.containsKey(player.getUuid()), "navigation kept the departed player");
+            expect(!addons.contains(addon), "Fabric still tracks the departed play handler");
+            expect(!equipped.containsKey(player), "M67 equipment kept the departed player");
+        } finally {
+            connection.socket.close();
+        }
+        context.complete();
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_flow_iteration")
     public void entityIterationReleasesItsSnapshotOnlyAfterTheLastVisit(TestContext context) throws Exception {
         EntityList entities = new EntityList();
@@ -900,6 +931,8 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
                     "the round was left running in a world that is going away");
             expect(entrant.get().getServerWorld() == lobby, "a player was left in the disposed match copy");
             expect(matchCopyOf(server, MAP_A) == null, "the match copy survived the stop");
+            expect(dev.caecorthus.sparkdlc.item.m67.M67RoundService.currentRoundId(runtime) == null,
+                    "a late M67 lookup reopened a round in the disposed match copy");
             expect(!voting.isVotingActive(), "a map vote was opened while the server stops");
             SlimeMaps.clear(server);
             SlimeMaps.start(server);

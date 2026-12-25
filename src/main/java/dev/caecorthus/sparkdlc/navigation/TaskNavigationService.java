@@ -201,10 +201,10 @@ public final class TaskNavigationService {
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
             if (world instanceof ServerWorld serverWorld) safely("round finalize", () -> resetWorld(serverWorld));
         });
-        ServerDisconnectCleanup.register((player, server) -> safely("disconnect", () -> {
-            Session current = SESSIONS.get(player.getUuid());
-            if (current != null && current.player == player) removePlayer(player.getUuid());
-        }));
+        ServerDisconnectCleanup.register((player, server) -> left(player));
+        // Carpet can remove a player without a network disconnect. Respawns use AFTER_RESPAWN, not LEAVE.
+        // Carpet 移除假人不一定触发网络断线；重生走 AFTER_RESPAWN，不走 LEAVE。
+        ServerPlayerEvents.LEAVE.register(TaskNavigationService::left);
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> safely("respawn", () -> {
             Session session = SESSIONS.get(oldPlayer.getUuid());
             if (session != null && session.player == oldPlayer) rebindPlayer(session, newPlayer);
@@ -225,7 +225,7 @@ public final class TaskNavigationService {
                 safely("world change", () -> resetPlayer(player)));
         ServerChunkEvents.CHUNK_LOAD.register((world, chunk) -> chunkChanged(world, chunk.getPos()));
         ServerChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> chunkChanged(world, chunk.getPos()));
-        ServerWorldEvents.UNLOAD.register((server, world) -> safely("world unload", () -> resetWorld(world)));
+        ServerWorldEvents.UNLOAD.register((server, world) -> safely("world unload", () -> unloadWorld(world)));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             WORK.clear();
             TOGGLES.clear();
@@ -299,6 +299,13 @@ public final class TaskNavigationService {
                 session.control.reset();
             }
         }
+    }
+
+    private static void left(ServerPlayerEntity player) {
+        safely("disconnect", () -> {
+            Session current = SESSIONS.get(player.getUuid());
+            if (current != null && current.player == player) removePlayer(player.getUuid());
+        });
     }
 
     private static void joined(ServerPlayerEntity player) {
@@ -1459,9 +1466,26 @@ public final class TaskNavigationService {
         if (session != null) dropWork(session);
     }
 
-    private static void resetWorld(ServerWorld world) {
+    private static void unloadWorld(ServerWorld world) {
+        forgetCache(world);
+        for (Session session : List.copyOf(SESSIONS.values())) {
+            if (session.world != world) continue;
+            ServerPlayerEntity player = session.player;
+            if (player.getServerWorld() != world && world.getServer().getPlayerManager().getPlayer(player.getUuid()) == player) {
+                resetPlayer(player);
+            } else {
+                removePlayer(player.getUuid());
+            }
+        }
+    }
+
+    private static void forgetCache(ServerWorld world) {
         NavigationWorld cache = WORLDS.remove(world);
         if (cache != null) WORK.cancel(cache);
+    }
+
+    private static void resetWorld(ServerWorld world) {
+        forgetCache(world);
         for (Session session : SESSIONS.values()) if (session.world == world) stop(session);
     }
 }

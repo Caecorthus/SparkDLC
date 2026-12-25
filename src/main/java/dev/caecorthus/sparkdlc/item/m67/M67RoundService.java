@@ -2,9 +2,11 @@ package dev.caecorthus.sparkdlc.item.m67;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
+import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
@@ -13,11 +15,13 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 /**
  * Transient per-phase identity and projectile ownership; nothing survives reload. ACTIVE uses the match round Wathe
@@ -28,6 +32,9 @@ import java.util.UUID;
  */
 public final class M67RoundService {
     private static final Map<ServerWorld, Round> ROUNDS = new IdentityHashMap<>();
+    // UNLOAD runs before deregistration; late equipment callbacks must not recreate a presentation round.
+    // UNLOAD 早于世界注销。用弱引用标记卸载，防止迟到的装备回调重建表现回合。
+    private static final Set<ServerWorld> UNLOADED = Collections.newSetFromMap(new WeakHashMap<>());
     private static boolean initialized;
 
     private M67RoundService() {
@@ -56,8 +63,15 @@ public final class M67RoundService {
         });
         ServerTickEvents.END_WORLD_TICK.register(M67RoundService::tick);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> syncOpening(handler.player));
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> disconnect(handler.player));
-        ServerWorldEvents.UNLOAD.register((server, world) -> endRound(world));
+        ServerDisconnectCleanup.register((player, server) -> disconnect(player));
+        // LEAVE also covers socketless players. Only a disconnect recalls already thrown grenades.
+        // LEAVE 也覆盖没有真实连接的假人。只有断线才收回已投出的手雷。
+        ServerPlayerEvents.LEAVE.register(M67UseService::forgetPlayer);
+        ServerWorldEvents.LOAD.register((server, world) -> UNLOADED.remove(world));
+        ServerWorldEvents.UNLOAD.register((server, world) -> {
+            UNLOADED.add(world);
+            endRound(world);
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             for (ServerWorld world : ROUNDS.keySet().toArray(ServerWorld[]::new)) {
                 endRound(world);
@@ -86,7 +100,7 @@ public final class M67RoundService {
     static UUID throwRoundId(ServerWorld world) {
         Round round = ROUNDS.get(world);
         GameWorldComponent.GameStatus status = GameWorldComponent.KEY.get(world).getGameStatus();
-        if (round == null && status != GameWorldComponent.GameStatus.ACTIVE) {
+        if (round == null && status != GameWorldComponent.GameStatus.ACTIVE && !UNLOADED.contains(world)) {
             round = new Round(new M67RoundClock(world.getTime()), status);
             ROUNDS.put(world, round);
         }
@@ -95,7 +109,8 @@ public final class M67RoundService {
 
     /** Ids of earlier phases never match: each phase's round has a fresh id. / 每个阶段的回合 id 都是新的，旧阶段 id 永不匹配。 */
     public static boolean isCurrentRound(ServerWorld world, UUID roundId) {
-        return roundId != null && roundId.equals(throwRoundId(world));
+        Round round = ROUNDS.get(world);
+        return round != null && round.clock.id().equals(roundId) && matchesStatus(world, round);
     }
 
     public static void registerThrown(M67GrenadeEntity grenade) {
@@ -149,6 +164,7 @@ public final class M67RoundService {
     }
 
     private static void startRound(ServerWorld world) {
+        if (UNLOADED.contains(world)) return;
         endRound(world);
         // This callback still sees STARTING; capture the origin before ACTIVE is set. / 此回调仍为 STARTING，必须先记录起点。
         Round round = new Round(new M67RoundClock(world.getTime()), GameWorldComponent.GameStatus.ACTIVE);

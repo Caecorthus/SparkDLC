@@ -762,7 +762,8 @@
     "round.mapreset.MapDifficultyMixin",
     "round.mapcontrol.MapVotePongMixin",
     "round.mapreset.EntityListSnapshotMixin",
-    "round.mapreset.StartCommandMapResetMixin"
+    "round.mapreset.StartCommandMapResetMixin",
+    "round.mapreset.UniformBlockPaletteMixin"
   ],
   "injectors": {
     "defaultRequire": 1

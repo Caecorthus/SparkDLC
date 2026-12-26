@@ -173,7 +173,13 @@ public final class TimeTheftPlayerComponent implements AutoSyncedComponent, Serv
 
     @Override
     public void readFromNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
-        stealerUuid = tag.containsUuid("Stealer") ? tag.getUuid("Stealer") : null;
+        UUID restoredStealer = tag.containsUuid("Stealer") ? tag.getUuid("Stealer") : null;
+        if (stealerUuid != null && !stealerUuid.equals(restoredStealer)) {
+            // The rewind's normal sync cannot reach the former caster to turn off the highlight.
+            // 回溯后的常规同步无法通知原施咒者关闭高亮。
+            clear();
+        }
+        stealerUuid = restoredStealer;
         matchId = tag.containsUuid("Match") ? tag.getUuid("Match") : null;
         stolenAt = Math.max(0L, tag.getLong("StolenAt"));
         stage = Math.clamp(tag.getInt("Stage"), 0, MAX_STORED_STAGE);

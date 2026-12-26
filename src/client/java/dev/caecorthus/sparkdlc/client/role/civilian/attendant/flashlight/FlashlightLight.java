@@ -1,5 +1,8 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.attendant.flashlight;
 
+import dev.caecorthus.sparkdlc.role.civilian.attendant.FlashlightBeamGeometry;
+import dev.caecorthus.sparkdlc.role.civilian.attendant.FlashlightBeamRules;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
@@ -20,4 +23,17 @@ public record FlashlightLight(
         boolean cameraAnchored,
         @Nullable FlashlightRayMap rayMap
 ) {
+    /**
+     * At close range the beam can hit a shoulder yet miss every point on the player's axis. Shift the ray into the
+     * tick box's frame; interval[0] is the distance to the rendered surface, where the occlusion test must stop.
+     * 近距离光束可能照到肩膀却错过中轴上的所有点。将射线平移到 tick 碰撞箱的坐标系，遮挡检测只到绘制表面距离 interval[0]。
+     */
+    int directPlayerLight(Box box, double offsetX, double offsetY, double offsetZ, double[] interval) {
+        if (!FlashlightBeamGeometry.rayBox(origin.x - offsetX, origin.y - offsetY, origin.z - offsetZ,
+                direction.x, direction.y, direction.z, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
+                interval)) {
+            return 0;
+        }
+        return FlashlightBeamRules.entityBlockLight(FlashlightBeamRules.intensity(1.0, interval[0]));
+    }
 }

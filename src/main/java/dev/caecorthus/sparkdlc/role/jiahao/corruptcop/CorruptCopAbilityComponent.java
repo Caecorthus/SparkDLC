@@ -78,6 +78,14 @@ public final class CorruptCopAbilityComponent implements AutoSyncedComponent {
         return completedTasks;
     }
 
+    /**
+     * The Lone Walker restores this runtime counter after NBT replay and before the component sync, not as new tasks.
+     * 孤行者在回放 NBT 后、同步组件前还原运行时计数，不算新完成的任务。
+     */
+    public void restoreTaskProgress(int completedTasks) {
+        this.completedTasks = completedTasks;
+    }
+
     public void reset() {
         if (completedTasks != 0) {
             completedTasks = 0;

@@ -2,15 +2,21 @@ package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherCatch;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherCatchPity;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherCatchTable;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.PlayerStatsBeforeRefugee;
+import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
+import dev.caecorthus.sparkdlc.trait.civilian.CivilianTraits;
+import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import dev.caecorthus.sparkdlc.trait.global.SteadyTrait;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.block_entity.BeveragePlateBlockEntity;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheBlocks;
 import dev.doctor4t.wathe.record.GameRecordManager;
@@ -19,6 +25,7 @@ import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.ClientConnection;
@@ -217,6 +224,40 @@ public final class FisherCatchPityGameTest implements FabricGameTest {
             context.setBlockState(relative, Blocks.AIR.getDefaultState());
         }
         context.complete();
+    }
+
+    /** Steady raises the ceiling; Focus alone only affects gun hits. / 沉稳抬高理智上限，专注本身只影响枪击。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void fishRestoreMoodPastEightyPercentOfTheRaisedCap(TestContext context) {
+        try (JotaroTestStage stage = new JotaroTestStage(context, "fish", false)) {
+            ServerPlayerEntity fisher = stage.join("angler", SparkDlcRoles.fisher(), 1.5, 1.5, 0.0F, null);
+            ServerPlayerEntity other = stage.join("other", WatheRoles.CIVILIAN, 3.5, 1.5, 0.0F, null);
+            TraitPlayerComponent.KEY.get(fisher).setActiveTraits(List.of(CivilianTraits.FOCUS, SteadyTrait.ID),
+                    TraitAssignmentReason.INTERNAL);
+            TraitPlayerComponent.KEY.get(other).setActiveTraits(List.of(SteadyTrait.ID), TraitAssignmentReason.INTERNAL);
+            ServerPlayerEntity ordinary = stage.join("ordinary", WatheRoles.CIVILIAN, 1.5, 3.5, 0.0F, null);
+            TraitPlayerComponent.KEY.get(ordinary).setActiveTraits(List.of(CivilianTraits.FOCUS), TraitAssignmentReason.INTERNAL);
+            eatFish(fisher, SparkDlcItems.clownfish(), 1.0F, 1.25F);
+            eatFish(ordinary, SparkDlcItems.cod(), 0.95F, 1.0F);
+
+            // The Glimmerfish window needs a match id. / 灵光鱼的生效窗口需要对局编号。
+            check(!GameRecordManager.hasActiveMatch(), "no other match is being recorded");
+            GameRecordManager.startMatch(stage.world, stage.game);
+            try {
+                eatFish(other, SparkDlcItems.glimmerfish(), -0.5F, 1.25F);
+            } finally {
+                GameRecordManager.endMatch(stage.world);
+            }
+        }
+        context.complete();
+    }
+
+    private static void eatFish(ServerPlayerEntity player, Item fish, float start, float expected) {
+        PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(player);
+        mood.setMood(start);
+        player.setStackInHand(Hand.MAIN_HAND, new ItemStack(fish));
+        fish.use(player.getWorld(), player, Hand.MAIN_HAND);
+        check(mood.getMood() == expected, fish + " from " + start + ": expected " + expected + ", got " + mood.getMood());
     }
 
     private static int rareFish(PlayerInventory inventory) {

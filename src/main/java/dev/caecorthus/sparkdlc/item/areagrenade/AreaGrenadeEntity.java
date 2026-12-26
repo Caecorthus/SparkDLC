@@ -9,6 +9,8 @@ import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Duellist;
 import dev.caecorthus.sparkdlc.util.RoundParticipants;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.entity.Entity;
@@ -127,7 +129,12 @@ public final class AreaGrenadeEntity extends ThrownItemEntity {
             SeekerDeviceHits.breakInBlast(world, at, kind.radius(), world.getServer().getPlayerManager()
                     .getPlayer(thrower), SeekerBreakSource.INCENDIARY_GRENADE);
         }
-        AreaGrenadeAreas.open(world, kind, at, thrower);
+        // A late landing must not reopen an area the end of the duel already closed.
+        // 决斗结束已清理区域，迟到的投掷物不能重新铺开区域。
+        Duellist duel = RivalDuelWorldComponent.grenadeDuel(this);
+        if (duel == null || duel.equals(RivalDuelWorldComponent.KEY.get(world).get(thrower))) {
+            AreaGrenadeAreas.open(world, kind, at, thrower);
+        }
     }
 
     @Override

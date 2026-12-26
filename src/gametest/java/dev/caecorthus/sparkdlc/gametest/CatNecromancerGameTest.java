@@ -41,6 +41,7 @@ import dev.doctor4t.wathe.util.ShopUtils;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -571,13 +572,13 @@ public final class CatNecromancerGameTest implements FabricGameTest {
     // ---- Protection (classic kills) / 保护（原模式击杀） ----
 
     /**
-     * A Cat Killer's kill of a Cat Necromancer is refused; its kill of anyone else and anyone else's kill of a Cat
-     * Necromancer land. (Both damage modes: {@code ModeParityGameTest}.)
-     * 猫娘杀手对猫娘召唤师的击杀被拒绝；它对其他任何人的击杀、以及其他任何人对猫娘召唤师的击杀照常落定。（两种伤害模式见
+     * Without Conscience a Cat Killer's kill of a Cat Necromancer is refused; its kill of anyone else and anyone else's
+     * kill of a Cat Necromancer land. (Both damage modes: {@code ModeParityGameTest}.)
+     * 不带善良的猫娘杀手对猫娘召唤师的击杀被拒绝；它对其他任何人的击杀、以及其他任何人对猫娘召唤师的击杀照常落定。（两种伤害模式见
      * {@code ModeParityGameTest}。）
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void aCatKillerNeverKillsTheNecromancer(TestContext context) {
+    public void aCatKillerWithoutConscienceSparesTheNecromancer(TestContext context) {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity cat = stage.join("ck_cat", SparkDlcRoles.catKiller(), 0.0, 0.0, null);
@@ -593,6 +594,32 @@ public final class CatNecromancerGameTest implements FabricGameTest {
             ServerPlayerEntity killer = stage.join("ck_killer", WatheRoles.KILLER, -2.0, 0.0, null);
             GameFunctions.killPlayer(necro, true, killer, GameConstants.DeathReasons.KNIFE);
             check(!GameFunctions.isPlayerPlayingAndAlive(necro), "anyone else's kill of the Necromancer lands");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aConscienceCatCanBatOnlyTheOpposingNecromancer(TestContext context) throws ReflectiveOperationException {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity cat = stage.join("cb_cat", SparkDlcRoles.catKiller(), 0.0, 0.0, null);
+            ServerPlayerEntity ally = stage.join("cb_ally", SparkDlcRoles.catNecromancer(), -2.0, 0.0, null);
+            ServerPlayerEntity enemy = stage.join("cb_enemy", SparkDlcRoles.catNecromancer(), 2.0, 0.0, null);
+            SparkTraitsApi.grantActiveTraitForRuntime(cat, TraitIds.CONSCIENCE);
+            SparkTraitsApi.grantActiveTraitForRuntime(ally, TraitIds.CONSCIENCE);
+            startPsycho(cat);
+            cat.setStackInHand(Hand.MAIN_HAND, WatheItems.BAT.getDefaultStack());
+            Field charge = LivingEntity.class.getDeclaredField("lastAttackedTicks");
+            charge.setAccessible(true);
+            charge.setInt(cat, 100);
+            cat.attack(ally);
+            check(GameFunctions.isPlayerPlayingAndAlive(ally), "the bat spares a Conscience Necromancer");
+            charge.setInt(cat, 100);
+            cat.attack(enemy);
+            check(KILLS.contains(new Kill(enemy, cat, GameConstants.DeathReasons.BAT)),
+                    "a Conscience Cat Killer's bat kills a Necromancer without Conscience");
         } finally {
             stage.restore();
         }

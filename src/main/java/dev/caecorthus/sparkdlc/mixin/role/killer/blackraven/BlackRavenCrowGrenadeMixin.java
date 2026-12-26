@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.caecorthus.sparkdlc.mixin.role.civilian.judge.JudgeProjectileOwnerAccessor;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowTargets;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.doctor4t.wathe.entity.GrenadeEntity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.projectile.thrown.ThrownItemEntity;
@@ -44,7 +45,10 @@ public abstract class BlackRavenCrowGrenadeMixin extends ThrownItemEntity {
 
     @WrapMethod(method = "onCollision")
     private void sparkdlc$crowPassAfterBlast(HitResult hitResult, Operation<Void> original) {
-        if (isRemoved() || !(getWorld() instanceof ServerWorld world)) {
+        // A crow's owner is outside the pair even if Wathe's loop just ended the duel.
+        // 即使 Wathe 的击杀循环刚刚结束决斗，乌鸦的主人也不是决斗双方。
+        if (isRemoved() || !(getWorld() instanceof ServerWorld world)
+                || RivalDuelWorldComponent.grenadeDuel(this) != null) {
             original.call(hitResult);
             return;
         }

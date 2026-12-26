@@ -37,7 +37,8 @@ public final class FisherRules {
     public static final float COD_MOOD = 0.20f;
     public static final float CLOWNFISH_MOOD = 0.30f;
     public static final float GOLDFISH_MOOD = 0.20f;
-    public static final float GLIMMERFISH_MOOD = 1.0f;
+    /** Request a full refill; setMood clamps before storing or syncing. / 请求回满，setMood 在存储和同步前封顶。 */
+    public static final float GLIMMERFISH_MOOD = Float.MAX_VALUE;
     public static final int CLOWNFISH_SPEED_TICKS = 200;
     public static final int CLOWNFISH_SPEED_AMPLIFIER = 0;
     public static final int GOLDFISH_COINS = 50;

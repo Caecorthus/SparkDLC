@@ -12,10 +12,11 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Cat Killer (猫娘杀手) rules (owner 2026-12-09), a crossover killer adapted from StarRailExpress's {@code cat_killer}:
  * never dealt, only raised by a Cat Necromancer ({@code role.killer.catnecromancer}); it starts the psycho mode at once,
- * dies when the psycho mode ends, can never kill a Cat Necromancer, and its shop sells the lockpick only. Every number
- * of the role lives here; safe on both sides.
+ * dies when the psycho mode ends, and its shop sells the lockpick only. {@link CatKillerProtection} decides whether
+ * it can hurt a Cat Necromancer. Every number of the role lives here; safe on both sides.
  * 猫娘杀手规则（所有者 2026-12-09），改编自 StarRailExpress 的 {@code cat_killer} 的联动杀手：从不发放，只能由猫娘召唤师
- * （{@code role.killer.catnecromancer}）复活；立即进入狂暴，狂暴结束即死亡，永远杀不死猫娘召唤师，商店只卖开锁器。职业的
+ * （{@code role.killer.catnecromancer}）复活；立即进入狂暴，狂暴结束即死亡，商店只卖开锁器。能否伤到猫娘召唤师由
+ * {@link CatKillerProtection} 判定。职业的
  * 全部数值都在这里；两端可用。
  */
 public final class CatKillerRules {

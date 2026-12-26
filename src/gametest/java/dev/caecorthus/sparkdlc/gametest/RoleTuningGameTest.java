@@ -8,7 +8,6 @@ import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskRewards;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
-import dev.caecorthus.sparkdlc.item.tofana.TofanaProtectionService;
 import dev.caecorthus.sparkdlc.item.tofana.TofanaRules;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskKind;
@@ -761,8 +760,6 @@ public final class RoleTuningGameTest implements FabricGameTest {
             officer.attack(maiden);
             test.assertFalse(round.dead(maiden), "the elixir saves the Witch Maiden from the bat");
             test.assertEquals(0, maiden.getInventory().count(SparkDlcItems.tofanaElixir()), "the elixir was spent");
-            invoke(TofanaProtectionService.class, "drainRetaliations", new Class<?>[0], null);
-            invoke(TofanaProtectionService.class, "drainRetaliations", new Class<?>[0], null);
             test.assertTrue(round.dead(officer), "the elixir must kill the chasing Pig God; shields left: "
                     + armour.getArmour());
             test.assertEquals(TofanaRules.DEATH_REASON_ID, DEATH_REASONS.remove(officer.getUuid()), "retaliation");

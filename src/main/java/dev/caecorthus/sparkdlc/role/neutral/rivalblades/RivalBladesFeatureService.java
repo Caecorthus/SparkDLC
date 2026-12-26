@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.net.RivalBladesNetworking;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+import net.minecraft.util.Identifier;
 
 import java.util.Set;
 
@@ -15,6 +16,9 @@ import java.util.Set;
  * 对局状态、清理）。长刀是不属于任何职业的物品，随物品注册。
  */
 public final class RivalBladesFeatureService {
+    // Short bodies cannot reach a normal rival's head. Pairing and live role changes share this exclusion.
+    // 矮体型砍不到正常宿敌的头，开局配对与局中换身份也沿用这一限制。
+    static final Set<Identifier> BODY_TRAITS = Set.of(TraitIds.PIG, TraitIds.CHILDISH);
     private static boolean registered;
 
     private RivalBladesFeatureService() {
@@ -28,15 +32,10 @@ public final class RivalBladesFeatureService {
         // Listed under 【联动-残月】 in listRoles, after the Maid Sakuya, not under the neutrals (owner 2026-12-08).
         // 在 listRoles 中列于【联动-残月】、女仆长咲夜之后，而不是中立之下（所有者 2026-12-08）。
         RoleListCategories.assign(RivalBladesRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
-        // Never Childish (owner 2026-12-12): a Childish duellist's cloak draws wrong and its blows miss the head. A
-        // role change through SparkTraitsApi.replaceTraitsIneligibleForCurrentRole drops it too; the round-start
-        // partner seat never goes to a Childish player (RivalDuelService.pairRound).
-        // 永不获得幼稚（所有者 2026-12-12）：幼稚决斗者的披风显示异常，也砍不到头。经
-        // SparkTraitsApi.replaceTraitsIneligibleForCurrentRole 的换身份同样会去掉它；开局的搭档座位从不给幼稚玩家
-        // （RivalDuelService.pairRound）。
+        SparkTraitsApi.registerRoleExcludedTraits(RivalBladesRules::isRivalBlades, BODY_TRAITS);
         // Conditional settlement no longer excludes Refugee at the draw, before the Blade has picked a side.
         // 改为按选边情况参与结算后，开局抽取时不再自动排除难民，须在职业侧保留限制。
-        SparkTraitsApi.registerRoleExcludedTraits(RivalBladesRules::isRivalBlades, Set.of(TraitIds.CHILDISH, TraitIds.REFUGEE));
+        SparkTraitsApi.registerRoleExcludedTraits(RivalBladesRules::isRivalBlades, Set.of(TraitIds.REFUGEE));
         RivalBladesNetworking.register();
         RivalDuelService.register();
         // The duel combat: lunges, clashes, the gun evasion's classic hook and their cleanup (after the duel's own

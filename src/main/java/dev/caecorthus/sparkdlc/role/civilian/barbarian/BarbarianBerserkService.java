@@ -264,8 +264,11 @@ public final class BarbarianBerserkService {
         RUNNING.clear();
     }
 
-    private static void resume(ServerPlayerEntity player) {
+    /** Rejoin and rewind both restore the form from NBT, not its server tick membership or absolute deadline.
+     * 重连与回溯都会从 NBT 恢复形态，但还需重新加入刻末结算，并按剩余时间校正结束刻。 */
+    public static void resume(ServerPlayerEntity player) {
         if (!inForm(player)) {
+            RUNNING.remove(player.getUuid());
             return;
         }
         RUNNING.add(player.getUuid());

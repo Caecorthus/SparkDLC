@@ -61,12 +61,14 @@ import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.trait.selection.TraitRoleEligibility;
+import dev.caecorthus.sparkdlc.trait.selection.TraitSelector;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
+import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -111,6 +113,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 
 /**
@@ -1053,34 +1056,44 @@ public final class RivalBladesGameTest implements FabricGameTest {
     }
 
     /**
-     * The role never has Childish: never offered to it, the partner seat skips a Childish Civilian, and a role change
-     * through the trait seam drops it.
-     * 该职业永不拥有幼稚：从不提供给它，搭档座位跳过幼稚平民，经词条接口的换身份会去掉它。
+     * No Pig or Childish through the draw, locks, the partner seat or a live assignment.
+     * 抽取、锁定、补位和局中换身份都不会让对立双刃带上猪或幼稚。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theRivalBladesNeverHasChildish(TestContext context) {
+    public void theRivalBladesNeverHasPigOrChildish(TestContext context) {
         Stage stage = new Stage(context);
         try {
             Role role = SparkDlcRoles.rivalBlades();
-            Trait childish = TraitRegistry.get(TraitIds.CHILDISH);
-            check(childish != null && !TraitRoleEligibility.canReceiveTrait(role, childish)
-                    && TraitRoleEligibility.canReceiveTrait(WatheRoles.CIVILIAN, childish), "never offered to the role");
-            check(!TraitRoleEligibility.canReceiveTrait(role, TraitRegistry.get(TraitIds.REFUGEE)),
-                    "conditional settlement does not make a duellist eligible for Refugee");
             ServerPlayerEntity lone = stage.join("rb_ch_lone", role, -2.0, 0.0, null);
             ServerPlayerEntity small = stage.join("rb_ch_small", WatheRoles.CIVILIAN, 0.0, 2.0, null);
-            ServerPlayerEntity plain = stage.join("rb_ch_plain", WatheRoles.CIVILIAN, 0.0, -2.0, null);
+            ServerPlayerEntity pig = stage.join("rb_ch_pig", WatheRoles.CIVILIAN, 0.0, -2.0, null);
+            List<Identifier> sizes = List.of(TraitIds.PIG, TraitIds.CHILDISH);
+            TraitWorldComponent pool = new TraitWorldComponent(stage.world);
+            pool.setTraitSlotRollChance(1.0F);
+            List<Identifier> others = TraitRegistry.values().stream().map(Trait::id).filter(id -> !sizes.contains(id)).toList();
+            check(TraitSelector.selectRandomTraits(stage.world, stage.game, pool, lone, new Random(1), 3, List.of(), others)
+                    .isEmpty(), "a Blade rolls neither Pig nor Childish even as the only candidates");
+            for (Identifier id : sizes) {
+                Trait trait = TraitRegistry.get(id);
+                check(!SparkTraitsApi.canLockTraitForRole(trait, role)
+                        && SparkTraitsApi.canLockTraitForRole(trait, WatheRoles.CIVILIAN), "only civilians can lock it here: " + id);
+            }
+            check(!TraitRoleEligibility.canReceiveTrait(role, TraitRegistry.get(TraitIds.REFUGEE)),
+                    "conditional settlement does not make a duellist eligible for Refugee");
             SparkTraitsApi.grantActiveTraitForRuntime(small, TraitIds.CHILDISH);
-            check(SparkTraitsApi.hasActiveTrait(small, TraitIds.CHILDISH), "a Childish Civilian");
+            SparkTraitsApi.grantActiveTraitForRuntime(pig, TraitIds.PIG);
+            check(SparkTraitsApi.hasChildishBody(small) && SparkTraitsApi.hasPigBody(pig), "both civilians are resized");
+            stage.game.setGameStatus(GameWorldComponent.GameStatus.STARTING);
             RivalDuelService.pairRound(stage.world, stage.game);
-            check(stage.game.getRole(small) == WatheRoles.CIVILIAN && stage.game.getRole(plain) == role,
-                    "the partner seat skips the Childish Civilian");
-            checkArmedPair(stage, lone, plain);
-            stage.game.addRole(small, role);
-            SparkTraitsApi.replaceTraitsIneligibleForCurrentRole(small, (lost, gained) -> {
-            });
-            check(!SparkTraitsApi.hasActiveTrait(small, TraitIds.CHILDISH) && !SparkTraitsApi.hasChildishBody(small),
-                    "a role change to the Rival Blades drops Childish");
+            stage.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            for (ServerPlayerEntity player : List.of(small, pig)) {
+                check(stage.game.getRole(player) == WatheRoles.CIVILIAN, "the partner seat skips resized civilians");
+                stage.game.addRole(player, role);
+                RoleAssigned.EVENT.invoker().assignRole(player, role);
+                check(!SparkTraitsApi.hasActiveTrait(player, TraitIds.CHILDISH) && !SparkTraitsApi.hasChildishBody(player)
+                        && !SparkTraitsApi.hasActiveTrait(player, TraitIds.PIG) && !SparkTraitsApi.hasPigBody(player),
+                        "a new Blade returns to normal size");
+            }
         } finally {
             stage.restore();
         }

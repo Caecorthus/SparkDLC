@@ -764,6 +764,25 @@ public final class GunBodyShotGameTest implements FabricGameTest {
         context.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aSaintsShotLeavesTofanaUnspent(TestContext context) {
+        Round round = new Round(context, "saint_tofana", WatheItems.REVOLVER);
+        try {
+            round.begin(true, SparkDlcRoles.saint(), SparkDlcRoles.witchMaiden());
+            round.join(round.victim);
+            round.victim.getInventory().setStack(4, SparkDlcItems.tofanaElixir().getDefaultStack());
+            aim(round.shooter, round.feet, CHEST_UP);
+            round.shoot();
+            check(round.victim.getInventory().count(SparkDlcItems.tofanaElixir()) == 1,
+                    "a non-lethal Saint shot does not consume the elixir");
+            check(GameFunctions.isPlayerPlayingAndAlive(round.shooter), "the Saint suffers no retaliation");
+            checkSaintsShot(round, "at a Tofana holder");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
     /**
      * The Saint's shot never triggers the Jester (owner 2026-12-12, 「圣徒枪有小丑词条的玩家时会触发小丑词条」): a lethal
      * revolver shot at a hidden Jester trait holder leaves them an unrevealed civilian, rooted and glowing like anyone

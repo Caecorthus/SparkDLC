@@ -10,10 +10,10 @@ import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A Cat Killer never kills a Cat Necromancer: the attacker is made a Cat Killer and the victim a Cat Necromancer (call
- * after the round's roles are set; the round puts the roles back); the Cat Killer's knife attack is voided in both
- * modes, and the rule, which is the two roles, stands.
- * 猫娘杀手永远杀不死猫娘召唤师：攻击者被设为猫娘杀手、受害者被设为猫娘召唤师（在对局职业设置之后调用；对局会恢复职业）；猫娘杀手的
+ * Without Conscience a Cat Killer spares a Cat Necromancer: the attacker is made a Cat Killer and the victim a Cat
+ * Necromancer (call after the round's roles are set; the round puts the roles back); the Cat Killer's knife attack
+ * is voided in both modes, and the rule, which is the two roles, stands.
+ * 不带善良的猫娘杀手杀不死猫娘召唤师：攻击者被设为猫娘杀手、受害者被设为猫娘召唤师（在对局职业设置之后调用；对局会恢复职业）；猫娘杀手的
  * 一次小刀攻击在两种模式下都被判无效，而规则（即两人的职业）仍在。
  */
 public final class CatKillerProtectionParityFixture implements ProtectionParityFixture {

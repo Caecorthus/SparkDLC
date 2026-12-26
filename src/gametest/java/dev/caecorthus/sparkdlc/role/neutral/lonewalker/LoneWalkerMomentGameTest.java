@@ -12,6 +12,8 @@ import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
 import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianBerserkService;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
@@ -39,6 +41,8 @@ import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.BlackoutEffect;
 import dev.doctor4t.wathe.api.event.PsychoType;
+import dev.doctor4t.wathe.block.SmallDoorBlock;
+import dev.doctor4t.wathe.block_entity.SmallDoorBlockEntity;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -52,16 +56,22 @@ import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheBlocks;
 import dev.doctor4t.wathe.index.WatheEntities;
+import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.index.WatheProperties;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.item.ItemUsageContext;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
@@ -80,8 +90,11 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Properties;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 
@@ -1050,6 +1063,139 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             LastStandService.clearRoundState(world);
             traits.clearRoundState();
             result.readFromNbt(saved, world.getRegistryManager());
+        }
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindReturnsTheGunPickedUpDuringTheMomentOnce(TestContext test) {
+        try (Round round = new Round(test)) {
+            var walker = round.add("Walker", WatheRoles.CIVILIAN);
+            var picker = round.add("Picker", WatheRoles.CIVILIAN);
+            var officer = round.add("Officer", WatheRoles.VIGILANTE);
+            officer.setStackInHand(Hand.MAIN_HAND, new ItemStack(WatheItems.REVOLVER));
+            long now = round.world.getTime();
+            GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+            Vec3d at = picker.getPos();
+            Box area = new Box(round.anchor).expand(4);
+            round.map.setPlayArea(area);
+            ItemEntity gun = new ItemEntity(round.world, at.x, at.y, at.z, new ItemStack(WatheItems.REVOLVER));
+            round.world.spawnEntity(gun);
+            try {
+                LoneWalkerMomentDriver.open(round.world, walker, now);
+                gun.onPlayerCollision(picker);
+                test.assertTrue(gun.isRemoved() && picker.getInventory().count(WatheItems.REVOLVER) == 1,
+                        "the opening gun can still be picked up");
+                officer.setPosition(at.add(0, 0, 2));
+                GameFunctions.killPlayer(officer, true, walker, GameConstants.DeathReasons.KNIFE, true);
+                test.assertTrue(round.world.getEntitiesByClass(ItemEntity.class, area,
+                        item -> item.getStack().isOf(WatheItems.REVOLVER)).size() == 1, "a new death drop");
+                GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+                round.component.tickAt(round.world, now + 1);
+                test.assertEquals(officer.getInventory().count(WatheItems.REVOLVER), 1, "the officer gets their gun back");
+                var guns = round.world.getEntitiesByClass(ItemEntity.class, area,
+                        item -> item.getStack().isOf(WatheItems.REVOLVER));
+                test.assertTrue(picker.getInventory().count(WatheItems.REVOLVER) == 0 && guns.size() == 1
+                        && guns.getFirst().getPos().equals(at), "one revolver at the opening position after rewind");
+            } finally {
+                round.world.getEntitiesByClass(ItemEntity.class, area, item -> item.getStack().isOf(WatheItems.REVOLVER))
+                        .forEach(Entity::discard);
+            }
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindRepairsTheDoorPriedDuringTheMoment(TestContext test) {
+        try (Round round = new Round(test)) {
+            var walker = round.add("Walker", WatheRoles.CIVILIAN);
+            round.add("Other", WatheRoles.CIVILIAN);
+            long now = round.world.getTime();
+            GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+            BlockPos pos = round.anchor;
+            BlockState state = WatheBlocks.SMALL_WOOD_DOOR.getDefaultState();
+            int flags = Block.NOTIFY_LISTENERS | Block.FORCE_STATE;
+            round.world.setBlockState(pos, state.with(SmallDoorBlock.HALF, DoubleBlockHalf.LOWER), flags);
+            round.world.setBlockState(pos.up(), state.with(SmallDoorBlock.HALF, DoubleBlockHalf.UPPER), flags);
+            try {
+                var door = (SmallDoorBlockEntity) round.world.getBlockEntity(pos);
+                door.setKeyName("Moment");
+                LoneWalkerMomentDriver.open(round.world, walker, now);
+                walker.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.destructionCrowbar()));
+                var hit = new BlockHitResult(pos.up().toCenterPos(), Direction.NORTH, pos.up(), false);
+                SparkDlcItems.destructionCrowbar().useOnBlock(new ItemUsageContext(walker, Hand.MAIN_HAND, hit));
+                test.assertTrue(door.isBlasted() && door.isOpen(), "the crowbar pries the room door");
+                GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+                // Wathe ignores a second toggle within one world tick. / Wathe 忽略同一世界刻的第二次开关门。
+                ((ServerWorldProperties) round.world.getLevelProperties()).setTime(now + 1);
+                round.component.tickAt(round.world, now + 1);
+                test.assertTrue(!door.isBlasted() && !door.isOpen() && "Moment".equals(door.getKeyName())
+                                && !round.world.getBlockState(pos.up()).get(SmallDoorBlock.OPEN),
+                        "both halves close and the room key survives the rewind");
+            } finally {
+                ((ServerWorldProperties) round.world.getLevelProperties()).setTime(now);
+                round.world.setBlockState(pos.up(), Blocks.AIR.getDefaultState(), flags);
+                round.world.setBlockState(pos, Blocks.AIR.getDefaultState(), flags);
+            }
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindReturnsTheLastStandBarbarianAndRewindsTheBlade(TestContext test) throws ReflectiveOperationException {
+        rewindBarbarian(test, false);
+        rewindBarbarian(test, true);
+        test.complete();
+    }
+
+    private void rewindBarbarian(TestContext test, boolean berserkAtOpening) throws ReflectiveOperationException {
+        var world = test.getWorld();
+        var traits = TraitWorldComponent.KEY.get(world);
+        try (Round round = new Round(test)) {
+            traits.clearRoundState();
+            LastStandService.clearRoundState(world);
+            var hero = round.add("Wild", SparkDlcRoleRegistry.barbarian());
+            round.add("Alive", WatheRoles.CIVILIAN);
+            var killer = round.add("Killer", WatheRoles.KILLER);
+            var dead = round.add("Earlier", WatheRoles.CIVILIAN);
+            var walker = round.add("Walker", WatheRoles.CIVILIAN);
+            var knife = GameConstants.DeathReasons.KNIFE;
+            GameFunctions.killPlayer(dead, true, killer, knife, true);
+            GameFunctions.killPlayer(walker, true, killer, knife, true);
+            TraitPlayerComponent.KEY.get(hero).setActiveTraits(List.of(LastStandTrait.ID), TraitAssignmentReason.INTERNAL);
+            PlayerShopComponent.KEY.get(hero).setBalance(BarbarianRules.BERSERK_COINS);
+            long now = world.getTime();
+            Vec3d start = hero.getPos();
+            if (berserkAtOpening) {
+                GameFunctions.killPlayer(hero, true, killer, knife);
+            }
+            LoneWalkerMomentDriver.open(world, walker, now);
+            hero.setPosition(start.add(3, 0, 0));
+            PlayerMoodComponent.KEY.get(hero).setMood(1F);
+            if (!berserkAtOpening) {
+                GameFunctions.killPlayer(hero, true, killer, knife);
+            }
+            test.assertTrue(BarbarianBerserkService.inForm(hero)
+                    && hero.getInventory().count(SparkDlcItems.barbarianKnife()) == 1, "the first hit grants the blade");
+            GameFunctions.killPlayer(hero, true, killer, knife);
+            test.assertTrue(LastStandService.isPending(hero), "the second hit triggers Last Stand");
+            GameFunctions.killPlayer(walker, true, killer, knife, true);
+            round.component.tickAt(world, now + 1);
+            test.assertTrue(hero.getPos().equals(start) && BarbarianBerserkService.inForm(hero) == berserkAtOpening,
+                    "the opening position and form return");
+            if (berserkAtOpening) {
+                var psycho = PlayerPsychoComponent.KEY.get(hero);
+                psycho.setPsychoTicks(1);
+                psycho.serverTick();
+                var tick = BarbarianBerserkService.class.getDeclaredMethod("tick", MinecraftServer.class);
+                tick.setAccessible(true);
+                tick.invoke(null, world.getServer());
+                test.assertTrue(round.game.isPlayerDead(hero.getUuid()), "the restored form still expires");
+            }
+            test.assertTrue(hero.getInventory().count(SparkDlcItems.barbarianKnife()) == 0,
+                    "the temporary blade never outlives its form");
+        } finally {
+            LastStandService.clearRoundState(world);
+            traits.clearRoundState();
         }
     }
 

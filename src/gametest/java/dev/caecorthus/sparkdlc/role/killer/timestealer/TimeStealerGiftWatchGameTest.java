@@ -5,9 +5,13 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentDriver;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import io.netty.buffer.Unpooled;
@@ -20,17 +24,21 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -157,6 +165,65 @@ public final class TimeStealerGiftWatchGameTest implements FabricGameTest {
             test.assertFalse(written(round, theft, stealer), "the caster's last word is false");
         }
         test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aClockUsedDuringTheLoneWalkerMomentIsReadyAgainAfterRewind(TestContext test) {
+        try (Round round = new Round(test)) {
+            FakePlayer stealer = round.add(SparkDlcRoles.timeStealer(), 0, 0);
+            FakePlayer victim = round.add(WatheRoles.CIVILIAN, 2, 0);
+            FakePlayer walker = round.add(WatheRoles.CIVILIAN, 0, 3);
+            round.startMatch();
+            TimeStealerLoadoutService.tick(stealer);
+            Item clock = SparkDlcItems.timeStealerClock();
+            stealer.getItemCooldownManager().remove(clock);
+            aim(stealer, victim);
+
+            Map<UUID, ServerPlayerEntity> online = online(round.world);
+            GameTimeComponent timer = GameTimeComponent.KEY.get(round.world);
+            MapVariablesWorldComponent map = MapVariablesWorldComponent.KEY.get(round.world);
+            int previousTime = timer.getTime();
+            Box previousArea = map.getPlayArea();
+            try {
+                map.setPlayArea(new Box(round.anchor));
+                round.players.forEach(player -> online.put(player.getUuid(), player));
+                long now = round.world.getTime();
+                round.game.markPlayerDead(walker.getUuid());
+                LoneWalkerMomentDriver.open(round.world, walker, now);
+                test.assertTrue(RefugeeComponent.isMomentActive(round.world), "the Moment opened");
+                stealer.interactionManager.interactItem(stealer, round.world, stealer.getMainHandStack(), Hand.MAIN_HAND);
+                TimeTheftPlayerComponent theft = TimeTheftPlayerComponent.KEY.get(victim);
+                test.assertTrue(theft.isStolen() && stealer.getItemCooldownManager().isCoolingDown(clock),
+                        "the ready Clock steals time and starts its cooldown during the Moment");
+
+                round.game.markPlayerDead(walker.getUuid());
+                LoneWalkerMomentDriver.tick(round.world, now + 1);
+                TimeStealerLoadoutService.tick(stealer);
+                test.assertFalse(theft.isStolen(), "the rewind undoes the theft");
+                test.assertTrue(stealer.getItemCooldownManager().isCoolingDown(SparkDlcItems.timeStealerGiftWatch()),
+                        "the Gift Watch was already cooling down at the opening");
+                stealer.interactionManager.interactItem(stealer, round.world, stealer.getMainHandStack(), Hand.MAIN_HAND);
+                test.assertTrue(theft.isStolen(), "the rewound Clock can immediately steal again");
+            } finally {
+                LoneWalkerMomentDriver.reset(round.world);
+                round.players.forEach(player -> online.remove(player.getUuid(), player));
+                map.setPlayArea(previousArea);
+                timer.setTime(previousTime);
+            }
+        }
+        test.complete();
+    }
+
+    // The Moment resolves players by UUID, not through ServerWorld.getPlayers(). / 时刻通过 UUID 而非世界玩家列表查人。
+    @SuppressWarnings("unchecked")
+    private static Map<UUID, ServerPlayerEntity> online(ServerWorld world) {
+        try {
+            Field field = PlayerManager.class.getDeclaredField("playerMap");
+            field.setAccessible(true);
+            return (Map<UUID, ServerPlayerEntity>) field.get(world.getServer().getPlayerManager());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("PlayerManager#playerMap is not reachable", e);
+        }
     }
 
     /** Turns {@code user} to look straight at {@code target}'s body. / 让 {@code user} 正对 {@code target} 的身体。 */

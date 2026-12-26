@@ -1,8 +1,11 @@
 package dev.caecorthus.sparkdlc.role.killer.timestealer;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
+import dev.caecorthus.sparkdlc.cooldown.api.RoleSkillCooldownStore;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.caecorthus.sparkdlc.util.OffMatchUse;
 import dev.caecorthus.sparkdlc.util.StaggeredSweep;
 import dev.doctor4t.wathe.api.Role;
@@ -123,6 +126,25 @@ public final class TimeStealerLoadoutService {
         }
         if (state.undeliveredStamps() > 0) {
             TimeStealerStampService.retryUndelivered(player);
+        }
+    }
+
+    /**
+     * The Moment restores both deadlines, but vanilla checks a separate live cooldown before calling Item.use.
+     * 孤行者时刻回溯了两块表的就绪刻，但原版在调用 Item.use 之前还会检查不随组件回溯的物品冷却。
+     */
+    public static void reconcileAfterRewind(ServerPlayerEntity player) {
+        TimeStealerPlayerComponent state = TimeStealerPlayerComponent.KEY.get(player);
+        long now = player.getServerWorld().getTime();
+        reconcileWatch(player, SparkDlcItems.timeStealerClock(),
+                RoleSkillCooldownStore.remainingUntil(state.clockReadyAt(), now));
+        reconcileWatch(player, SparkDlcItems.timeStealerGiftWatch(),
+                RoleSkillCooldownStore.remainingUntil(state.giftReadyAt(), now));
+    }
+
+    private static void reconcileWatch(ServerPlayerEntity player, Item watch, int remaining) {
+        if (ForcedCooldowns.shortenItemKeepingForced(player, watch, remaining) < remaining) {
+            ExactItemCooldowns.raiseInPlace(player, watch, remaining);
         }
     }
 

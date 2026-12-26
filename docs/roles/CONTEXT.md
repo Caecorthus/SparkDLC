@@ -584,8 +584,8 @@ Current build baseline:
     `verifyUpstreamMixinSelectors`), and the victim is rooted for 60 ticks (`HunterPlayerComponent.applyRoot`: the
     trap's root alone, no fracture, Bone Setting untouched, the longer root wins) and gets vanilla Glowing for 200
     ticks. The place is the contract: every `@WrapMethod` pre-call, HEAD veto, `KillPlayer.BEFORE` listener, psycho
-    armour, the Specter shield, Tofana (one instruction earlier) and Last Escape (default order) run first, so what
-    would have stopped the kill stops the shot too and pays what it always pays; the Cat's takeover (order 1100) and
+    armour, the Specter shield and Last Escape (default order) run first. Tofana passes a non-lethal Saint shot
+    through without consuming a bottle or retaliating, even on replay. The Cat's takeover (order 1100) and
     Hiro's fake death (order 1200) come after and never see it, because they act only on a death that commits. The
     same mixin wraps both `stopPsycho()` calls so a victim in psycho mode keeps it. Two `KillPlayer.BEFORE`
     listeners that would otherwise answer first skip her shot (owner 2026-12-12, a bug: 「圣徒枪有小丑词条的玩家时会触发
@@ -928,7 +928,9 @@ Current build baseline:
     `BlackRavenDisguiseInstinctClientHooks`, and the disguise HUD line in `BlackRavenHudRenderer`.
   - Its packets are `net/OpenBlackRavenDisguiseS2CPacket` and `net/SelectBlackRavenDisguiseC2SPacket`.
   - Its cross-mod seams go through `SparkTraitsApi` and
-    `role/civilian/attendant/AttendantFlashlightService` (the Attendant kit's flashlight).
+    `role/civilian/attendant/AttendantFlashlightService` (the Attendant kit's flashlight). On the client,
+    `FlashlightEntityLightMixin` raises block light at `EntityRenderDispatcher.getLight`. `FlashlightLights` checks
+    the rendered player box as well as the fixed samples, testing the beam for obstructions up to the hit surface.
   - `crow/`: Raven Form (化鸦, plan `docs/plans/2026-10-21-black-raven-police.md` §3.6), the Black Raven's
     key-2 skill. This package is the server core and the shared contract; see the "Black Raven Raven Form" paragraph
     under Runtime Invariants. Its streaming mixins are
@@ -2490,8 +2492,8 @@ Current build baseline:
   side and the transform gate), the spectre and transformation (`SchrodingersCatService`), the special-killer pool of
   the killer side (`SchrodingersCatKillerPool`) and the settlement exclusion
   (`SchrodingersCatSettlement`). Its mixins live in `mixin/role/neutral/cat/`; the trait swap asks
-  `SparkTraitsApi.replaceTraitsIneligibleForCurrentRole` directly and never draws `last_escape` (owner 2026-12-15). No
-  client code.
+  `SparkTraitsApi.replaceTraitsIneligibleForCurrentRole` directly and never draws `last_escape` or `conscience`
+  as replacements. No client code.
 - `role/neutral/koko/`: 泽渡可可 Sawatari Koko (`sparkdlc:koko`, color `0xA296CC`), contributed in PR #223, rebuilt
   in review on the Hanna model (owner spec and decisions 2026-11-13) and reworked on the owner spec of 2026-12-04 (the
   stream became a server-run minigame paid per Split Screen holder, the win no longer needs a stream, Speed III became
@@ -2850,12 +2852,11 @@ Current build baseline:
   - `RivalBladesPlayerComponent` (player CCA `sparkdlc:rival_blades_player`, `NEVER_COPY`): the server-authoritative
     duel and combat state (shields, tier, duel clock, combat clock, item grant stage, combo, parry, stagger, dodge
     frames, clash); never saved across rounds.
-  - `RivalBladesFeatureService` is the one hub line; it registers the services below and excludes Childish for the
-    role (`registerRoleExcludedTraits`, owner 2026-12-12: "对立双刃应该不再能获得幼稚词条"; a mid-round role change
-    drops it through the trait revalidation). Refugee stays excluded explicitly because the role's settlement
-    exclusion is conditional on the pick.
+  - `RivalBladesFeatureService` is the one hub line; it registers the services below and excludes Pig and Childish
+    from rolls and locks (`registerRoleExcludedTraits`). A live role change drops both through trait revalidation.
+    Refugee stays excluded explicitly because the role's settlement exclusion is conditional on the pick.
   - `RivalDuelService`: Wathe deals the role as a spawn group of two in one neutral slot (as the 双面怜人); at round
-    start the dealt Rival Blades are paired, an odd one out turns one plain Civilian seat, never a Childish one (the
+    start the dealt Rival Blades are paired, an odd one out turns one plain Civilian seat, never one with Pig or Childish (the
     trait revalidation of the role change does nothing while STARTING), into its rival (replay cause
     `sparkdlc:rival_blades_partner`, message `message.sparkdlc.rival_blades.partner_seat`), and a lone one with nobody
     to take wins the duel at once (`message.sparkdlc.rival_blades.no_rival`). Each duellist starts with as many shields
@@ -2864,7 +2865,9 @@ Current build baseline:
     while ACTIVE) waits for another one and pairs with it, or wins alone after `SOLO_GRACE_TICKS`. While DUELING:
     one `BodyPoolCoverage` rule and one `BodyConditions` exemption (id `sparkdlc:rival_blades_duel`, both read the
     synced row) put the duellist on the pool, ×5 (`scaleMaxAndFill`) with no conditions; one `PlayerAffectPolicy`
-    seals the pair off (a DUELING player affects and is affected by its rival only, every action); a body wound
+    seals the pair off (a DUELING player affects and is affected by its rival only, every action). The server keeps
+    each grenade’s throw-time duel by projectile UUID until round end: neither victory nor a first kill in the blast
+    lets it hit bystanders, kill crow owners or reopen a cleared grenade area. A body wound
     between the pair and every rival death marks combat (`markCombat`, public: the combat stream calls it). A
     duellist's death (`KillPlayer.AFTER`, damage-parity "bookkeeping"), disconnect (`ServerDisconnectCleanup`, before
     Wathe's ESCAPED kill), role loss or a rival gone makes the other win. The drain reason is registered terminal.
@@ -3037,6 +3040,12 @@ Current build baseline:
     this interval loses its outlines, music and bonuses. The killer team's shared purse
     (`KillerTeamEconomyService.rewindBalance`) goes back to its balance at the opening, after the players' own wallets
     (owner 2026-12-12: "孤行者时刻回溯不会回溯团队经济"). `LoneWalkerMomentGameTest` checks both orders and health modes.
+  - `LoneWalkerWorldSnapshot` captures loose guns and intact doors in the play area once. A rewind rolls back gun
+    drops with inventories and repairs doors pried since the opening, not doors already broken. The snapshot is
+    discarded without restoration on a win or reset. The Corrupt Cop's task-earned sight uses a runtime-only counter:
+    restore it separately from component NBT before owner sync. The Barbarian resumes a restored berserk timer in the
+    server tick set. The Clock and Gift Watch are items, not Moment-locked skills; `reconcileAfterRewind` aligns their
+    vanilla cooldowns with their own restored ready ticks, keeping forced penalties.
   - Fallen Rival Blades stay dead with their bodies: their duels already ended. Living ones still rewind.
     After restoring player components, the rewind counts active `PsychoType.tracksCounter` forms for Wathe's world
     sound. Restoring player NBT alone bypasses the start/stop hooks that normally maintain the counter.
@@ -3160,7 +3169,8 @@ Current build baseline:
     Prophet groups the reason with PENALTY (with the Jester timeout).
   - Protection (`CatKillerProtection`, immunity 17, `sparkdlc:cat_killer_spares_necromancer`, after the Rival Blades'
     evasion, before vanilla Resistance): an attack whose attacker's raw role is the Cat Killer on a victim whose raw
-    role is the Cat Necromancer is voided, any weapon, both modes; every other pair passes. Classic hook: a
+    role is the Cat Necromancer is voided unless only the attacker has Conscience. This applies to every weapon in
+    both modes; every other pair passes. Classic hook: a
     `KillPlayer.BEFORE` `ClassicProtection.before` line in `CatKillerFeatureService` (roles' step, after the Rival
     Blades'); parity fixture `CatKillerProtectionParityFixture`.
   - Mute (`CatKillerSpeech`, owner 2026-12-12: "猫娘杀手不再能说话"): a living Cat Killer is muted the way a T-Virus
@@ -3874,7 +3884,7 @@ Current build baseline:
       and no other vanilla damage lands on either form.
     - In detail (`SackGhostCountersGameTest`): the Sack Ghost is a killer to the Mighty Force's misfire rule
       (`ApprenticeRules.misfireOutcome` punishes civilian on civilian only). The Tofana elixir answers the soul
-      devour and the Parasite's execution (neither is forced), and the retaliation comes the tick after next
+      devour and the Parasite's execution (neither is forced), and the retaliation is immediate
       (`TofanaRetaliationQueue`): outside the realm the substitute death answers it, in the realm ghost form the
       ghost dies with its charge ready, and a shade is killed by it (no attack, and the charge is spent). A Loose
       End outside a Final Moment and the Lone Walker in its Moment are anybody. A Taotie's swallow is refused inside
@@ -10039,7 +10049,8 @@ server stops, and the Lone Walker's rewind (`PlayerStatsBeforeRefugee`) puts it 
 into the hotbar, tray contents and poison are never touched, and feedback and sounds are private. Fish use never calls vanilla food
 completion, so Wathe's EAT and DRINK tasks never complete from a fish; fish use and the Glimmerfish
 start share one living-participant check (`FisherParticipants`), and a Glimmerfish is consumed only
-after its window really starts. The Key Fish opens a closed
+after its window really starts. Ordinary fish add fixed mood amounts; Glimmerfish refills the entire bar. Wathe’s
+trait-aware clamp sets the ceiling, including Steady’s 1.25. The Key Fish opens a closed
 locked cabin door or train door on Wathe's `DoorInteraction.EVENT`, never a jammed one, and is
 consumed only after a real closed-to-open transition; locks and auto-close are unchanged. Pufferfish
 are vanilla entities tagged and tracked by their caster (the rod's holder, an Angler or not): while
@@ -12575,8 +12586,8 @@ Owner decisions 2026-11 on the review pass's open items:
 ## Tofana Elixir Vocabulary
 
 - **Tofana protection**: A single-use protection granted by possessing Tofana Elixir. It cancels one otherwise valid, non-forced Wathe kill by another active player and consumes one elixir.
-- **Tofana retaliation**: The follow-up kill attempt against the player whose Wathe kill was cancelled by Tofana protection. It is a normal, non-forced Wathe kill attributed to the protected holder.
-- **Tofana chain**: A finite sequence in which Tofana retaliation is itself cancelled by another Tofana protection, consuming one elixir at each link.
+- **Tofana retaliation**: An immediate counter-kill attempt against the attacker. Non-lethal Saint shots do not trigger it. It is a normal, non-forced Wathe kill attributed to the protected holder.
+- **Tofana chain**: A finite sequence in which Tofana retaliation is itself cancelled by another Tofana protection, consuming one elixir at each link. A return hit on a player whose death is still being resolved waits until the end of the server tick, outside the original attack.
 - **Holder**: Any player carrying Tofana Elixir in their main inventory, hotbar, or offhand. Tofana protection is not restricted by role.
 
 ## Verification

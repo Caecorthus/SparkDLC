@@ -6,6 +6,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.rivalblades;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -21,6 +22,7 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -120,6 +122,9 @@ public final class RivalDuelWorldComponent implements AutoSyncedComponent, Serve
 
     private final World world;
     private final Map<UUID, Duellist> table = new LinkedHashMap<>();
+    // Server only, by projectile UUID until round end: even the crow pass after discard needs the original pair.
+    // 仅服务端，按投射物 UUID 保留到本局结束：移除手雷后的化鸦判定仍需投掷时的配对。
+    private final Map<UUID, Duellist> grenadeDuels = new HashMap<>();
 
     public RivalDuelWorldComponent(World world) {
         this.world = world;
@@ -198,7 +203,19 @@ public final class RivalDuelWorldComponent implements AutoSyncedComponent, Serve
         return table.isEmpty();
     }
 
+    /** Server: a grenade keeps the pair it was thrown in, even after victory. / 服务端：手雷在胜出后仍沿用投掷时的配对。 */
+    public static @Nullable Duellist grenadeDuel(Entity grenade) {
+        return KEY.get(grenade.getWorld()).grenadeDuels.get(grenade.getUuid());
+    }
+
     // ---- Server writes / 服务端写入 ----
+
+    void recordGrenade(UUID grenade, @Nullable UUID thrower) {
+        Duellist row = get(thrower);
+        if (row != null && row.dueling()) {
+            grenadeDuels.putIfAbsent(grenade, row);
+        }
+    }
 
     /** Server only: adds or replaces a row; the caller syncs. / 仅服务端：添加或替换一行；由调用方同步。 */
     public void put(Duellist row) {
@@ -212,6 +229,7 @@ public final class RivalDuelWorldComponent implements AutoSyncedComponent, Serve
 
     /** Server only: empties the table and syncs a change. / 仅服务端：清空表格，有变化时同步。 */
     public void clear() {
+        grenadeDuels.clear();
         if (!table.isEmpty()) {
             table.clear();
             sync();

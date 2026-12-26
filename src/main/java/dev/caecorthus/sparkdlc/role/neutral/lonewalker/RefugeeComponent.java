@@ -87,6 +87,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     private int lastTime;
     /** Every player alive when the Moment opened, the rewind target. / 时刻开启时所有存活玩家，回溯目标。 */
     private final Map<UUID, PlayerStatsBeforeRefugee> snapshots = new LinkedHashMap<>();
+    private final LoneWalkerWorldSnapshot worldSnapshot = new LoneWalkerWorldSnapshot();
     /** The last Lone Walker died: rewind on the next tick, outside the kill. / 最后一名孤行者已死：下一 tick 在击杀之外回溯。 */
     private boolean rewindPending;
     private boolean passengerVictoryPending;
@@ -478,6 +479,10 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         return lastTime;
     }
 
+    LoneWalkerWorldSnapshot worldSnapshot() {
+        return worldSnapshot;
+    }
+
     Map<UUID, PlayerStatsBeforeRefugee> snapshots() {
         return Map.copyOf(snapshots);
     }
@@ -516,6 +521,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         momentEndTick = -1L;
         loneWalkers.clear();
         snapshots.clear();
+        worldSnapshot.clear();
         watchers = Set.of();
         momentDeaths.clear();
         rewindPending = false;
@@ -537,6 +543,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         momentEndTick = -1L;
         loneWalkers.clear();
         snapshots.clear();
+        worldSnapshot.clear();
         watchers = Set.of();
         momentDeaths.clear();
         rewindPending = false;

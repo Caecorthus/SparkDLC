@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.mixin.item.tofana;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.item.tofana.TofanaProtectionService;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
@@ -35,11 +36,13 @@ public abstract class GameFunctionsTofanaProtectionMixin {
             boolean force,
             CallbackInfo ci
     ) {
-        if (SparkTraitsApi.isLastEscapeActive(victim)) {
+        // The Saint's root and glow run one instruction later, including on a replayed shot.
+        // 圣徒的禁锢和发光在下一条指令处理，重放的枪击也一样。
+        if (SparkTraitsApi.isLastEscapeActive(victim) || SaintGunShotService.isNonLethalShot(victim, killer, deathReason)) {
             return;
         }
-        // Consume and enqueue even when the blade will kill the holder; retaliation has its own death reason.
-        // 即使剑将杀死持有者，仍消耗并入队；反杀使用独立死因。
+        // Consume and retaliate even when the blade will kill the holder; retaliation has its own death reason.
+        // 即使剑将杀死持有者，仍消耗并反噬；反杀使用独立死因。
         if (CeremonialSwordProtectionPolicy.cancelsDeath(
                 TofanaProtectionService.protect(victim, killer, force), deathReason)) {
             ci.cancel();

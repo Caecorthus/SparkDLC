@@ -175,14 +175,13 @@ final class SparkRoleItemScenes {
      * CeremonialSwordProtectionPolicy, WitchMaidenShopService; Wathe GunShootPayload, GameFunctions.killPlayer): the
      * Witch Maiden's shop sells one for 200; it works from anywhere in the inventory and is not hidden in hand. When
      * another living participant's non-forced kill of the holder gets past every earlier protection (shields, psycho
-     * armour), one elixir is used up and the death is cancelled; at the end of the next server tick the killer is
-     * normally killed (an ordinary kill with the elixir's own death reason, credited to the holder, so the killer's own
-     * shield, armour or elixir can still stop it; skipped if the killer is dead or gone by then). Forced kills ignore
-     * it; the Ceremonial Sword uses it up and is still avenged, but the holder dies too. A dead player's revolver
-     * drops.
+     * armour), one elixir is used up and the death is cancelled; retaliation is immediate (an ordinary kill with the
+     * elixir's own death reason, credited to the holder, so the killer's own shield, armour or elixir can still stop it).
+     * Forced kills and non-lethal Saint shots ignore it; the Ceremonial Sword uses it up and is still avenged, but the
+     * holder dies too. A dead player's revolver drops.
      * 托法娜仙液：巫女商店 200 金币一瓶；放在背包任何位置都生效，手持不隐藏。其他存活参与者对持有者的非强制击杀越过了所
-     * 有更早的保护（护盾、疯魔护甲）时，用掉一瓶并取消这次死亡；下一个服务端 tick 结束时凶手一般被杀（普通击杀，死因是
-     * 仙液反噬，记在持有者名下，所以凶手自己的护盾、护甲或仙液仍可能挡下；凶手届时已死或离开则不执行）。强制击杀不受影
+     * 有更早的保护（护盾、疯魔护甲）时，用掉一瓶并取消这次死亡；立即反杀凶手（普通击杀，死因是
+     * 仙液反噬，记在持有者名下，凶手的护盾、护甲或仙液仍可能挡下）。强制击杀和圣徒的非致命枪击不受影
      * 响；仪礼剑照样用掉仙液、照样被反杀，但持有者也会死。死者的左轮会掉落。
      */
     private static void tofanaElixir(SceneBuilder scene, SceneBuildingUtil util) {

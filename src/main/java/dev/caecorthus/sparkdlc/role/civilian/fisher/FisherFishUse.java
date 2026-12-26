@@ -66,12 +66,14 @@ public final class FisherFishUse {
         }
     }
 
+    /** Only setMood knows the holder's ceiling (1.0 is just 80% with Steady).
+     *  由 setMood 按持有者的上限封顶；有沉稳时 1.0 只相当于 80%。 */
     static float moodAfter(FisherFishKind kind, float mood) {
         return switch (kind) {
-            case SALMON -> Math.min(1f, mood + FisherRules.SALMON_MOOD);
-            case COD -> Math.min(1f, mood + FisherRules.COD_MOOD);
-            case CLOWNFISH -> Math.min(1f, mood + FisherRules.CLOWNFISH_MOOD);
-            case GOLDFISH -> Math.min(1f, mood + FisherRules.GOLDFISH_MOOD);
+            case SALMON -> mood + FisherRules.SALMON_MOOD;
+            case COD -> mood + FisherRules.COD_MOOD;
+            case CLOWNFISH -> mood + FisherRules.CLOWNFISH_MOOD;
+            case GOLDFISH -> mood + FisherRules.GOLDFISH_MOOD;
             case GLIMMERFISH -> FisherRules.GLIMMERFISH_MOOD;
         };
     }

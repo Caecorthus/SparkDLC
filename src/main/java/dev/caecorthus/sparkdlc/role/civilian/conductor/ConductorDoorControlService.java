@@ -223,7 +223,7 @@ public final class ConductorDoorControlService {
      * 游玩区内已加载区块里的每一扇 Wathe 门，按下半格计：房门与钢制车厢门，双开门的每一扇各算一扇。Wathe 没有门的列表；扫描方式与
      * 派对狂的房间索引相同。
      */
-    static List<SmallDoorBlockEntity> doors(ServerWorld world) {
+    public static List<SmallDoorBlockEntity> doors(ServerWorld world) {
         Box area = MapVariablesWorldComponent.KEY.get(world).getPlayArea();
         List<SmallDoorBlockEntity> doors = new ArrayList<>();
         int minChunkX = ChunkSectionPos.getSectionCoord(area.minX);

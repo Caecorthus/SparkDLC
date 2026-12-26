@@ -1,9 +1,12 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianBerserkService;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherCatchPity;
+import dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopAbilityComponent;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
+import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerLoadoutService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -53,13 +56,15 @@ import java.util.Set;
  * @param components   the NBT of every rewound player component, by key / 每个回溯的玩家组件的 NBT，按键存放
  * @param fisherDryCasts the Angler bait pity count, kept outside components: a rewind that gives back the bait gives
  *                     back the count / 钓鱼保底计数，不在组件中：回溯退回鱼饵时也退回计数
+ * @param corruptCopTasks runtime-only task progress toward keyed sight / 仅在运行时记录的黑警透视解锁进度
  */
 public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<ItemStack> inventory, int money,
                                        float mood, float health, int foodLevel, List<StatusEffectInstance> effects,
                                        @Nullable Role role, List<Identifier> activeTraits,
                                        List<Identifier> revealedTraits,
                                        SparkTraitsApi.LastStandSnapshot lastStand,
-                                       Map<ComponentKey<?>, NbtCompound> components, int fisherDryCasts) {
+                                       Map<ComponentKey<?>, NbtCompound> components, int fisherDryCasts,
+                                       int corruptCopTasks) {
 
     /**
      * Whether a player component is rewound by replaying its NBT. Two are left out on purpose:
@@ -86,7 +91,7 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
      */
     public PlayerStatsBeforeRefugee standingAt(Vec3d pos, float yaw, float pitch) {
         return new PlayerStatsBeforeRefugee(pos, yaw, pitch, inventory, money, mood, health, foodLevel, effects, role,
-                activeTraits, revealedTraits, lastStand, components, fisherDryCasts);
+                activeTraits, revealedTraits, lastStand, components, fisherDryCasts, corruptCopTasks);
     }
 
     /** Capture one living player. / 拍下一名存活玩家的状态。 */
@@ -133,7 +138,8 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
                 List.copyOf(SparkTraitsApi.getRevealedTraitIds(player)),
                 SparkTraitsApi.captureLastStand(player),
                 components,
-                FisherCatchPity.dryCasts(player.getUuid()));
+                FisherCatchPity.dryCasts(player.getUuid()),
+                CorruptCopAbilityComponent.KEY.get(player).completedTasks());
     }
 
     /**
@@ -192,7 +198,10 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
         for (StatusEffectInstance effect : effects) {
             player.addStatusEffect(new StatusEffectInstance(effect));
         }
+        BarbarianBerserkService.resume(player);
+        CorruptCopAbilityComponent.KEY.get(player).restoreTaskProgress(corruptCopTasks);
         SpecterSecondSkillComponent.KEY.get(player).reconcileAfterRewind();
+        TimeStealerLoadoutService.reconcileAfterRewind(player);
         player.setHealth(Math.max(1.0F, Math.min(player.getMaxHealth(), health)));
         player.getHungerManager().setFoodLevel(foodLevel);
         FisherCatchPity.restore(player.getUuid(), fisherDryCasts);

@@ -420,10 +420,10 @@ public final class SackGhostCountersGameTest implements FabricGameTest {
 
     /**
      * Owner 2026-12-09: "巫女的涎液可以反噬". A soul devour of a holder of the elixir is taken back and comes back on the
-     * ghost two ticks later: outside the realm the substitute death answers it (the shade), and the retaliation is no
+     * ghost immediately: outside the realm the substitute death answers it (the shade), and the retaliation is no
      * attack, so the shade does not void a second one. In the realm ghost form the substitute death does not answer:
      * the ghost dies with it charged.
-     * 所有者 2026-12-09：巫女的涎液可以反噬。对仙液持有者的魂噬被撤回，并在两刻之后反噬布袋鬼：在里世界之外由替死接下（化为鬼影），
+     * 所有者 2026-12-09：巫女的涎液可以反噬。对仙液持有者的魂噬被撤回，并立即反噬布袋鬼：在里世界之外由替死接下（化为鬼影），
      * 而反噬不是攻击，因此鬼影挡不住第二次反噬。里世界鬼形态下替死不作答：即使替死已充能，布袋鬼也会死。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -441,9 +441,6 @@ public final class SackGhostCountersGameTest implements FabricGameTest {
                 check(attack(ghost, holder) == ActionResult.SUCCESS, "the devour takes the click" + mode);
                 check(GameFunctions.isPlayerPlayingAndAlive(holder) && count(holder, SparkDlcItems.tofanaElixir()) == 0,
                         "the elixir takes the devour back and is spent" + mode);
-                check(GameFunctions.isPlayerPlayingAndAlive(ghost) && !SackGhostEscape.inShade(ghost),
-                        "the retaliation waits for its tick" + mode);
-                drainRetaliations();
                 SackGhostComponent state = SackGhostComponent.KEY.get(ghost);
                 check(GameFunctions.isPlayerPlayingAndAlive(ghost) && SackGhostEscape.inShade(ghost)
                                 && state.escapeCooldown() == SackGhostRules.ESCAPE_COOLDOWN_TICKS,
@@ -451,7 +448,6 @@ public final class SackGhostCountersGameTest implements FabricGameTest {
 
                 holder.getInventory().setStack(4, new ItemStack(SparkDlcItems.tofanaElixir()));
                 check(TofanaProtectionService.protect(holder, ghost, false), "a second elixir answers a second kill");
-                drainRetaliations();
                 DeathCause cause = DeathCause.last(ghost);
                 check(stage.game.isPlayerDead(ghost.getUuid()) && cause != null
                                 && TofanaRules.DEATH_REASON_ID.equals(cause.rawReason()),
@@ -465,7 +461,6 @@ public final class SackGhostCountersGameTest implements FabricGameTest {
                 ServerPlayerEntity second = stage.join("tf_second" + tag(pool), WatheRoles.CIVILIAN, 2.0, 2.0);
                 second.getInventory().setStack(0, new ItemStack(SparkDlcItems.tofanaElixir()));
                 check(TofanaProtectionService.protect(second, realmGhost, false), "the elixir answers the realm ghost's kill");
-                drainRetaliations();
                 DeathCause realmCause = DeathCause.last(realmGhost);
                 check(stage.game.isPlayerDead(realmGhost.getUuid()) && !SackGhostForms.intangible(realmGhost)
                                 && !SackGhostRealmService.isOpen(realmGhost) && realmCause != null
@@ -935,12 +930,6 @@ public final class SackGhostCountersGameTest implements FabricGameTest {
         attacker.getItemCooldownManager().remove(WatheItems.KNIFE);
         aim(attacker, new Vec3d(target.getX(), target.getBodyY(0.6), target.getZ()));
         new KnifeStabPayload.Receiver().receive(new KnifeStabPayload(target.getId()), new Sender(attacker));
-    }
-
-    /** Runs the two server ticks a queued Tofana retaliation waits. / 执行排队的托法娜反噬所等待的两个服务端刻。 */
-    private static void drainRetaliations() {
-        invokeStatic(TofanaProtectionService.class, "drainRetaliations", new Class<?>[0]);
-        invokeStatic(TofanaProtectionService.class, "drainRetaliations", new Class<?>[0]);
     }
 
     /** The realm service's own end-of-tick sweep. / 里世界服务自己的刻末巡查。 */

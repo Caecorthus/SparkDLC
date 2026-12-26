@@ -174,7 +174,8 @@
       "dev.caecorthus.sparkdlc.replay.ReplayMapVoteGameTest",
       "dev.caecorthus.sparkdlc.gametest.AssassinGuessGameTest",
       "dev.caecorthus.sparkdlc.gametest.SniperProneGameTest",
-      "dev.caecorthus.sparkdlc.gametest.BartenderGameTest"
+      "dev.caecorthus.sparkdlc.gametest.BartenderGameTest",
+      "dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

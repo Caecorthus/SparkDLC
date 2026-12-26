@@ -5,7 +5,10 @@ import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decree;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decrees;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostVictimComponent;
 import dev.caecorthus.sparkdlc.util.RoundParticipants;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -125,13 +128,7 @@ public final class TimeStealerTargeting {
 
     /** Every Gift Watch use condition except {@code GiftReadyAt}. / 除 {@code GiftReadyAt} 外的全部赠时怀表使用条件。 */
     static boolean canUseGiftWhenReady(ServerPlayerEntity user, ItemStack watch) {
-        GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
-        return usable(
-                game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
-                () -> GameFunctions.isPlayerPlayingAndAlive(user) && !user.isSpectator(),
-                () -> NoellesSilenceBridge.isSilenced(user),
-                () -> SparkTraitsApi.isRoleSkillBlocked(user),
-                () -> SparkTraitsApi.blocksWeaponAction(user, watch));
+        return canUseWhenReady(user, watch);
     }
 
     /** Authoritative cooldown gate: world time has reached {@code ClockReadyAt}. / 权威冷却判定：世界时间已到 {@code ClockReadyAt}。 */
@@ -150,7 +147,10 @@ public final class TimeStealerTargeting {
                 game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
                 () -> GameFunctions.isPlayerPlayingAndAlive(user) && !user.isSpectator(),
                 () -> NoellesSilenceBridge.isSilenced(user),
-                () -> SparkTraitsApi.isRoleSkillBlocked(user),
+                // Both watches are items, not skills locked by the Moment. Keep personal restrictions.
+                // 两块怀表都是物品，不受孤行者时刻的技能封锁；个人受到的限制仍然有效。
+                () -> SackGhostVictimComponent.KEY.get(user).suppressTicks() > 0
+                        || Decrees.isRestricted(user, Decree.SKILL),
                 () -> SparkTraitsApi.blocksWeaponAction(user, clock));
     }
 

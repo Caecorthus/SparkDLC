@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.item.grenade;
 
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Duellist;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.Entity;
@@ -65,18 +67,29 @@ public final class GrenadeBlastService {
         return filterVictims(candidates, origin, radius, new SnapshotOnDemand(world, grenade, origin, radius));
     }
 
+    // The first death can end the duel inside Wathe's loop. Keep self-hits and the original rival only.
+    // Wathe 循环中的首个死亡就可能结束决斗。投掷时正在决斗的手雷只能命中自己和当时的宿敌。
+    private static List<ServerPlayerEntity> duelTargets(Entity grenade, List<ServerPlayerEntity> candidates) {
+        Duellist duel = RivalDuelWorldComponent.grenadeDuel(grenade);
+        if (duel == null) {
+            return candidates;
+        }
+        return candidates.stream().filter(player -> player.getUuid().equals(duel.id())
+                || player.getUuid().equals(duel.rival())).toList();
+    }
+
     /**
      * The player victims of one sphere blast around the centre of {@code grenade}'s box, of the blast's own
      * {@code candidates} ({@link BlastVictims}). No candidate on the body-health pool
-     * ({@code Attacks.landsOnPool}: health mode off, or nobody of them in a running round): exactly
-     * {@link #filterVictims} of the whole list, by the same call. Otherwise the candidates the pool does not cover
+     * ({@code Attacks.landsOnPool}: health mode off, or nobody of them in a running round): {@link #filterVictims}
+     * of the whole list, then the throw-time duel restriction. Otherwise the candidates the pool does not cover
      * still go through {@link #filterVictims}, and the ones it covers are judged by the blast's rays instead
      * ({@link BlastRayGeometry}, reach {@code radius}, the length of a ray as its measure): their bodies, and only
      * theirs, stop and receive rays. A covered candidate in a Last Escape window is left out altogether, neither
      * struck nor in the way, as a knife stab is refused on one. One block snapshot serves both rules.
      * 以 {@code grenade} 碰撞箱中心为爆心的一次球形爆炸在其自身 {@code candidates} 中的玩家受害者（{@link BlastVictims}）。没有任何
      * 候选者在部位血量池上时（{@code Attacks.landsOnPool}：血量模式关闭，或他们都不在进行中的对局里）：就是对整个列表的
-     * {@link #filterVictims}，走同一个调用。否则血量池未覆盖的候选者仍走 {@link #filterVictims}，被覆盖的候选者改由爆炸的射线
+     * {@link #filterVictims}，再按投掷时的决斗配对筛选。否则血量池未覆盖的候选者仍走 {@link #filterVictims}，被覆盖的候选者改由爆炸的射线
      * 判定（{@link BlastRayGeometry}，射程为 {@code radius}，以射线长度为量值）：只有他们的身体会挡住并承受射线。处于脱险窗口
      * 的被覆盖候选者完全不参与，既不被击中也不挡路，正如小刀的刺击会被其拒绝。两条规则共用一份方块快照。
      */
@@ -84,8 +97,8 @@ public final class GrenadeBlastService {
                                        double radius) {
         List<ServerPlayerEntity> covered = candidates.stream().filter(Attacks::landsOnPool).toList();
         if (covered.isEmpty()) {
-            return new BlastVictims(filterVictims(world, grenade, candidates, radius), BlastBodyRays.NONE,
-                    grenade.getBoundingBox().getCenter());
+            return new BlastVictims(duelTargets(grenade, filterVictims(world, grenade, candidates, radius)),
+                    BlastBodyRays.NONE, grenade.getBoundingBox().getCenter());
         }
         Vec3d center = grenade.getBoundingBox().getCenter();
         Point origin = new Point(center.x, center.y, center.z);
@@ -95,22 +108,23 @@ public final class GrenadeBlastService {
         BlastBodyRays rays = BlastBodyRays.cast(
                 covered.stream().filter(body -> !SparkTraitsApi.isLastEscapeActive(body)).toList(), origin, space,
                 radius, BlastRayGeometry.Metric.SPHERE);
-        return new BlastVictims(candidates.stream()
-                .filter(candidate -> rays.on(candidate) != null || outright.contains(candidate)).toList(), rays,
-                center);
+        List<ServerPlayerEntity> hits = candidates.stream()
+                .filter(candidate -> rays.on(candidate) != null || outright.contains(candidate)).toList();
+        return new BlastVictims(duelTargets(grenade, hits), rays, center);
     }
 
     /**
      * {@link #victims} for a blast whose kill loop belongs to other code (the Wathe grenade: Wathe's loop, which
      * other features wrap). {@code original} is that loop's own list of players; the bodies the pool covers are read
      * from the world (alive and in survival or adventure, the blast's own liveness test), because a ray can strike
-     * a body whose feet the loop's list left out. No such body in the world: exactly {@link #filterVictims} of
-     * {@code original}. Otherwise the rays land here, as one hit by {@code killer} with {@code deathReason} at
-     * {@code damagePerRay} vanilla points per ray, and the players returned are the ones the loop still has to
+     * a body whose feet the loop's list left out. No such body in the world: {@link #filterVictims} of
+     * {@code original}, restricted to the original duel if any. Otherwise the rays land here, as one hit by
+     * {@code killer} with {@code deathReason} at {@code damagePerRay} vanilla points per ray, and the players
+     * returned are the ones the loop still has to
      * kill ({@link BlastVictims#settleAhead}): a survivor is not among them.
      * 供击杀循环属于其他代码的爆炸使用的 {@link #victims}（Wathe 手雷：循环属于 Wathe，并被其他功能包装）。{@code original} 是该
      * 循环自己的玩家列表；血量池覆盖的身体则从世界中读取（存活且处于生存或冒险模式，即爆炸自身的存活判定），因为射线可能击中脚
-     * 不在该列表范围内的身体。世界中没有这样的身体时：就是对 {@code original} 的 {@link #filterVictims}。否则射线在这里落下，
+     * 不在该列表范围内的身体。没有这样的身体时：对 {@code original} 做 {@link #filterVictims}，再按投掷时的决斗配对筛选。否则射线在这里落下，
      * 作为由 {@code killer} 以 {@code deathReason} 负责的一击，每条 {@code damagePerRay} 点原版伤害；返回的是仍须由该循环击杀的
      * 玩家（{@link BlastVictims#settleAhead}）：幸存者不在其中。
      */
@@ -122,7 +136,7 @@ public final class GrenadeBlastService {
         List<ServerPlayerEntity> covered = world.getPlayers(player ->
                 GameFunctions.isPlayerAliveAndSurvival(player) && Attacks.landsOnPool(player));
         if (covered.isEmpty()) {
-            return filterVictims(world, grenade, original, radius);
+            return duelTargets(grenade, filterVictims(world, grenade, original, radius));
         }
         List<ServerPlayerEntity> candidates = world.getPlayers(player ->
                 original.contains(player) || covered.contains(player));

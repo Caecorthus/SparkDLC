@@ -349,6 +349,35 @@ public final class ImmunityParityGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void tofanaOnAnExpiredPardonLetsTheAttackerAnswerTheCounterKill(TestContext context) {
+        Round round = new Round(context, "held_tofana");
+        Map<UUID, ServerPlayerEntity> online = onlinePlayers(round.world);
+        try {
+            online.put(round.attacker.getUuid(), round.attacker);
+            round.begin(false, SparkDlcRoles.saint(), SparkDlcRoles.ferryman());
+            FerrymanPlayerComponent charon = FerrymanPlayerComponent.KEY.get(round.victim);
+            FerrymanPlayerComponent saint = FerrymanPlayerComponent.KEY.get(round.attacker);
+            charon.setCooldown(0);
+            saint.setCooldown(0);
+            PlayerShopComponent.KEY.get(round.attacker).setBalance(75);
+            round.victim.getInventory().setStack(4, SparkDlcItems.tofanaElixir().getDefaultStack());
+            Attacks.strike(round.knife(round.victim, 20.0F), round.kill(round.victim));
+            check(charon.isPardoning() && round.victim.getInventory().count(SparkDlcItems.tofanaElixir()) == 1,
+                    "a held kill has not spent the elixir yet");
+            expireWindow(round.victim, charon);
+            check(GameFunctions.isPlayerPlayingAndAlive(round.victim)
+                            && round.victim.getInventory().count(SparkDlcItems.tofanaElixir()) == 0,
+                    "the Saint's knife, unlike her bullet, triggers Tofana on replay");
+            check(saint.isPardoning() && FerrymanPardonService.onPress(round.attacker),
+                    "the retaliation is a new kill the Saint can refuse immediately");
+        } finally {
+            online.remove(round.attacker.getUuid());
+            round.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void saintPaysOnlyForAnAvailablePress(TestContext context) {
         Round round = new Round(context, "saint_press");
         try {

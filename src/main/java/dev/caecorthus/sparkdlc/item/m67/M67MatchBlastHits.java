@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDamageRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPuppetHits;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.minecraft.entity.Entity;
@@ -87,9 +88,11 @@ public final class M67MatchBlastHits {
         // Magician seam: the same match blast ends puppets in the M67's own kill radius.
         // 魔术师接缝：同一次对局爆炸按 M67 自身的击杀半径结束皮套。
         MagicianPuppetHits.onM67Blast(world, entity.getBoundingBox().getCenter(), thrower);
-        // Raven Form seam: the same blast kills the owner of every crow in the M67 kill sphere.
-        // 化鸦接缝：同一次爆炸处死 M67 击杀球内每只乌鸦的主人。
-        BlackRavenCrowHits.onM67Blast(world, entity.getBoundingBox().getCenter(), thrower);
+        // Raven Form kills the owner, who is outside the thrower's duel even after its last hit.
+        // 化鸦会击杀乌鸦的主人，决斗的最后一击结算后也不能波及这名旁人。
+        if (RivalDuelWorldComponent.grenadeDuel(grenade) == null) {
+            BlackRavenCrowHits.onM67Blast(world, entity.getBoundingBox().getCenter(), thrower);
+        }
     }
 
     /**

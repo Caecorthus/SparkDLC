@@ -118,6 +118,7 @@ public final class LoneWalkerMomentManager {
             }
             GameTimeComponent clock = GameTimeComponent.KEY.get(world);
             int before = clock.getTime();
+            component.worldSnapshot().capture(world);
             component.startMoment(now, before, captured);
             clock.setTime(before + LoneWalkerMomentRules.CLOCK_BONUS_TICKS);
         }
@@ -413,6 +414,7 @@ public final class LoneWalkerMomentManager {
         boolean finalMomentAtStart = component.finalMomentAtStart();
         int teamPurse = component.teamPurseAtStart();
         int copTrack = component.copTrackAtStart();
+        component.worldSnapshot().restore(world);
         component.endMoment();
         // Before anybody is put back: a watcher who is not restored below (offline snapshot, a failed restore) must
         // not stay on the dead Lone Walker's view. / 放回任何人之前：下面没有被恢复的观看者（快照离线、恢复失败）不能留在已死孤行者的视角上。

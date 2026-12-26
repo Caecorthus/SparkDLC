@@ -76,11 +76,10 @@ public final class FerrymanPardonService {
     private static final String FEIGN_KEY = "message.sparkdlc.ferryman.gaze.feign";
     private static final String MARKED_KEY = "message.sparkdlc.ferryman.gaze.marked";
     /**
-     * Re-entrancy guard: the replay must reach Wathe's own kill path without our HEAD guard holding it again.
-     * Server thread only.
-     * 重入保护：重放必须能进入 Wathe 自己的击杀流程，而不能被本 HEAD 守卫再次扣住。仅服务端线程。
+     * Only the replay's own victim has already had a window. A counter-kill on the attacker can open its own.
+     * 仅重放的受害者已获得过窗口。对攻击者的反杀仍可开启自己的窗口。仅服务端线程。
      */
-    private static boolean replayingDeath;
+    private static @Nullable ServerPlayerEntity replayingVictim;
     /**
      * The {@code spawnBody} of the classic kill call whose hook asks the rule right now ({@link #heldWith}); true
      * (Wathe's default, a pool hit's kill) otherwise. Server thread only.
@@ -124,7 +123,7 @@ public final class FerrymanPardonService {
         // A restart drops every window; the death it held is not owed after a server stop.
         // 重启丢弃所有窗口：服务器停止后不再追讨它扣住的那次死亡。
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
-            replayingDeath = false;
+            replayingVictim = null;
             HELD.clear();
         });
     }
@@ -178,7 +177,7 @@ public final class FerrymanPardonService {
         ServerPlayerEntity victim = attack.victim();
         ServerPlayerEntity killer = attack.killer();
         Identifier deathReason = attack.deathReason();
-        if (victim == null || replayingDeath || attack.forced() || killer == null) {
+        if (victim == null || attack.forced() || killer == null) {
             return false;
         }
         Role role = GameWorldComponent.KEY.get(victim.getServerWorld()).getRole(victim);
@@ -194,7 +193,7 @@ public final class FerrymanPardonService {
         // 起一击就是一次攻击，规则保持不变。
         boolean terminal = SparkTraitsApi.isTerminalDeathReason(deathReason)
                 || SaviorRules.isTerminalKill(deathReason);
-        if (!FerrymanRules.mayHoldKill(replayingDeath, false, terminal, true, killer == victim, deathReason)) {
+        if (!FerrymanRules.mayHoldKill(victim == replayingVictim, false, terminal, true, killer == victim, deathReason)) {
             return false;
         }
         boolean saint = SaintRules.isSaint(role);
@@ -242,7 +241,7 @@ public final class FerrymanPardonService {
      * 击杀先前已经未被弹开地通过了它更早的钩子（优先级 1050），因此重放是同一次攻击，而不是新的掷骰。仅限服务端线程。
      */
     public static boolean isReplayingHeldKill() {
-        return replayingDeath;
+        return replayingVictim != null;
     }
 
     /** A failing feign never cancels the kill silently: it falls back to the pardon. / 假死出错绝不会静默取消击杀：改走宽恕。 */
@@ -306,7 +305,7 @@ public final class FerrymanPardonService {
         // The original kill was never forced (forced kills are not held), so neither is its replay.
         // 原击杀从不是强制的（强制击杀不会被扣住），重放因此也不强制。
         Runnable kill = () -> GameFunctions.killPlayer(victim, spawnBody, killer, replayReason, false);
-        replayingDeath = true;
+        replayingVictim = victim;
         try {
             // The held attack again, in either damage mode an ordinary kill call: the immunities up to the pardon
             // answered it when it was made and stand down; the later immunities and every shield answer it now
@@ -318,7 +317,7 @@ public final class FerrymanPardonService {
                 kill.run();
             }
         } finally {
-            replayingDeath = false;
+            replayingVictim = null;
         }
         if (revolverPenalty != null && !GameFunctions.isPlayerPlayingAndAlive(victim)) {
             revolverPenalty.run();

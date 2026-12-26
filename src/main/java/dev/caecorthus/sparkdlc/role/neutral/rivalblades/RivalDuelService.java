@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
 import dev.caecorthus.sparkdlc.event.ServerRoundStart;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
@@ -17,13 +18,13 @@ import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeAreas;
+import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeEntity;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Choice;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Duellist;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Phase;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.util.MomentTitle;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.doctor4t.wathe.api.Role;
@@ -34,12 +35,16 @@ import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
+import dev.doctor4t.wathe.entity.GrenadeEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.util.ShopUtils;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.projectile.ProjectileEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -49,6 +54,7 @@ import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -111,6 +117,7 @@ public final class RivalDuelService {
         BodyPoolCoverage.register(DUEL_POOL_ID, RivalDuelWorldComponent::isDueling);
         BodyConditions.registerExemption(DUEL_POOL_ID, RivalDuelWorldComponent::isDueling);
         SparkFactionApi.registerPlayerAffectPolicy((actor, target, action, game) -> canAffect(actor, target));
+        ServerEntityEvents.ENTITY_LOAD.register(RivalDuelService::onGrenadeThrown);
         BodyDamageService.registerWoundListener((hit, lost) -> {
             if (hit.killer() != null && RivalDuelWorldComponent.isDuelPair(hit.killer(), hit.victim())) {
                 markCombat(hit.killer(), hit.victim());
@@ -144,6 +151,9 @@ public final class RivalDuelService {
                     && GameWorldComponent.KEY.get(serverPlayer.getWorld()).getGameStatus()
                     == GameWorldComponent.GameStatus.ACTIVE
                     && RivalDuelWorldComponent.entry(serverPlayer) == null) {
+                if (hasBodyTrait(serverPlayer)) {
+                    revalidateTraits(serverPlayer);
+                }
                 ORPHANS.putIfAbsent(serverPlayer.getUuid(), serverPlayer.getWorld().getTime());
             }
         });
@@ -154,6 +164,17 @@ public final class RivalDuelService {
             }
             ORPHANS.remove(player.getUuid());
         });
+    }
+
+    // Wathe and area grenades spawn with their owner; a drone's M67 conceals its thrower.
+    // Wathe 手雷和区域手雷生成时已设置主人，无人机投下的 M67 则隐藏投掷者。
+    private static void onGrenadeThrown(Entity entity, ServerWorld world) {
+        if (entity instanceof M67GrenadeEntity m67) {
+            RivalDuelWorldComponent.KEY.get(world).recordGrenade(entity.getUuid(), m67.getThrowerUuid());
+        } else if ((entity instanceof GrenadeEntity || entity instanceof AreaGrenadeEntity)
+                && ((ProjectileEntity) entity).getOwner() instanceof ServerPlayerEntity owner) {
+            RivalDuelWorldComponent.KEY.get(world).recordGrenade(entity.getUuid(), owner.getUuid());
+        }
     }
 
     /**
@@ -207,10 +228,9 @@ public final class RivalDuelService {
             Role current = game.getRole(player);
             if (current == role) {
                 duellists.add(player);
-            } else if (takesPartnerSeat(current) && !SparkTraitsApi.hasActiveTrait(player, TraitIds.CHILDISH)) {
-                // Traits are already committed, and the role-change revalidation below does nothing while STARTING,
-                // so a Childish seat would keep the trait the role excludes: it never becomes the rival.
-                // 此时词条已提交，而下面的换身份复核在 STARTING 期间不起作用，幼稚座位会保留该职业排除的词条：它从不成为宿敌。
+            } else if (takesPartnerSeat(current) && !hasBodyTrait(player)) {
+                // Traits are already committed, but role-change revalidation cannot remove Pig or Childish while STARTING.
+                // 此时词条已提交，但 STARTING 期间换身份复核无法去掉猪或幼稚。
                 plainCivilians.add(player);
             }
         }
@@ -278,10 +298,18 @@ public final class RivalDuelService {
         shop.initializeShop(ShopUtils.getShopEntriesForPlayer(seat));
         shop.sync();
         game.sync();
-        SparkTraitsApi.replaceTraitsIneligibleForCurrentRole(seat, (lost, gained) -> {
-        });
+        revalidateTraits(seat);
         seat.sendMessage(Text.translatable(PARTNER_SEAT_KEY).formatted(Formatting.RED), false);
         return true;
+    }
+
+    private static boolean hasBodyTrait(ServerPlayerEntity player) {
+        return !Collections.disjoint(SparkTraitsApi.getActiveTraitIds(player), RivalBladesFeatureService.BODY_TRAITS);
+    }
+
+    private static void revalidateTraits(ServerPlayerEntity player) {
+        SparkTraitsApi.replaceTraitsIneligibleForCurrentRole(player, (lost, gained) -> {
+        });
     }
 
     /**

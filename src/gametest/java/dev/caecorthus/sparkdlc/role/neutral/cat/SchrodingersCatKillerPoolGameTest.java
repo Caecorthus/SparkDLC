@@ -496,29 +496,36 @@ public final class SchrodingersCatKillerPoolGameTest implements FabricGameTest {
     }
 
     /**
-     * A cat that loses a civilian trait on becoming a killer never draws Last Escape for it (owner 2026-12-15), even
-     * with every other trait switched off.
-     * 猫变为杀手而失去乘客词条时，补抽绝不会给出绝处逢生（所有者 2026-12-15），即使其他词条全部关闭。
+     * A cat that loses a civilian trait on becoming a killer draws neither Last Escape nor Conscience, even when
+     * those are the only two candidates.
+     * 猫变为杀手而失去乘客词条时，即使只剩绝处逢生和善良，补抽也不会给出这两个词条。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "schrodingers_cat_killer_traits", tickLimit = 140)
-    public void aRisenCatNeverDrawsLastEscape(TestContext test) {
+    public void aRisenCatNeverDrawsLastEscapeOrConscience(TestContext test) {
         Round round = new Round(test);
         Actor killer = round.add("st_ninja", SparkDlcRoles.ninja(), -2.0, 0.0);
         round.add("st_civilian", WatheRoles.CIVILIAN, 0.0, 2.0);
         Actor cat = round.add("st_cat", SparkDlcRoles.schrodingersCat(), 2.0, 0.0);
         round.guard(() -> {
+            // Some killers exclude Conscience themselves. / 部分杀手职业本身就排斥善良。
+            for (Role special : specialKillers()) {
+                round.game.setRoleEnabled(special, special == SparkDlcRoles.kidnapper());
+            }
             TraitWorldComponent switches = TraitWorldComponent.KEY.get(round.world);
+            switches.clearRoundState();
             for (Trait trait : TraitRegistry.values()) {
-                switches.setTraitEnabled(trait.id(), trait.id().equals(TraitIds.LAST_ESCAPE));
+                switches.setTraitEnabled(trait.id(), trait.id().equals(TraitIds.LAST_ESCAPE)
+                        || trait.id().equals(TraitIds.CONSCIENCE));
             }
             TraitPlayerComponent.KEY.get(cat).setActiveTraits(List.of(DopamineTrait.ID), TraitAssignmentReason.RANDOM);
             return null;
         });
         round.kill(cat, killer);
         round.finish(RISEN_AFTER, () -> {
-            round.checkRisen(cat);
+            check(round.checkRisen(cat) == SparkDlcRoles.kidnapper(), "the cat took the only free special killer");
             check(!SparkTraitsApi.hasActiveTrait(cat, DopamineTrait.ID), "the killer lost the civilian trait");
             check(!SparkTraitsApi.hasActiveTrait(cat, TraitIds.LAST_ESCAPE), "and did not draw Last Escape for it");
+            check(!SparkTraitsApi.hasActiveTrait(cat, TraitIds.CONSCIENCE), "the replacement cannot change the cat's side");
         });
     }
 

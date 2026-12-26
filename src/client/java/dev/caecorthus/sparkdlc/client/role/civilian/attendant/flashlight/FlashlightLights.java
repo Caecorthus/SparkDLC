@@ -51,6 +51,7 @@ public final class FlashlightLights {
 
     private static final List<TrackedFlashlight> TRACKED = new ArrayList<>(MAX_LIGHTS);
     private static final FlashlightRayCaster CASTER = new FlashlightRayCaster();
+    private static final double[] PLAYER_HIT_INTERVAL = new double[2];
     private static final AbstractClientPlayerEntity[] NEAREST = new AbstractClientPlayerEntity[MAX_LIGHTS];
     private static final double[] NEAREST_DISTANCE_SQ = new double[MAX_LIGHTS];
     private static final TrackedFlashlight[] WANTS_RECAST = new TrackedFlashlight[MAX_LIGHTS];
@@ -150,11 +151,14 @@ public final class FlashlightLights {
         if (world == null) {
             return blockLight;
         }
-        // Bounding-box axis at the frame-interpolated position. / 逐帧插值位置处的碰撞箱中轴。
+        // WorldRenderer#renderEntity interpolates from lastRender, not prev. / 实体绘制从 lastRender 而非 prev 插值。
         Box box = entity.getBoundingBox();
-        double x = (box.minX + box.maxX) * 0.5 + MathHelper.lerp(tickDelta, entity.prevX, entity.getX()) - entity.getX();
-        double minY = box.minY + MathHelper.lerp(tickDelta, entity.prevY, entity.getY()) - entity.getY();
-        double z = (box.minZ + box.maxZ) * 0.5 + MathHelper.lerp(tickDelta, entity.prevZ, entity.getZ()) - entity.getZ();
+        double offsetX = MathHelper.lerp(tickDelta, entity.lastRenderX, entity.getX()) - entity.getX();
+        double offsetY = MathHelper.lerp(tickDelta, entity.lastRenderY, entity.getY()) - entity.getY();
+        double offsetZ = MathHelper.lerp(tickDelta, entity.lastRenderZ, entity.getZ()) - entity.getZ();
+        double x = (box.minX + box.maxX) * 0.5 + offsetX;
+        double minY = box.minY + offsetY;
+        double z = (box.minZ + box.maxZ) * 0.5 + offsetZ;
         double height = box.maxY - box.minY;
         List<FlashlightLight> lights = collect(client, tickDelta);
         int best = blockLight;
@@ -163,6 +167,15 @@ public final class FlashlightLights {
             if (light.ownerEntityId() == entity.getId()) {
                 best = Math.max(best, FlashlightBeamRules.HOLDER_BLOCK_LIGHT);
                 continue;
+            }
+            if (entity instanceof AbstractClientPlayerEntity) {
+                int direct = light.directPlayerLight(box, offsetX, offsetY, offsetZ, PLAYER_HIT_INTERVAL);
+                if (direct > best && reachesPlayerSurface(world, light, PLAYER_HIT_INTERVAL[0])) {
+                    best = direct;
+                    if (best >= 15) {
+                        return best;
+                    }
+                }
             }
             TrackedFlashlight tracked = null;
             for (int sample = 0; sample < ENTITY_SAMPLE_HEIGHTS.length; sample++) {
@@ -185,6 +198,15 @@ public final class FlashlightLights {
             }
         }
         return best;
+    }
+
+    // The hit moves with the aim each frame, so the fixed samples' tick cache cannot answer for it.
+    // 直射命中点逐帧随瞄准移动，不能复用固定采样点的 tick 缓存。
+    private static boolean reachesPlayerSurface(ClientWorld world, FlashlightLight light, double distance) {
+        Vec3d from = light.origin();
+        Vec3d dir = light.direction();
+        return !CASTER.isSegmentBlocked(world, from.x, from.y, from.z,
+                from.x + dir.x * distance, from.y + dir.y * distance, from.z + dir.z * distance);
     }
 
     /**

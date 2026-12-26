@@ -33,10 +33,10 @@ public final class SchrodingersCatRules {
     public static final Identifier TRANSFORM_CAUSE = SparkDLC.id("schrodingers_cat_transform");
 
     /**
-     * Traits the new role's replacement draw never gives: the cat has already survived a death once (owner 2026-12-15).
-     * 换身份后的补抽绝不会给出的词条：猫已经逃过一次死亡（所有者 2026-12-15）。
+     * The cat already escaped death (owner 2026-12-15); a killer redraw must not flip it back to the civilian side.
+     * 猫已经逃过一次死亡（所有者 2026-12-15）；转为杀手时，补抽不能再让它倒向好人阵营。
      */
-    static final Set<Identifier> NEVER_DRAWN_TRAITS = Set.of(TraitIds.LAST_ESCAPE);
+    static final Set<Identifier> NEVER_DRAWN_TRAITS = Set.of(TraitIds.LAST_ESCAPE, TraitIds.CONSCIENCE);
 
     /**
      * Deaths that kill the cat outright even with a killer: falling off the train (shoved or not) and the NoellesRoles

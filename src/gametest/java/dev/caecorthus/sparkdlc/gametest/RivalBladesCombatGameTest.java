@@ -25,9 +25,12 @@ import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
+import dev.doctor4t.wathe.entity.GrenadeEntity;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheEntities;
+import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
@@ -350,6 +353,49 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /** Only a grenade thrown after victory can hit a bystander. / 只有胜出后才投出的手雷能伤及旁人。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aGrenadeInFlightStaysInsideTheDuelAfterVictory(TestContext context) {
+        Stage stage = new Stage(context, "rbc_blast");
+        try {
+            ServerPlayerEntity bystander = newPlayer(stage.world, "rbc_blast_o");
+            bystander.setPosition(stage.feet.add(0.0, 0.0, 5.0));
+            stage.cast.add(bystander);
+            stage.attacker.setPosition(stage.feet.add(-2.0, 0.0, 0.0));
+            stage.begin(false);
+            stage.game.addRole(bystander, WatheRoles.CIVILIAN);
+            GrenadeEntity grenade = throwGrenade(stage.attacker);
+            GameFunctions.killPlayer(stage.victim, true, stage.attacker, SparkDlcDeathReasons.RIVAL_LONGBLADE);
+            check(RivalDuelWorldComponent.phase(stage.attacker) == Phase.WON_PENDING, "the duel ended before impact");
+            detonateAt(grenade, bystander);
+            check(GameFunctions.isPlayerPlayingAndAlive(bystander), "a duel grenade killed a bystander after victory");
+
+            stage.attacker.getItemCooldownManager().remove(WatheItems.GRENADE);
+            detonateAt(throwGrenade(stage.attacker), bystander);
+            check(stage.game.isPlayerDead(bystander.getUuid()), "a new throw at the same spot should kill");
+        } finally {
+            stage.world.getEntitiesByType(WatheEntities.GRENADE,
+                    grenade -> grenade.getOwner() == stage.attacker).forEach(Entity::discard);
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    private static GrenadeEntity throwGrenade(ServerPlayerEntity thrower) {
+        thrower.setStackInHand(Hand.MAIN_HAND, new ItemStack(WatheItems.GRENADE));
+        check(thrower.interactionManager.interactItem(thrower, thrower.getWorld(), thrower.getMainHandStack(),
+                Hand.MAIN_HAND).isAccepted(), "the grenade was thrown");
+        return thrower.getServerWorld().getEntitiesByType(WatheEntities.GRENADE,
+                grenade -> grenade.getOwner() == thrower).getFirst();
+    }
+
+    private static void detonateAt(GrenadeEntity grenade, ServerPlayerEntity target) {
+        grenade.setPosition(target.getPos().add(-1.0, 0.8, 0.0));
+        grenade.setVelocity(1.0, 0.0, 0.0);
+        grenade.tick();
+        check(grenade.isRemoved(), "the grenade detonated on contact");
+    }
+
     // ---- Harness / 测试支架 ----
 
     /** A faked running round with an attacker two blocks west of a victim facing it, both paired. / 伪造的对局。 */
@@ -360,6 +406,7 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
         final ServerPlayerEntity attacker;
         final ServerPlayerEntity victim;
         final BodyHealthComponent victimBody;
+        final List<ServerPlayerEntity> cast;
         final Vec3d feet;
         private final Map<UUID, ServerPlayerEntity> online;
         private final List<ServerPlayerEntity> playerList;
@@ -382,6 +429,7 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
             feet = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(4, 2, 4)));
             attacker = newPlayer(world, name + "_a");
             victim = newPlayer(world, name + "_v");
+            cast = new ArrayList<>(List.of(attacker, victim));
             victimBody = BodyHealthComponent.KEY.get(victim);
             startRecording();
         }
@@ -397,7 +445,7 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
             victim.setHeadYaw(90.0F);
             victim.bodyYaw = 90.0F;
             victim.setPitch(0.0F);
-            for (ServerPlayerEntity player : List.of(attacker, victim)) {
+            for (ServerPlayerEntity player : cast) {
                 check(world.spawnEntity(player), player.getName().getString() + " is in the world");
                 online.put(player.getUuid(), player);
                 playerList.add(player);
@@ -475,7 +523,7 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
             restored = true;
             stopRecording();
             RivalDuelService.clearRound(world);
-            for (ServerPlayerEntity player : List.of(attacker, victim)) {
+            for (ServerPlayerEntity player : cast) {
                 UUID uuid = player.getUuid();
                 BodyHealthComponent.KEY.get(player).restoreAll();
                 world.getEntitiesByClass(PlayerBodyEntity.class, new Box(feet, feet).expand(24.0),

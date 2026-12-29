@@ -1,9 +1,8 @@
 package dev.caecorthus.sparkdlc.client.trait.render;
 
 import dev.caecorthus.sparkdlc.client.item.handcuffs.HandcuffsWornFeature;
-import dev.caecorthus.sparkdlc.client.role.neutral.rivalblades.RivalBladesCloakFeature;
+import dev.caecorthus.sparkdlc.client.render.entity.PlayerModelLayers;
 import dev.caecorthus.sparkdlc.trait.global.GlobalTraitService;
-import net.minecraft.client.render.entity.feature.CapeFeatureRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRenderer;
 import net.minecraft.client.render.entity.model.BipedEntityModel;
 import net.minecraft.client.render.entity.model.EntityModel;
@@ -17,27 +16,7 @@ import net.minecraft.entity.player.PlayerEntity;
  * 幼稚玩家使用原版幼体双足模型（头大身子小），再整体放大以填满自身碰撞箱。
  */
 public final class ChildishPlayerRendering {
-    // Vanilla AnimalModel baby biped: the 8 px head at 3/4 size, the 24 px body and legs at 1/2 size, 24 px lower.
-    // 原版 AnimalModel 幼体双足：8 像素的头按 3/4 绘制，24 像素的身体与腿按 1/2 绘制并下移 24 像素。
-    static final float ADULT_MODEL_HEIGHT_PX = 32.0F;
-    static final float BABY_HEAD_SCALE = 0.75F;
-    static final float BABY_BODY_SCALE = 0.5F;
-    static final float BABY_BODY_Y_OFFSET_PX = 24.0F;
-    static final float BABY_MODEL_HEIGHT_PX = 8.0F * BABY_HEAD_SCALE + 24.0F * BABY_BODY_SCALE;
-    public static final float BABY_MODEL_FILL_SCALE = ADULT_MODEL_HEIGHT_PX / BABY_MODEL_HEIGHT_PX;
-
-    // Rival Blades replaces the skin cape with its own cloak. Keep the name fallback for mods such as WaveyCapes.
-    // The worn Handcuffs hang from the body bone like a cape, so they take the same transform.
-    // 对立双刃用战袍替换皮肤披风。保留类名匹配以兼容 WaveyCapes 等模组。戴着的手铐与披风一样挂在身体骨骼上，因此使用同样的变换。
-    private static final ClassValue<Boolean> CAPE_FEATURES = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(Class<?> type) {
-            return CapeFeatureRenderer.class.isAssignableFrom(type)
-                    || type == RivalBladesCloakFeature.class
-                    || type.getSimpleName().contains("Cape")
-                    || type.getSimpleName().contains("Cloak");
-        }
-    };
+    public static final float BABY_MODEL_FILL_SCALE = PlayerModelLayers.BABY_MODEL_FILL_SCALE;
 
     private ChildishPlayerRendering() {
     }
@@ -97,12 +76,9 @@ public final class ChildishPlayerRendering {
     }
 
     static boolean isCapeFeature(Class<?> featureType) {
-        return featureType == HandcuffsWornFeature.class || isCapeLayer(featureType);
-    }
-
-    /** Handcuffs share the body transform but stay visible. / 手铐共用身体变换，跳舞时仍应显示。 */
-    public static boolean isCapeLayer(Class<?> featureType) {
-        return CAPE_FEATURES.get(featureType);
+        // Handcuffs share the cape transform but remain visible during dances.
+        // 手铐共用披风变换，但在舞蹈中仍然可见。
+        return featureType == HandcuffsWornFeature.class || PlayerModelLayers.isCapeLayer(featureType);
     }
 
     /**
@@ -110,7 +86,6 @@ public final class ChildishPlayerRendering {
      * 为模型之外绘制的图层（如披风）重复 AnimalModel 的幼体身体变换。
      */
     public static void applyBabyBodyTransform(MatrixStack matrices) {
-        matrices.scale(BABY_BODY_SCALE, BABY_BODY_SCALE, BABY_BODY_SCALE);
-        matrices.translate(0.0F, BABY_BODY_Y_OFFSET_PX / 16.0F, 0.0F);
+        PlayerModelLayers.applyBabyBodyTransform(matrices);
     }
 }

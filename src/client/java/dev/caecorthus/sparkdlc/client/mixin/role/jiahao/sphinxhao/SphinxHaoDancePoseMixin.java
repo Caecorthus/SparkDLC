@@ -3,8 +3,8 @@ package dev.caecorthus.sparkdlc.client.mixin.role.jiahao.sphinxhao;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import dev.caecorthus.sparkdlc.client.render.entity.PlayerModelLayers;
 import dev.caecorthus.sparkdlc.client.role.jiahao.sphinxhao.SphinxHaoDanceRenderer;
-import dev.caecorthus.sparkdlc.client.trait.render.ChildishPlayerRendering;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.LivingEntityRenderer;
@@ -44,7 +44,7 @@ public abstract class SphinxHaoDancePoseMixin {
                                             VertexConsumerProvider consumers, int light, Entity entity,
                                             float limbAngle, float limbDistance, float tickDelta, float progress,
                                             float headYaw, float headPitch, @Share("danceRestore") LocalRef<Runnable> restore) {
-        return restore.get() == null || !ChildishPlayerRendering.isCapeLayer(layer.getClass());
+        return restore.get() == null || !PlayerModelLayers.isCapeLayer(layer.getClass());
     }
 
     @Inject(

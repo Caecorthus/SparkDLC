@@ -1,10 +1,9 @@
 package dev.caecorthus.sparkdlc.client.role.jiahao.sphinxhao;
 
-import dev.caecorthus.sparkdlc.client.trait.render.ChildishPlayerRendering;
+import dev.caecorthus.sparkdlc.client.render.entity.PlayerModelLayers;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoCrawlPose;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoWorldComponent;
-import dev.caecorthus.sparkdlc.trait.global.GlobalTraitService;
-import dev.caecorthus.sparkdlc.trait.global.pig.PigTraitService;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.entity.model.PlayerEntityModel;
@@ -91,20 +90,20 @@ public final class SphinxHaoDanceRenderer {
     // 拳头实体可能先于玩家绘制，按同一拍还原持物层的手部矩阵，不依赖玩家绘制顺序。
     public static @Nullable Matrix4f handTransform(AbstractClientPlayerEntity player, float tickDelta, float bodyYaw, int side) {
         int ticks = remaining(player);
-        if (ticks == 0 || PigTraitService.isPig(player)) {
+        if (ticks == 0 || SparkTraitsApi.hasPigBody(player)) {
             return null;
         }
         var pose = SphinxHaoDance.sample(ticks, tickDelta);
-        boolean child = GlobalTraitService.hasChildishScale(player);
+        boolean child = SparkTraitsApi.hasChildishBody(player);
         boolean slim = player.getSkinTextures().model() == SkinTextures.Model.SLIM;
         var matrices = new MatrixStack();
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180 - bodyYaw));
-        float scale = player.getScale() * 0.9375F * (child ? ChildishPlayerRendering.BABY_MODEL_FILL_SCALE : 1);
+        float scale = player.getScale() * 0.9375F * (child ? PlayerModelLayers.BABY_MODEL_FILL_SCALE : 1);
         matrices.scale(-scale, -scale, scale);
         matrices.translate(0, -1.501F, 0);
         moveRoot(matrices, pose, child, slim);
         if (child) {
-            ChildishPlayerRendering.applyBabyBodyTransform(matrices);
+            PlayerModelLayers.applyBabyBodyTransform(matrices);
         }
         matrices.translate(-side * (slim ? 4.5F : 5) / 16, 2F / 16, 0);
         matrices.multiply(pose.handRotation(side));

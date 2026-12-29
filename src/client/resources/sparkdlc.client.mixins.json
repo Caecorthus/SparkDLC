@@ -441,6 +441,8 @@
     "role.civilian.hanna.HannaInstinctVetoMixin",
     "role.civilian.hanna.HannaPresenceFootstepsVolumeMixin",
     "role.jiahao.sphinxhao.SphinxHaoInstinctVetoMixin",
+    "role.jiahao.sphinxhao.SphinxHaoDanceLeanMixin",
+    "role.jiahao.sphinxhao.SphinxHaoDancePoseMixin",
     "role.civilian.noa.NoaMoodRendererMixin",
     "role.killer.dominator.DominatorForcedShotInventoryMixin",
     "role.civilian.accountant.AccountantAirSwingMixin",

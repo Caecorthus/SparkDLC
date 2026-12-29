@@ -3,8 +3,10 @@ package dev.caecorthus.sparkdlc.client.render.entity;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.mixin.scope.ScopeGameRendererInvoker;
+import dev.caecorthus.sparkdlc.client.role.jiahao.sphinxhao.SphinxHaoDanceRenderer;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.Frustum;
 import net.minecraft.client.render.LightmapTextureManager;
@@ -28,6 +30,7 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * Draws the Sphinx Hao spring fist: a 3D boxing fist ({@link ProjectileModels}) whose knuckles travel from the gun's
@@ -210,9 +213,20 @@ public final class SphinxHaoFistEntityRenderer extends EntityRenderer<SphinxHaoF
             offset = SphinxHaoLatticeGeometry.firstPersonMuzzleOffset(camera.getHorizontalPlane(),
                     camera.getVerticalPlane(), camera.getDiagonalPlane(), worldFov, side);
         } else {
+            float bodyYaw = MathHelper.lerpAngleDegrees(tickDelta, owner.prevBodyYaw, owner.bodyYaw);
+            if (owner instanceof AbstractClientPlayerEntity player) {
+                var hand = SphinxHaoDanceRenderer.handTransform(player, tickDelta, bodyYaw, side);
+                if (hand != null) {
+                    // The TP offsets already include the vanilla player scale, which the hand matrix also applies.
+                    // TP 偏移已包含原版玩家缩放，在舞姿手部矩阵中只应用一次。
+                    var muzzle = new Vector3f((float) (-side * SphinxHaoLatticeGeometry.TP_MUZZLE_SIDE),
+                            (float) SphinxHaoLatticeGeometry.TP_MUZZLE_REACH, (float) -SphinxHaoLatticeGeometry.TP_MUZZLE_LIFT);
+                    return owner.getLerpedPos(tickDelta).add(new Vec3d(hand.transformPosition(muzzle.div(0.9375F))));
+                }
+            }
             eye = owner.getCameraPosVec(tickDelta);
             offset = SphinxHaoLatticeGeometry.thirdPersonMuzzleOffset(
-                    MathHelper.lerpAngleDegrees(tickDelta, owner.prevBodyYaw, owner.bodyYaw),
+                    bodyYaw,
                     MathHelper.lerpAngleDegrees(tickDelta, owner.prevHeadYaw, owner.headYaw),
                     owner.getPitch(tickDelta),
                     side,

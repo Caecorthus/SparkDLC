@@ -34,8 +34,8 @@ public final class ChildishPlayerRendering {
         protected Boolean computeValue(Class<?> type) {
             return CapeFeatureRenderer.class.isAssignableFrom(type)
                     || type == RivalBladesCloakFeature.class
-                    || type == HandcuffsWornFeature.class
-                    || type.getSimpleName().contains("Cape");
+                    || type.getSimpleName().contains("Cape")
+                    || type.getSimpleName().contains("Cloak");
         }
     };
 
@@ -97,6 +97,11 @@ public final class ChildishPlayerRendering {
     }
 
     static boolean isCapeFeature(Class<?> featureType) {
+        return featureType == HandcuffsWornFeature.class || isCapeLayer(featureType);
+    }
+
+    /** Handcuffs share the body transform but stay visible. / 手铐共用身体变换，跳舞时仍应显示。 */
+    public static boolean isCapeLayer(Class<?> featureType) {
         return CAPE_FEATURES.get(featureType);
     }
 

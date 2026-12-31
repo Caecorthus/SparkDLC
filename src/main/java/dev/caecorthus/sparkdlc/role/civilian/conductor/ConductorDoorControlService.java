@@ -83,9 +83,13 @@ public final class ConductorDoorControlService {
         PayloadTypeRegistry.playC2S().register(ConductorDoorControlC2SPacket.ID, ConductorDoorControlC2SPacket.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(ConductorDoorControlC2SPacket.ID,
                 (payload, context) -> tryUse(context.player(), payload.open()));
-        // The cooldown never follows a player into another round or another role; there is no opening cooldown.
-        // 冷却不会跟着玩家进入下一局或另一个职业；没有开局冷却。
-        PlayerRoundReset.registerAssignmentAndReset(player -> ConductorComponent.KEY.get(player).clear());
+        // The cooldown never follows a player into another round or another role; a fresh assignment starts with the
+        // 30 s opening cooldown. / 冷却不会跟着玩家进入下一局或另一个职业；新分配职业时带 30 秒开局冷却。
+        PlayerRoundReset.registerOpeningCooldown(
+                player -> ConductorComponent.KEY.get(player).clear(),
+                ConductorRules::isConductor,
+                ConductorRules.OPENING_COOLDOWN_TICKS,
+                (player, tick) -> ConductorComponent.KEY.get(player).setReadyTick(tick));
         UseBlockCallback.EVENT.addPhaseOrdering(LOCK_PHASE, Event.DEFAULT_PHASE);
         UseBlockCallback.EVENT.register(LOCK_PHASE, (player, world, hand, hit) ->
                 refusesUse(player, world, hit.getBlockPos()) ? ActionResult.FAIL : ActionResult.PASS);

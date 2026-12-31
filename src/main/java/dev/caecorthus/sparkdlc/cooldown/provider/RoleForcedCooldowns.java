@@ -333,11 +333,11 @@ public final class RoleForcedCooldowns {
     /**
      * The Conductor's door-control cooldown (owner 2026-12-09, store 50), kept as an absolute ready tick in the
      * owner-synced {@code sparkdlc:conductor_player} component. An ACTIVE round and the raw role (the
-     * {@code ConductorDoorControlService} role and round gates). No opening cooldown; nominal 120 s, counted from the
-     * cast. Writes only raise the ready tick.
+     * {@code ConductorDoorControlService} role and round gates). Opening cooldown 30 s set at role assignment; nominal
+     * 120 s, counted from the cast. Writes only raise the ready tick.
      * 列车长车门控制的冷却（所有者 2026-12-09，存储 50），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:conductor_player}
-     * 组件中。ACTIVE 回合且为真实职业（与 ConductorDoorControlService 的职业与回合门控一致）。没有开局冷却；标准冷却 120 秒，
-     * 自施放起算。写入只会推后就绪刻。
+     * 组件中。ACTIVE 回合且为真实职业（与 ConductorDoorControlService 的职业与回合门控一致）。分配职业时设定 30 秒开局冷却；
+     * 标准冷却 120 秒，自施放起算。写入只会推后就绪刻。
      */
     private static RoleSkillCooldownStore conductorDoorControl() {
         return RoleSkillCounters.raisedReadyTick(

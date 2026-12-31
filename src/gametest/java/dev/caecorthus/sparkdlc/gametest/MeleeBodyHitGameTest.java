@@ -40,14 +40,18 @@ import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterPeachwoodService;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanMomentWorldComponent;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanPardonService;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanPlayerComponent;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanTraits;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionFeatureService;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRules;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRuntimeComponent;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.api.TraitRemovalReason;
+import dev.caecorthus.sparkdlc.trait.civilian.jester.JesterTrait;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import dev.caecorthus.sparkdlc.trait.global.StandsFirmService;
 import dev.caecorthus.sparkdlc.trait.global.StandsFirmTrait;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Role;
@@ -102,6 +106,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.World;
 import org.agmas.noellesroles.ModEffects;
+import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.professor.IronManPlayerComponent;
 import org.jetbrains.annotations.Nullable;
 
@@ -114,6 +119,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -225,6 +231,77 @@ public final class MeleeBodyHitGameTest implements FabricGameTest {
             attacker.attack(victim);
             round.checkKilledBy(attacker, GameConstants.DeathReasons.BAT, "with health mode off a swing at a leg");
         } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aConvertedJesterCanBatARisenSoulInBothModes(TestContext context) {
+        Round round = new Round(context, "soul");
+        FerrymanMomentWorldComponent moment = FerrymanMomentWorldComponent.get(round.world);
+        ServerPlayerEntity jester = round.attacker;
+        ServerPlayerEntity soul = round.victim;
+        try {
+            round.begin(true, WatheRoles.CIVILIAN, WatheRoles.CIVILIAN);
+            TraitPlayerComponent.KEY.get(jester).setActiveTraits(List.of(JesterTrait.ID), TraitAssignmentReason.INTERNAL);
+            round.game.addRole(jester, Noellesroles.JESTER);
+            round.game.addRole(soul, SparkDlcRoles.lostSoul());
+            FerrymanTraits.ensureStandsFirm(soul);
+            check(TraitPlayerComponent.KEY.get(soul).hasActiveTrait(StandsFirmTrait.ID), "the soul stands firm");
+            moment.start(UUID.randomUUID(), Set.of(soul.getUuid()));
+
+            round.hold(new ItemStack(WatheItems.BAT));
+            round.aim(LEG_UP);
+            charge(jester);
+            jester.attack(soul);
+            checkLegHit(round, WatheBat.HIT_DAMAGE, "a converted Jester's bat wounds a risen soul");
+
+            round.mode.setEnabled(false);
+            charge(jester);
+            jester.attack(soul);
+            round.checkKilledBy(jester, GameConstants.DeathReasons.BAT, "a converted Jester can kill a risen soul");
+        } finally {
+            moment.clear();
+            TraitPlayerComponent.KEY.get(jester).clearActiveTraits(TraitRemovalReason.INTERNAL);
+            TraitPlayerComponent.KEY.get(soul).clearActiveTraits(TraitRemovalReason.INTERNAL);
+            round.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void standsFirmProtectsOnlyTheSoulMomentsOwnTeam(TestContext context) {
+        Round round = new Round(context, "crew");
+        FerrymanMomentWorldComponent moment = FerrymanMomentWorldComponent.get(round.world);
+        ServerPlayerEntity owner = round.attacker;
+        ServerPlayerEntity soul = round.victim;
+        Identifier knife = GameConstants.DeathReasons.KNIFE;
+        try {
+            round.begin(false, SparkDlcRoles.ferryman(), SparkDlcRoles.lostSoul());
+            TraitPlayerComponent.KEY.get(owner).setActiveTraits(List.of(StandsFirmTrait.ID), TraitAssignmentReason.INTERNAL);
+            FerrymanTraits.ensureStandsFirm(soul);
+            moment.start(owner.getUuid(), Set.of(soul.getUuid()));
+            check(StandsFirmService.blocksKill(soul, owner, knife), "the Charon cannot kill their soul");
+            check(StandsFirmService.blocksKill(owner, soul, knife), "a soul cannot kill its Charon");
+
+            round.game.addRole(soul, Noellesroles.JESTER);
+            check(!StandsFirmService.blocksKill(owner, soul, knife), "a former soul is not an ally after changing role");
+            moment.clear();
+            check(!StandsFirmService.blocksKill(owner, soul, knife), "a Jester can hit the Charon outside the moment");
+
+            round.game.addRole(soul, SparkDlcRoles.lostSoul());
+            round.game.addRole(owner, Noellesroles.TAOTIE);
+            moment.start(UUID.randomUUID(), Set.of(soul.getUuid()));
+            check(!StandsFirmService.blocksKill(soul, owner, knife), "another neutral can hit a soul");
+            round.game.addRole(owner, SparkDlcRoles.lostSoul());
+            check(!StandsFirmService.blocksKill(soul, owner, knife), "a matching role alone is not membership");
+            moment.start(UUID.randomUUID(), Set.of(owner.getUuid(), soul.getUuid()));
+            check(StandsFirmService.blocksKill(soul, owner, knife), "fellow souls cannot kill one another");
+        } finally {
+            moment.clear();
+            TraitPlayerComponent.KEY.get(owner).clearActiveTraits(TraitRemovalReason.INTERNAL);
+            TraitPlayerComponent.KEY.get(soul).clearActiveTraits(TraitRemovalReason.INTERNAL);
             round.restore();
         }
         context.complete();

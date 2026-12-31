@@ -4,10 +4,13 @@ import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanMomentWorldComponent;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanRules;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitService;
 import dev.caecorthus.sparkdlc.trait.lifecycle.TerminalDeathRules;
 import dev.doctor4t.wathe.api.Faction;
+import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -58,6 +61,14 @@ public final class StandsFirmService {
             return false;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(victim.getWorld());
+        // NEUTRAL includes opponents of the Charon. Only the active Soul Moment defines this team.
+        // 中立阵营也包含卡戎的敌人，只有本次亡魂时刻的成员才是队友。
+        Role role = game.getRole(victim);
+        if (FerrymanRules.isFerryman(role) || FerrymanRules.isLostSoul(role)) {
+            FerrymanMomentWorldComponent moment = FerrymanMomentWorldComponent.get(victim.getWorld());
+            return moment.isCurrentMember(victim.getUuid(), role)
+                    && moment.isCurrentMember(killer.getUuid(), game.getRole(killer));
+        }
         // Faction after the traits' alignment flips: an Impostor plays for the killers and a Conscience killer for
         // the civilians, so the role's own faction would protect them from the wrong side.
         // 天赋阵营翻转后的阵营：内鬼属于杀手方、善良杀手属于好人方，直接用身份原始阵营会保护错对象。

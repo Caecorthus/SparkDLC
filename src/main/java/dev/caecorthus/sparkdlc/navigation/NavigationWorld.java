@@ -1273,6 +1273,13 @@ public final class NavigationWorld {
         return false;
     }
 
+    // NaN passes a rejection-only distance check and can leave vanilla ray traversal advancing along Z forever.
+    // NaN 会绕过仅排除超距的判断，可能导致原版射线沿 Z 轴无限步进。
+    static boolean withinInteractionReach(Vec3d eye, Vec3d target) {
+        double squared = eye.squaredDistanceTo(target);
+        return Double.isFinite(squared) && squared <= REACH * REACH;
+    }
+
     /**
      * Whether the interaction ray from an eye position to the task point is clear: within the use reach, hitting the
      * point's own blocks or nothing at all. / 眼睛位置到任务点的交互射线是否畅通：在触及距离内，命中任务点自身的方块
@@ -1280,7 +1287,7 @@ public final class NavigationWorld {
      */
     private boolean interactionClear(ServerPlayerEntity player, Vec3d eye, TaskPoint point) {
         Vec3d target = Vec3d.ofCenter(point.pos());
-        if (eye.distanceTo(target) > REACH) {
+        if (!withinInteractionReach(eye, target)) {
             return false;
         }
         BlockHitResult hit = world.raycast(new RaycastContext(eye, target,
@@ -1557,7 +1564,7 @@ public final class NavigationWorld {
         private @Nullable Goal resolvePointGoal(TaskPoint point, long cell) {
             Vec3d standing = positionOfCell(cell);
             Vec3d eye = new Vec3d(standing.x, standing.y + profile.eyeHeight(), standing.z);
-            if (eye.squaredDistanceTo(Vec3d.ofCenter(point.pos())) > REACH * REACH || !mountReach(point, standing)) {
+            if (!withinInteractionReach(eye, Vec3d.ofCenter(point.pos())) || !mountReach(point, standing)) {
                 return null;
             }
             PlayerMoodComponent.Task task;
@@ -1690,7 +1697,10 @@ public final class NavigationWorld {
             if (state == null) {
                 return false;
             }
-            matched = goalAt(state.cell());
+            // A queued cell can lose its floor between ticks, even if it already has a cached goal.
+            // 排队中的格子即使已有缓存目标，也可能在两刻之间失去支撑。
+            long cell = state.cell();
+            matched = Double.isFinite(grid.floor(cell)) ? goalAt(cell) : null;
             return matched != null;
         }
 

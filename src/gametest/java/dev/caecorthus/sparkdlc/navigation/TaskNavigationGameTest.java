@@ -326,6 +326,47 @@ public final class TaskNavigationGameTest implements FabricGameTest {
         test.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void interactionReachRejectsInvalidRays(TestContext test) {
+        Vec3d target = new Vec3d(11185.5, 1.5, -101.5);
+        test.assertTrue(NavigationWorld.withinInteractionReach(target.add(4, 0, 0), target),
+                "the four-block reach boundary is inclusive");
+        test.assertFalse(NavigationWorld.withinInteractionReach(target.add(4, 0, 0.01), target),
+                "a diagonal just beyond reach is rejected");
+        for (double invalid : new double[]{Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY}) {
+            Vec3d eye = new Vec3d(target.x - 1, invalid, target.z + 1);
+            test.assertFalse(NavigationWorld.withinInteractionReach(eye, target),
+                    "an invalid eye height must never reach vanilla ray traversal: " + invalid);
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void queuedGoalLosesItsFloorBetweenTicks(TestContext test) {
+        try (Round round = new Round(test)) {
+            floor(test);
+            placeBed(round.world, test.getAbsolutePos(new BlockPos(3, 1, 3)), Direction.EAST);
+            NavigationWorld nav = prepared(test, new Box(Vec3d.of(test.getAbsolutePos(new BlockPos(0, 1, 0))),
+                    Vec3d.of(test.getAbsolutePos(new BlockPos(8, 3, 8)))));
+            Vec3d feet = test.getAbsolute(new Vec3d(2.5, 1, 3.5));
+            ServerPlayerEntity player = round.join(WatheRoles.CIVILIAN, "sleeper", feet);
+            EnumSet<PlayerMoodComponent.Task> tasks = EnumSet.of(PlayerMoodComponent.Task.SLEEP);
+            NavigationWorld.Query cached = nav.query(player, tasks, null);
+            NavigationWorld.Query queued = nav.query(player, tasks, null);
+            test.assertTrue(cached.isGoal(cached.start()), "the initial cell can reach the bed");
+            BlockPos support = BlockPos.ofFloored(feet).down();
+            round.world.setBlockState(support, Blocks.AIR.getDefaultState(), QUIET);
+            nav.invalidate(support);
+            test.assertTrue(Double.isNaN(queued.position(queued.start()).y), "the queued cell lost its floor");
+            test.assertFalse(cached.isGoal(cached.start()), "a cached goal cannot survive a missing floor");
+            test.assertFalse(queued.isGoal(queued.start()), "a pending search skips the unsupported cell");
+            round.world.setBlockState(support, Blocks.STONE.getDefaultState(), QUIET);
+            nav.invalidate(support);
+            test.assertTrue(queued.isGoal(queued.start()), "the restored cell can reach the bed again");
+        }
+        test.complete();
+    }
+
     /**
      * Rule 6: generalising the grid for player bodies kept the Partygoer's own: {@link TrainNavGrid#PARTYGOER_BODY}
      * is (HALF_WIDTH, HEIGHT, STEP) and the original seven-argument constructor builds its grid with that body.

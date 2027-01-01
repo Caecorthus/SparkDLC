@@ -2385,6 +2385,14 @@ Current build baseline:
     or 狮身豪 outranks it as the primary winner. `JiahaoThirdFactionLineup.rolesFor` counts a pre-round forced Sniper
     as the present partner (SparkFactionAPI already counts it toward the faction cap), so `MAX_MEMBERS = 2` holds and
     the draw only adds the Corrupt Cop.
+- `role/neutral/newyearpig/`: New Year Pig (`sparkdlc:new_year_pig`, 年猪), a non-drawable, non-lockable neutral
+  guest. `NewYearPigService` rolls once after the murder deal (including dual and self select), resolves a borrowed
+  head texture asynchronously and adds a world player, not a login. The guest holds only Pig, uses real mood and
+  scene tasks, flees attacks and shares the Stowaway's survivor settlement. `NewYearPigLives` spends two spare lives
+  before Wathe commits death. The third death leaves a round-only spit with one cooked porkchop per living claimant.
+  Its tracked player head keeps the guest's profile after removal. The vanilla pig body and player head rotate together.
+  `PistolShotTarget.registerNpcRole` allows a world-backed NPC role through the fake-player guard; a proxy borrowing
+  a player's UUID is not that world player. Pig registers itself, never its skin owners.
 - `role/neutral/stowaway/`: Stowaway (`sparkdlc:stowaway`) rules, the opening loadout (`StowawayLoadoutService`),
   the settlement exclusion and round-end row rule (`StowawaySettlement`, `StowawayWinScope`), camouflage, whistle and
   heartbeat (`StowawaySkills`, `StowawayPlayerComponent`, `StowawaySkillC2SPacket`), and the kill reward and earned
@@ -8569,6 +8577,8 @@ Ragpicker's loot, a mid-round role change (the inventory is kept), the Coroner's
 precedents are `util/OffMatchUse` (2026-10-04), the USEC items (2026-11-05), the Savior weapons, the Holy Flash and
 the Ninja items. The Demon Hunter pistol also stays with its holder across role changes, with its bullets intact;
 see `DemonHunterPistolService` above for the separate grant, frenzy and last-shot rules.
+The Red Envelope (`item.RedEnvelopeItem`) checks an active round, a living survival participant and the stack in
+hand. Opening consumes one envelope and gives the opener 15–100 coins. The pig only chooses the initial recipient.
 Covered, each with what now decides its use: the Disruptor, Taser and Shock Device (`ControlExpertTargeting.canUse`;
 the Taser hint in `TaserClientTargeting` asks `ControlExpertTargeting.isParticipant`); the Fishing Rod
 (`FisherFishingService.fish`, `FisherParticipants.isLivingParticipant`); the Coroner Body Bag

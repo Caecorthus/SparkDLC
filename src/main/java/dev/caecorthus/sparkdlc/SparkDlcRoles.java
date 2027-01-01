@@ -65,6 +65,7 @@ public final class SparkDlcRoles {
     public static final Identifier DECREE_MAGE_ID = SparkDlcRoleRegistry.DECREE_MAGE_ID;
     public static final Identifier FERRYMAN_ID = SparkDlcRoleRegistry.FERRYMAN_ID;
     public static final Identifier LOST_SOUL_ID = SparkDlcRoleRegistry.LOST_SOUL_ID;
+    public static final Identifier NEW_YEAR_PIG_ID = SparkDlcRoleRegistry.NEW_YEAR_PIG_ID;
 
     public static final Identifier RECRUIT_ID = SparkDlcRoleRegistry.RECRUIT_ID;
     public static final Identifier ATHLETE_ID = SparkDlcRoleRegistry.ATHLETE_ID;
@@ -262,6 +263,10 @@ public final class SparkDlcRoles {
 
     public static Role lostSoul() {
         return SparkDlcRoleRegistry.lostSoul();
+    }
+
+    public static Role newYearPig() {
+        return SparkDlcRoleRegistry.newYearPig();
     }
 
     public static Role savior() {

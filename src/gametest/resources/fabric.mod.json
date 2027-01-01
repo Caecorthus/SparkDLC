@@ -175,7 +175,12 @@
       "dev.caecorthus.sparkdlc.gametest.AssassinGuessGameTest",
       "dev.caecorthus.sparkdlc.gametest.SniperProneGameTest",
       "dev.caecorthus.sparkdlc.gametest.BartenderGameTest",
-      "dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopGameTest"
+      "dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.newyearpig.NewYearPigGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.newyearpig.NewYearPigTasksGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.newyearpig.NewYearPigGrillGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.newyearpig.NewYearPigGiftsGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.newyearpig.NewYearPigPathGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

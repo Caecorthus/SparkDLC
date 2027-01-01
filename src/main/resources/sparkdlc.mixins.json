@@ -765,7 +765,13 @@
     "round.mapreset.StartCommandMapResetMixin",
     "round.mapreset.UniformBlockPaletteMixin",
     "role.civilian.tomatohead.LivingEntityTomatoPunchMixin",
-    "role.civilian.knight.KnightDuelStaminaMixin"
+    "role.civilian.knight.KnightDuelStaminaMixin",
+    "role.neutral.newyearpig.NewYearPigAssignmentMixin",
+    "role.neutral.newyearpig.NewYearPigLockMixin",
+    "role.neutral.newyearpig.NewYearPigDeathCommitMixin",
+    "role.neutral.newyearpig.NewYearPigPlayerAccessor",
+    "role.neutral.newyearpig.NewYearPigPlayerManagerAccessor",
+    "role.neutral.newyearpig.NewYearPigSyncMixin"
   ],
   "injectors": {
     "defaultRequire": 1

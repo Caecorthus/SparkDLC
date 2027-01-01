@@ -6,6 +6,8 @@ import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.item.SerialPistolItem;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
+import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.entity.FakePlayer;
@@ -14,6 +16,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
@@ -21,7 +24,9 @@ import net.minecraft.world.RaycastContext;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * One serial pistol or Bandit revolver claim. Keep the player checked before the click, but look up world targets
@@ -32,6 +37,23 @@ public final class PistolShotTarget {
     /** Server positions are feet-to-feet and one tick behind. / 服务端按实体坐标测距且比客户端晚一刻。 */
     public static final double SERVER_RANGE_SLACK_BLOCKS = 2.0D;
     private static final double LINE_OF_SIGHT_INSET = 0.05D;
+
+    private static final Set<Identifier> NPC_ROLES = new HashSet<>();
+
+    /** Register at startup. Only independent NPCs, never an action proxy sharing a player's UUID.
+     *  启动时登记。只允许独立 NPC，不允许借用玩家 UUID 的操作代理。 */
+    public static void registerNpcRole(Identifier roleId) {
+        NPC_ROLES.add(roleId);
+    }
+
+    private static boolean allowsTarget(ServerPlayerEntity target) {
+        if (!(target instanceof FakePlayer)) {
+            return true;
+        }
+        ServerWorld world = target.getServerWorld();
+        Role role = GameWorldComponent.KEY.get(world).getRole(target);
+        return role != null && NPC_ROLES.contains(role.identifier()) && world.getPlayerByUuid(target.getUuid()) == target;
+    }
 
     private final ServerPlayerEntity shooter;
     private final int targetId;
@@ -119,11 +141,10 @@ public final class PistolShotTarget {
 
     /**
      * The client-claimed player, with the same gates the faction core's revolver guard applies before its faction
-     * check (a non-spectator player in range); null means the shot is a miss. A Fabric fake player (such as the
-     * server-only Magician replay proxy, which carries its owner's UUID) is never a target, so a pistol can never send
-     * one through killPlayer.
+     * check (a non-spectator player in range); null means a miss. Only registered NPCs have lives of their own;
+     * the Magician's replay proxy shares its owner's UUID and must never reach killPlayer.
      * 客户端声明的目标玩家，门槛与阵营核心左轮防护在阵营检查前所用的一致（非旁观且在射程内）；null 表示空枪。
-     * Fabric 假玩家（例如仅存在于服务端、携带主人 UUID 的魔术师回放代理）永远不是目标，手枪绝不会让其进入 killPlayer。
+     * 假玩家中只有登记过的 NPC 有独立生命；魔术师回放代理与主人共用 UUID，不能进入 killPlayer。
      */
     private static @Nullable ServerPlayerEntity claimedTarget(ServerPlayerEntity shooter, int targetId, double range) {
         if (targetId < 0) {
@@ -131,7 +152,7 @@ public final class PistolShotTarget {
         }
         Entity entity = shooter.getServerWorld().getEntityById(targetId);
         if (!(entity instanceof ServerPlayerEntity target)
-                || target instanceof FakePlayer
+                || !allowsTarget(target)
                 || target == shooter
                 || target.isSpectator()
                 || target.distanceTo(shooter) > range) {

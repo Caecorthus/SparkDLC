@@ -687,6 +687,11 @@ sparkdlc:sphinx_hao	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/entity/Sphinx
 sparkdlc:sphinx_hao	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/jiahao/sphinxhao/net/*.java
 sparkdlc:sphinx_hao	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/jiahao/sphinxhao/*Rules.java
 sparkdlc:sphinx_hao	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/role/jiahao/sphinxhao/PlayerEntitySphinxHaoCrawlMixin.java
+sparkdlc:new_year_pig	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/newyearpig/NewYearPigRules.java
+sparkdlc:new_year_pig	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/newyearpig/**
+sparkdlc:new_year_pig	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/role/neutral/newyearpig/**
+sparkdlc:new_year_pig	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/neutral/newyearpig/**
+sparkdlc:new_year_pig	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/RedEnvelopeItem.java
 sparkdlc:stowaway	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/stowaway/StowawayRules.java
 sparkdlc:stowaway	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/stowaway/StowawaySkills.java
 sparkdlc:stowaway	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/stowaway/*.java

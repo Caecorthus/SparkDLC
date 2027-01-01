@@ -105,6 +105,7 @@ import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFeatureService;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderEconomyService;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderEquipmentService;
 import dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperFeatureService;
+import dev.caecorthus.sparkdlc.role.neutral.newyearpig.NewYearPigService;
 import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawaySkills;
 import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayLoadoutService;
 import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawaySettlement;
@@ -454,6 +455,7 @@ public final class RoleEvents {
         // 律令法师（所有者 2026-12-09，残月的律令法师）：位于神父之后、USEC 之前，USEC 保持最后；各步骤的顺序由其注册中心固定
         // （标记效果、施放数据包、领域、“禁止释放技能”的职业技能封锁）。
         DecreeMageFeatureService.register();
+        NewYearPigService.register();
         // USEC (police variant): appended last so every existing listener keeps its order; the hub fixes the order of
         // the USEC services. / USEC（警察变体）：追加在最后，使所有既有监听器保持顺序；USEC 各服务的顺序由注册中心固定。
         UsecFeatureService.register();

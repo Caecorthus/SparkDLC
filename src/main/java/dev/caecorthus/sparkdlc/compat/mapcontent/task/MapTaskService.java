@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.compat.mapcontent.MapContentBlocks;
 import dev.caecorthus.sparkdlc.economy.RoleEconomyService;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
+import dev.caecorthus.sparkdlc.role.neutral.newyearpig.NewYearPigTasks;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GameEvents;
@@ -115,7 +116,8 @@ public final class MapTaskService {
         MapTaskConfiguration.TaskType selected;
         try { selected = MapTaskConfiguration.TaskType.fromId(type); }
         catch (IllegalArgumentException invalid) { return false; }
-        if (selected.nativeTask() || !taskEnabled(player.getServerWorld(), selected)) return false;
+        if (selected.nativeTask() || !taskEnabled(player.getServerWorld(), selected)
+                || !NewYearPigTasks.canDo(player, type)) return false;
         var state = bind(player);
         if (state.task != null) return false;
         state.scene = type; state.task = UUID.randomUUID(); state.progress = 0; state.carrying = false;

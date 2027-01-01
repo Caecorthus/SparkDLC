@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.gamemode.dualselect;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.command.WatheForcedRoles;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.faction.api.FactionCategory;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
@@ -410,6 +411,32 @@ public final class DualSelectGameTest implements FabricGameTest {
                             && table.selector.getForcedRoleForPlayer(players.get(1).getUuid()) == WatheRoles.KILLER
                             && table.selector.getForcedRoleForPlayer(players.get(2).getUuid()) == locked,
                     "a late lock and a leaver's unused lock both wait for the next round");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void newYearPigIsNeverAPlayerSeat(TestContext test) {
+        try (Table table = new Table(test)) {
+            ServerPlayerEntity player = table.add(1).getFirst();
+            Role pig = SparkDlcRoles.newYearPig();
+            require(pig.getFaction() == Faction.NEUTRAL && FactionIds.NEUTRAL.equals(SparkFactionApi.resolveBaseFaction(pig)),
+                    "the NPC belongs to the neutral faction");
+            require(!pig.shouldAppear(table.selector.createSelectionContext(table.world, table.game, List.of(player)))
+                            && !DualSelectOffers.isOrdinarySeat(pig, tiedRoles()),
+                    "neither the murder draw nor a dual-select offer may deal the NPC");
+            require(WatheForcedRoles.findForceableRole(pig.identifier().getPath()) == null,
+                    "the command and codex cannot lock the NPC");
+
+            Role other = SparkDlcRoles.lostSoul();
+            table.selector.addForcedRole(other, player.getUuid());
+            table.selector.addForcedRole(pig, player.getUuid());
+            require(table.selector.getForcedRoleForPlayer(player.getUuid()) == other,
+                    "an invalid lock must not replace another undrawn neutral");
+            table.game.addRole(player, other);
+            table.game.addRole(player, pig);
+            table.game.addRole(player.getUuid(), pig);
+            require(table.game.getRole(player) == other, "neither direct assignment can turn a player into the NPC");
         }
         test.complete();
     }

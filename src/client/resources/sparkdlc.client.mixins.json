@@ -603,7 +603,9 @@
     "voice.VoiceStatusIconMixin",
     "role.jiahao.sphinxhao.SphinxHaoDanceLeanMixin",
     "role.jiahao.sphinxhao.SphinxHaoDancePoseMixin",
-    "role.jiahao.sphinxhao.SphinxHaoDanceSpyglassMixin"
+    "role.jiahao.sphinxhao.SphinxHaoDanceSpyglassMixin",
+    "mapedit.MapSceneryFogDistanceMixin",
+    "round.mapreset.LocalPlayerFallSoundMixin"
   ],
   "injectors": {
     "defaultRequire": 1

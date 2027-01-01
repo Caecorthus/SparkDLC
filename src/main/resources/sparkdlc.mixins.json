@@ -771,7 +771,8 @@
     "role.neutral.newyearpig.NewYearPigDeathCommitMixin",
     "role.neutral.newyearpig.NewYearPigPlayerAccessor",
     "role.neutral.newyearpig.NewYearPigPlayerManagerAccessor",
-    "role.neutral.newyearpig.NewYearPigSyncMixin"
+    "role.neutral.newyearpig.NewYearPigSyncMixin",
+    "round.mapreset.LivingEntityRoundFallDamageMixin"
   ],
   "injectors": {
     "defaultRequire": 1

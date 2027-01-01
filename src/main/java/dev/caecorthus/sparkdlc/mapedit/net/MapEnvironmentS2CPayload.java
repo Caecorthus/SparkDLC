@@ -14,8 +14,8 @@ import net.minecraft.util.Identifier;
  * packet of a recycled world can never leak into a new one), {@code revision} a per-instance
  * monotonically increasing counter of the environment state — a later packet of the same world always
  * wins — and {@code configuration} the root-shaped snapshot
- * {@code MapEditEnvironment.snapshot(...)} produces: only the bounded environment leaves, never rooms,
- * variables or unknown keys. An empty configuration clears the world's environment state; it is what
+ * {@code MapEditEnvironment.snapshot(...)} produces plus the match's optional fall sound rule. Only bounded
+ * leaves travel, never rooms, variables or unknown keys. An empty configuration clears the world's environment state; it is what
  * players receive when they stand in a world without a map environment at all. {@code editor} marks a
  * shared editing copy: the client-side preview semantics attach to it, while a match copy renders its
  * published environment without any editor affordances. The payload is server-driven state sync only;
@@ -23,7 +23,7 @@ import net.minecraft.util.Identifier;
  * 服务端到客户端：所发往的那个运行副本世界的有界环境快照。{@code worldId} 是世界的物理运行键（客户端
  * 以此作为缓存键，回收世界的过期包绝不泄入新世界），{@code revision} 是按实例单调递增的环境状态计数——
  * 同一世界的新包总是胜出——{@code configuration} 是 {@code MapEditEnvironment.snapshot(...)} 产生的
- * 根形状快照：只有有界环境叶子，绝无房间、变量或未知键。空 configuration 清除该世界的环境状态；玩家
+ * 根形状快照，加上比赛副本可选的摔伤音效规则。只有有界字段，绝无房间、变量或未知键。空 configuration 清除该世界的环境状态；玩家
  * 身处没有地图环境的世界时收到的正是它。{@code editor} 标记共享编辑副本：客户端预览语义依附其上，而
  * 比赛副本按发布的环境渲染、不带任何编辑器功能。本负载仅为服务端驱动的状态同步；它从不要求客户端
  * 改变游戏状态。

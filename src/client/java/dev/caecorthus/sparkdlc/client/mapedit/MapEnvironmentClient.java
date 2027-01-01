@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.client.mapedit;
 
+import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
 import dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment;
+import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEnvironmentS2CPayload;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.WatheConfig;
@@ -13,10 +15,12 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.world.ClientWorld;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.Heightmap;
 import org.jetbrains.annotations.Nullable;
 
@@ -85,6 +89,7 @@ public final class MapEnvironmentClient {
     private static @Nullable MapEnvironmentProfile profile;
 
     // Resolution by-products the thin mixins consume; only meaningful while profile != null. / 薄 mixin 消费的解析副产品；仅在 profile 非空时有意义。
+    private static @Nullable Vec3d nightFogColor;
     private static double snowDensity = 1.0;
     private static double windX;
     private static double windY;
@@ -204,6 +209,16 @@ public final class MapEnvironmentClient {
     public static boolean hasEntry(Identifier worldId) {
         Entry entry = entries.get(worldId);
         return entry != null && entry.configuration() != null;
+    }
+
+    /** Only the local prediction of landing sounds; damage remains server-side.
+     * 只影响本地预测的摔伤音效，伤害仍由服务端判定。 */
+    public static boolean suppressesFallSounds(ClientPlayerEntity player) {
+        if (player != MinecraftClient.getInstance().player || !SparkDlcServerConnection.isConfirmedServer()) {
+            return false;
+        }
+        Entry entry = entries.get(player.getWorld().getRegistryKey().getValue());
+        return entry != null && !entry.editor() && MapRules.fallDamageDisabled(entry.configuration(), null);
     }
 
     public static boolean editorEntry(Identifier worldId) {
@@ -335,6 +350,7 @@ public final class MapEnvironmentClient {
         MinecraftClient client = MinecraftClient.getInstance();
         ClientWorld world = client.world;
         profile = null;
+        nightFogColor = null;
         // Snapshots of an unconfirmed connection stay cached but never present: a foreign server must not
         // be able to drive rendering through a forged payload. / 未确认连接上的快照保持缓存但绝不呈现：
         // 外来服务器绝不能通过伪造负载驱动渲染。
@@ -363,11 +379,16 @@ public final class MapEnvironmentClient {
         outsideSound = MapEditEnvironment.getSound(config, MapEditEnvironment.SoundField.OUTSIDE);
         boolean requiresMoving = MapEditEnvironment.getFlag(config, MapEditEnvironment.FlagField.AMBIENCE_REQUIRE_MOVING);
 
+        boolean preview = previewActive();
+        NbtCompound fog = config.getCompound(MapEditConfig.KEY_MAP_CONFIGURATION).getCompound(MapEditEnvironment.GROUP_FOG);
+        if ((entry.editor() ? preview : gameActive) && fog.contains("night_color", NbtElement.INT_TYPE)) {
+            nightFogColor = Vec3d.unpackRgb(fog.getInt("night_color"));
+        }
         profile = MapEnvironmentProfile.resolve(new MapEnvironmentProfile.Input(
                 MapEditEnvironment.motion(config),
                 MapEditEnvironment.snow(config),
                 entry.editor(),
-                previewActive(),
+                preview,
                 gameActive,
                 nativeMoving,
                 nativeSnowing,
@@ -375,18 +396,25 @@ public final class MapEnvironmentClient {
                 rawSpeed,
                 MapEditEnvironment.getFlag(config, MapEditEnvironment.FlagField.CAMERA_SHAKE),
                 requiresMoving,
-                authoredFog(config)
+                !fog.isEmpty()
         ));
     }
 
-    /** Fog counts as authored once the snapshot carries any fog distance or color leaf. / 快照携带任意雾距离或颜色叶子即视为显式雾。 */
-    private static boolean authoredFog(NbtCompound root) {
-        NbtCompound configuration = root.getCompound(dev.caecorthus.sparkdlc.mapedit.MapEditConfig.KEY_MAP_CONFIGURATION);
-        NbtElement element = configuration.get("fog");
-        if (!(element instanceof NbtCompound fog)) {
-            return false;
+    /**
+     * Wathe tints moving trains at exactly 18000. An authored night color follows the map clock instead,
+     * fading over dusk and dawn even on stationary maps and on subsequent days.
+     * Wathe 只在行进且时刻恰为 18000 时着色。地图设置的夜雾按日钟在晨昏渐变，静止及跨日均生效。
+     */
+    public static Vec3d nightFogColor(ClientWorld world, Vec3d original) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (world != client.world || currentProfile() == null || nightFogColor == null || client.player == null
+                || client.player.hasStatusEffect(StatusEffects.BLINDNESS)) {
+            return original;
         }
-        return fog.contains("start") || fog.contains("end_moving") || fog.contains("end_stationary") || fog.contains("night_color");
+        long time = Math.floorMod(world.getTimeOfDay(), 24000L);
+        long intoNight = Math.min(time - 13000L, 23000L - time);
+        if (intoNight <= 0) return original;
+        return intoNight >= 1000 ? nightFogColor : original.lerp(nightFogColor, intoNight / 1000.0);
     }
 
     private static double clamped(double value, double min, double max, double fallback) {

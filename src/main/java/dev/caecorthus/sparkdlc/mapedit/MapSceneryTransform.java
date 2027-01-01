@@ -3,7 +3,12 @@ package dev.caecorthus.sparkdlc.mapedit;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
+import org.joml.Matrix4d;
+import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * The pure display transform of the scenery loop, shared verbatim by the editor preview, the client
@@ -46,7 +51,22 @@ public final class MapSceneryTransform {
      * box in display space. / 一个片段副本的一次刚体放置：{@code matrix} 把原始世界源坐标变换到显示世界
      * 坐标，{@code bounds} 是变换后源盒在显示空间的轴对齐边界。
      */
-    public record Placement(String clipId, Matrix4f matrix, Box bounds) {
+    public record Placement(String clipId, Matrix4dc transform, Box bounds) {
+        public Matrix4f matrix() {
+            return new Matrix4f(transform);
+        }
+
+        /**
+         * Express the camera-relative origin in clip axes. The placement is a yaw rotation R plus translation T,
+         * so R (vertex + offset) = R (vertex + anchor) + T - camera. Yaw preserves both fog distance shapes.
+         * 将相机相对平移转回片段坐标，绘制时只剩偏航旋转。球形和柱形雾距都与世界坐标一致。
+         */
+        public Vector3f chunkOffset(Vec3d camera, double anchorX, double anchorY, double anchorZ) {
+            // Cancel the source coordinates before rounding: a float can lose a whole block at a distant anchor.
+            // 先抵消源坐标再转单精度，否则远处的片段锚点可能丢掉一整格。
+            return new Vector3d(transform.m30() - camera.x, transform.m31() - camera.y, transform.m32() - camera.z)
+                    .mulTransposeDirection(transform).add(anchorX, anchorY, anchorZ).get(new Vector3f());
+        }
     }
 
     /**
@@ -87,7 +107,7 @@ public final class MapSceneryTransform {
             double wrappedCenter = wrap(centerQ + phase, period) - halfPeriod;
             for (int copy = -copies; copy <= copies; copy++) {
                 double axialCenter = wrappedCenter + copy * period;
-                Matrix4f matrix = buildMatrix(source, axialCenter, length, sin, cos, cx, cy, cz);
+                Matrix4d matrix = buildMatrix(source, axialCenter, length, sin, cos, cx, cy, cz);
                 placements.add(new Placement(clip.id(), matrix, transformBounds(source, matrix)));
             }
         }
@@ -112,57 +132,22 @@ public final class MapSceneryTransform {
      * pos.y = cy + dy、pos.z = cz + cos·u - sin·lat——任意 yaw 下行列式保持 +1 的符号对，使正面剔除
      * 永不内外翻转。
      */
-    private static Matrix4f buildMatrix(Box source, double axialCenter, double length,
+    private static Matrix4d buildMatrix(Box source, double axialCenter, double length,
                                         double sin, double cos, double cx, double cy, double cz) {
         double anchorX = source.minX + length / 2.0 - axialCenter;
         double anchorZ = source.minZ + source.getLengthZ() / 2.0;
-        float tx = (float) (cx + sin * anchorX + cos * anchorZ);
-        float ty = (float) (cy - source.minY);
-        float tz = (float) (cz - cos * anchorX + sin * anchorZ);
-        Matrix4f matrix = new Matrix4f();
-        matrix.m00((float) -sin);
-        matrix.m10(0.0f);
-        matrix.m20((float) -cos);
-        matrix.m30(tx);
-        matrix.m01(0.0f);
-        matrix.m11(1.0f);
-        matrix.m21(0.0f);
-        matrix.m31(ty);
-        matrix.m02((float) cos);
-        matrix.m12(0.0f);
-        matrix.m22((float) -sin);
-        matrix.m32(tz);
-        matrix.m03(0.0f);
-        matrix.m13(0.0f);
-        matrix.m23(0.0f);
-        matrix.m33(1.0f);
-        return matrix;
+        return new Matrix4d().m00(-sin).m20(-cos).m02(cos).m22(-sin)
+                .setTranslation(cx + sin * anchorX + cos * anchorZ, cy - source.minY, cz - cos * anchorX + sin * anchorZ);
     }
 
     /** The axis-aligned bounds of the transformed source box: the yaw rotation is arbitrary, so the
      * tight box of the eight corners it is. / 变换后源盒的轴对齐边界：yaw 旋转角度任意，因此取八个角点
      * 的最紧盒。 */
-    private static Box transformBounds(Box source, Matrix4f matrix) {
-        double minX = Double.POSITIVE_INFINITY;
-        double minY = Double.POSITIVE_INFINITY;
-        double minZ = Double.POSITIVE_INFINITY;
-        double maxX = Double.NEGATIVE_INFINITY;
-        double maxY = Double.NEGATIVE_INFINITY;
-        double maxZ = Double.NEGATIVE_INFINITY;
-        for (int corner = 0; corner < 8; corner++) {
-            double x = (corner & 1) == 0 ? source.minX : source.maxX;
-            double y = (corner & 2) == 0 ? source.minY : source.maxY;
-            double z = (corner & 4) == 0 ? source.minZ : source.maxZ;
-            org.joml.Vector4f point = new org.joml.Vector4f((float) x, (float) y, (float) z, 1.0f);
-            point.mul(matrix);
-            minX = Math.min(minX, point.x);
-            minY = Math.min(minY, point.y);
-            minZ = Math.min(minZ, point.z);
-            maxX = Math.max(maxX, point.x);
-            maxY = Math.max(maxY, point.y);
-            maxZ = Math.max(maxZ, point.z);
-        }
-        return new Box(minX, minY, minZ, maxX, maxY, maxZ);
+    private static Box transformBounds(Box source, Matrix4dc matrix) {
+        Vector3d min = new Vector3d();
+        Vector3d max = new Vector3d();
+        matrix.transformAab(source.minX, source.minY, source.minZ, source.maxX, source.maxY, source.maxZ, min, max);
+        return new Box(min.x, min.y, min.z, max.x, max.y, max.z);
     }
 
     /** The forward direction unit vector of one yaw, for callers drawing the motion arrow. / 一个 yaw 的前向单位向量，供调用方绘制运动箭头。 */

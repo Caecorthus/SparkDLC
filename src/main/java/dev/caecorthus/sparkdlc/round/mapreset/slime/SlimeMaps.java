@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.round.mapreset.slime;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
 import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
+import dev.caecorthus.sparkdlc.mapedit.MapEnvironmentService;
 import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
 import dev.caecorthus.sparkdlc.mapedit.MapStructures;
@@ -613,7 +614,8 @@ public final class SlimeMaps {
             arenaGame.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
             for (ServerPlayerEntity player : roster) JOIN_ROUTES.remove(player.getUuid());
             Boarding boarding = new Boarding(slot.runtime, entries, new ArrayList<>(roster),
-                    MapRules.timeOfDay(mapConfig, lobbyRules), MapRules.timeFlow(mapConfig, lobbyRules));
+                    MapRules.timeOfDay(mapConfig, lobbyRules), MapRules.timeFlow(mapConfig, lobbyRules),
+                    MapRules.fallDamageDisabled(mapConfig, lobbyRules));
             waitingStart = new Start(start.source(), mode, start.effect(), start.time(), start.manual(), boarding);
         } catch (RuntimeException error) {
             cancelPendingStart();
@@ -655,7 +657,13 @@ public final class SlimeMaps {
             lobbyGame.setFade(0);
             lobbyGame.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
             slot.runtime.activate();
-            slot.runtime.startRoundClock(boarding.timeOfDay(), boarding.timeFlow());
+            slot.runtime.startRoundRules(boarding.timeOfDay(), boarding.timeFlow(), boarding.fallDamageDisabled());
+            // The world-change snapshot went out while the arena was still frozen, before the rule applied.
+            // 换世界的快照发出时副本仍冻结，本局规则尚未生效。
+            if (boarding.fallDamageDisabled()) {
+                MapEnvironmentService.nextRevision(arena.getRegistryKey().getValue());
+                MapEnvironmentService.broadcastSnapshot(arena);
+            }
             dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.recordRound(slot.key.getValue());
             initializeArena(slot, arena);
         } catch (RuntimeException error) {
@@ -1591,7 +1599,7 @@ public final class SlimeMaps {
      * 保留原连接对应的玩家实体，而不只记 UUID：开场期间重连的玩家应当观战。
      */
     private record Boarding(NativeSlimeWorld destination, List<SpawnPoint> entries, List<ServerPlayerEntity> players,
-                            int timeOfDay, int timeFlow) { }
+                            int timeOfDay, int timeFlow, boolean fallDamageDisabled) { }
     private record SaveWork(Slot slot, SlimeMapSnapshot.Capture capture, CompletableFuture<SlimeTemplateStore.Published> result) { }
     private static final class Slot {
         /** The logical identity of the map — never a world object: slots outlive source dimensions. */

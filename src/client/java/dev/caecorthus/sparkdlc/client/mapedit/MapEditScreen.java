@@ -1135,7 +1135,7 @@ public final class MapEditScreen extends Screen {
         NbtCompound lobby = MapEditClientState.lobby();
         int start = y;
         y = sectionStart(y, tr("rules.round"));
-        y = ruleClockRows(config, lobby, false, y);
+        y = ruleOptionRows(config, lobby, false, y);
         y = ruleNumberRow(config, lobby, false, MapRules.Field.ROUND_MINUTES, y);
         y = ruleNumberRow(config, lobby, false, MapRules.Field.RANDOM_TICK_SPEED, y);
         y = panelCaptionBlock(y + 2, tr("rules.inherit_hint").getString(), MUTED);
@@ -1163,7 +1163,7 @@ public final class MapEditScreen extends Screen {
         if (choosingEffects) return buildEffectPicker(lobby, y);
         int start = y;
         y = sectionStart(y, tr("rules.round_defaults"));
-        y = ruleClockRows(lobby, null, true, y);
+        y = ruleOptionRows(lobby, null, true, y);
         y = ruleNumberPair(lobby, null, true, MapRules.Field.ROUND_MINUTES, MapRules.Field.MIN_PLAYERS, y);
         y = panelCaptionBlock(y + 2, tr("rules.lobby_hint").getString(), MUTED);
         y = playerLimitsIgnoredCaption(lobby, y);
@@ -1309,8 +1309,8 @@ public final class MapEditScreen extends Screen {
         return panelCaptionBlock(y, tr("rules.player_limits_ignored").getString(), MUTED);
     }
 
-    /** The time-of-day, time-flow and game-mode cycle rows, plus the custom time input. / 时刻、流逝与模式三行及自定义时刻输入。 */
-    private int ruleClockRows(NbtCompound root, @Nullable NbtCompound lobby, boolean lobbyLevel, int y) {
+    /** Shared round options, plus the custom time input. / 两级共用的对局选项及自定义时刻输入。 */
+    private int ruleOptionRows(NbtCompound root, @Nullable NbtCompound lobby, boolean lobbyLevel, int y) {
         var time = MapRules.get(root, MapRules.Field.TIME_OF_DAY);
         Text timeState = time.isEmpty()
                 ? (lobbyLevel ? tr("rules.time.map") : tr("rules.inherit", timeName(MapRules.timeOfDay(null, lobby)).getString()))
@@ -1335,6 +1335,16 @@ public final class MapEditScreen extends Screen {
                 ? (lobbyLevel ? tr("rules.mode.default") : tr("rules.inherit", modeName(MapRules.gameMode(null, lobby)).getString()))
                 : modeName(mode);
         rows.add(switchRow(y, tr("rules.mode"), modeState, null, "rules:mode"));
+        y += ROW_H;
+        boolean disabled = MapRules.fallDamageDisabled(root, lobby);
+        if (lobbyLevel) {
+            rows.add(switchRow(y, tr("rules.disable_fall_damage"), tr(disabled ? "atrium.state.on" : "atrium.state.off"),
+                    disabled, "rules:fall"));
+        } else {
+            Text state = tr(disabled ? "rules.fall_damage.disabled" : "rules.fall_damage.allowed");
+            if (MapRules.get(root, MapRules.Field.DISABLE_FALL_DAMAGE).isEmpty()) state = tr("rules.inherit", state.getString());
+            rows.add(switchRow(y, tr("rules.fall_damage"), state, null, "rules:fall"));
+        }
         return y + ROW_H + 4;
     }
 
@@ -1528,6 +1538,11 @@ public final class MapEditScreen extends Screen {
                 dev.doctor4t.wathe.api.WatheGameModes.GAME_MODES.keySet().stream().map(Identifier::toString).sorted().forEach(order::add);
                 int index = order.indexOf(MapRules.gameMode(root));
                 MapRules.setGameMode(root, order.get((index + 1) % order.size()));
+            }
+            case "fall" -> {
+                var current = MapRules.get(root, MapRules.Field.DISABLE_FALL_DAMAGE);
+                if (!lobbyLevel && current.orElse(-1) == 0) MapRules.set(root, MapRules.Field.DISABLE_FALL_DAMAGE, null);
+                else MapRules.set(root, MapRules.Field.DISABLE_FALL_DAMAGE, current.orElse(0) == 1 ? 0 : 1);
             }
             case "auto" -> {
                 int waitingTicks = root.getInt(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_AUTO_START_TICKS);
@@ -2204,7 +2219,10 @@ public final class MapEditScreen extends Screen {
         y = sectionEnd(start, y, MODULE_POSE);
         start = y;
         y = sectionStart(y, tr("environment.section.fog"));
-        y = environmentNumericRows(config, y, NumberField.FOG_START, NumberField.FOG_END_MOVING, NumberField.FOG_END_STATIONARY, NumberField.FOG_NIGHT_COLOR);
+        y = environmentNumericRows(config, y, NumberField.FOG_START);
+        y = environmentNumericRows(config, y, NumberField.FOG_END_MOVING, NumberField.FOG_END_STATIONARY);
+        y = environmentNumericRows(config, y, NumberField.FOG_NIGHT_COLOR);
+        y = panelCaptionBlock(y + 4, tr("environment.fog_hint").getString(), MUTED);
         rows.add(switchRow(y, tr("environment.camera_shake"), tr(MapEditEnvironment.getFlag(config, MapEditEnvironment.FlagField.CAMERA_SHAKE) ? "atrium.state.on" : "atrium.state.off"),
                 MapEditEnvironment.getFlag(config, MapEditEnvironment.FlagField.CAMERA_SHAKE), "env:shake"));
         y = sectionEnd(start, y + ROW_H, MODULE_POSE);
@@ -2269,7 +2287,7 @@ public final class MapEditScreen extends Screen {
     }
 
     private int environmentNumericRows(NbtCompound config, int y, NumberField... fields) {
-        int w = (panelWidth() - 4) / 2;
+        int w = fields.length == 1 ? panelWidth() : (panelWidth() - 4) / 2;
         var form = MapEditFormLayout.STANDARD;
         for (int i = 0; i < fields.length; i++) {
             NumberField field = fields[i];

@@ -134,12 +134,13 @@ public final class NativeSlimeWorld implements AutoCloseable {
 
     private volatile int roundTimeOfDay = dev.caecorthus.sparkdlc.mapedit.MapRules.MAP_TIME;
     private volatile int roundTimeFlow = dev.caecorthus.sparkdlc.mapedit.MapRules.FLOW_MAP;
+    private boolean fallDamageDisabled;
 
-    /**
-     * Sets the round's clock from the rules: the time of day (or the map's own) and whether it stands, cycles or
-     * follows the map's daylight rule. / 按规则设置本局时钟：时刻（或地图原有时间）以及它是冻结、循环还是跟随地图日夜规则。
-     */
-    public void startRoundClock(int timeOfDay, int flow) {
+    public boolean fallDamageDisabled() { return !editor && !frozen && fallDamageDisabled; }
+
+    /** Apply the rules captured at boarding to this round only. / 仅对本局应用登车时确定的规则。 */
+    public void startRoundRules(int timeOfDay, int flow, boolean disableFallDamage) {
+        fallDamageDisabled = disableFallDamage;
         roundTimeOfDay = timeOfDay;
         roundTimeFlow = flow;
         if (timeOfDay != dev.caecorthus.sparkdlc.mapedit.MapRules.MAP_TIME) world.setTimeOfDay(timeOfDay);

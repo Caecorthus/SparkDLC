@@ -329,13 +329,13 @@ public final class TaskNavigationGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void interactionReachRejectsInvalidRays(TestContext test) {
         Vec3d target = new Vec3d(11185.5, 1.5, -101.5);
-        test.assertTrue(NavigationWorld.withinInteractionReach(target.add(4, 0, 0), target),
+        test.assertTrue(NavigationRay.inReach(target.add(4, 0, 0), target),
                 "the four-block reach boundary is inclusive");
-        test.assertFalse(NavigationWorld.withinInteractionReach(target.add(4, 0, 0.01), target),
+        test.assertFalse(NavigationRay.inReach(target.add(4, 0, 0.01), target),
                 "a diagonal just beyond reach is rejected");
         for (double invalid : new double[]{Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY}) {
             Vec3d eye = new Vec3d(target.x - 1, invalid, target.z + 1);
-            test.assertFalse(NavigationWorld.withinInteractionReach(eye, target),
+            test.assertFalse(NavigationRay.inReach(eye, target),
                     "an invalid eye height must never reach vanilla ray traversal: " + invalid);
         }
         test.complete();
@@ -345,24 +345,57 @@ public final class TaskNavigationGameTest implements FabricGameTest {
     public void queuedGoalLosesItsFloorBetweenTicks(TestContext test) {
         try (Round round = new Round(test)) {
             floor(test);
-            placeBed(round.world, test.getAbsolutePos(new BlockPos(3, 1, 3)), Direction.EAST);
-            NavigationWorld nav = prepared(test, new Box(Vec3d.of(test.getAbsolutePos(new BlockPos(0, 1, 0))),
-                    Vec3d.of(test.getAbsolutePos(new BlockPos(8, 3, 8)))));
-            Vec3d feet = test.getAbsolute(new Vec3d(2.5, 1, 3.5));
-            ServerPlayerEntity player = round.join(WatheRoles.CIVILIAN, "sleeper", feet);
-            EnumSet<PlayerMoodComponent.Task> tasks = EnumSet.of(PlayerMoodComponent.Task.SLEEP);
-            NavigationWorld.Query cached = nav.query(player, tasks, null);
-            NavigationWorld.Query queued = nav.query(player, tasks, null);
-            test.assertTrue(cached.isGoal(cached.start()), "the initial cell can reach the bed");
-            BlockPos support = BlockPos.ofFloored(feet).down();
+            // Keep X constant: even a regression passing NaN to vanilla cannot leave an X step pending forever.
+            // 固定 X，即使回归时 NaN 传给原版射线，也不会留下永远无法推进的 X 步。
+            BlockPos start = test.getAbsolutePos(new BlockPos(3, 1, 1));
+            placeBed(round.world, start.south(5), Direction.NORTH);
+            NavigationWorld nav = prepared(test, new Box(Vec3d.of(start), Vec3d.of(start.add(1, 2, 6))));
+            ServerPlayerEntity player = round.join(WatheRoles.CIVILIAN, "walker", Vec3d.ofBottomCenter(start));
+            Route found = route(test, nav, player);
+            List<Long> path = found.search.path();
+            expect(test, 2, path.size(), "the first step puts the bed in reach");
+            NavigationWorld.Query query = nav.query(player, EnumSet.of(PlayerMoodComponent.Task.SLEEP), null);
+            NavigationSearch search = new NavigationSearch(query, query.start());
+            expect(test, NavigationSearch.State.SEARCHING, search.advance(1), "the only step is queued");
+
+            BlockPos support = start.south().down();
             round.world.setBlockState(support, Blocks.AIR.getDefaultState(), QUIET);
             nav.invalidate(support);
-            test.assertTrue(Double.isNaN(queued.position(queued.start()).y), "the queued cell lost its floor");
-            test.assertFalse(cached.isGoal(cached.start()), "a cached goal cannot survive a missing floor");
-            test.assertFalse(queued.isGoal(queued.start()), "a pending search skips the unsupported cell");
+            drain(test, nav);
+            test.assertTrue(found.query.position(path.getLast()) == null, "the queued cell lost its floor");
+            expect(test, NavigationSearch.State.WAITING_FOR_TERRAIN, search.advance(2), "lost floor before goal check");
+            test.assertFalse(found.query.isGoal(path.getLast()), "a cached goal also needs its floor");
+            test.assertTrue(found.query.segment(path.getFirst(), path.getLast()).isEmpty(),
+                    "lost floor before sampling must reject the edge, not emit a non-finite route");
+
             round.world.setBlockState(support, Blocks.STONE.getDefaultState(), QUIET);
             nav.invalidate(support);
-            test.assertTrue(queued.isGoal(queued.start()), "the restored cell can reach the bed again");
+            drain(test, nav);
+            expect(test, NavigationSearch.State.FOUND, route(test, nav, player).search.state(),
+                    "a fresh search can use the restored floor");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void interactionRayRejectsUnknownTerrainAndInvalidEyes(TestContext test) {
+        try (Round round = new Round(test)) {
+            Vec3d eye = new Vec3d(15.5, round.world.getTopY() - 2.5, 14.5);
+            BlockPos target = BlockPos.ofFloored(eye).add(2, -1, 2);
+            ServerPlayerEntity player = round.join(WatheRoles.CIVILIAN, "walker", test.getAbsolute(new Vec3d(3.5, 1, 3.5)));
+            // Both endpoints have air; only the intervening chunk (1, 0) is unavailable.
+            // 两端都有空气，只有中间经过的区块 (1, 0) 缺失。
+            var air = round.world.getWorldChunk(player.getBlockPos());
+            NavigationRay diagonal = new NavigationRay(round.world, pos ->
+                    pos.getX() >= 16 && pos.getZ() < 16 ? null : air);
+            expect(test, NavigationRay.Result.MISSING, diagonal.cast(player, eye, target, List.of(target)),
+                    "loaded endpoints cannot prove a clear diagonal");
+            NavigationRay invalid = new NavigationRay(round.world, pos -> {
+                throw new AssertionError("an invalid ray must not read even its first block");
+            });
+            expect(test, NavigationRay.Result.BLOCKED,
+                    invalid.cast(player, new Vec3d(eye.x, Double.NaN, eye.z), target, List.of(target)),
+                    "non-finite eye height");
         }
         test.complete();
     }

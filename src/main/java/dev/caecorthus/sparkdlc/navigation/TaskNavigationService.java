@@ -734,8 +734,11 @@ public final class TaskNavigationService {
                         && instance == taskInstance(session.player, task) && NavigationWorld.tasks(session.player).contains(task)) {
                     NavigationWorld.Goal goal = query.goal();
                     if (state == NavigationSearch.State.FOUND && goal != null && cache.valid(session.player, goal)) {
-                        session.targets.put(task, new TaskTarget(goal, instance, (float) search.distance()));
-                        offerRoute(goal);
+                        Vec3d start = query.position(search.path().getFirst());
+                        if (start != null) {
+                            session.targets.put(task, new TaskTarget(goal, instance, (float) search.distance()));
+                            offerRoute(goal, start);
+                        }
                     } else if (state == NavigationSearch.State.UNREACHABLE) {
                         session.targets.remove(task);
                     }
@@ -760,7 +763,7 @@ public final class TaskNavigationService {
          * 复用已完成的查询和查询名额，直接构建更近任务的候选轨迹。只有滞后判定可能接受的节省才会接管会话的后台工作；
          * 更小的节省只会每轮白建一条随即被拒绝的路线。
          */
-        private void offerRoute(NavigationWorld.Goal goal) {
+        private void offerRoute(NavigationWorld.Goal goal, Vec3d start) {
             if (session.goal == null || task == session.goal.task() || session.route.isEmpty()
                     || session.scheduled && !session.probe) return;
             Progress current = progress(session.player.getPos(), session.route);
@@ -790,12 +793,7 @@ public final class TaskNavigationService {
             session.queryRevision = revision;
             session.queryConditions = conditions;
             session.taskInstances[goal.task().ordinal()] = instance;
-            session.cells = search.path();
-            session.buildEdge = 0;
-            session.buildArc = 0;
-            session.buildingAccess = new NavigationRouteAccess.Builder();
-            session.building = new ArrayList<>();
-            appendPoint(session.building, query.position(session.cells.getFirst()));
+            beginRoute(session, start);
             // Transfer the live/background query slot; release() below no longer owns it.
             // 转交已有的活动/后台查询名额，下面的 release() 继续处理其余任务。
             session.slot = slot;
@@ -944,12 +942,11 @@ public final class TaskNavigationService {
                 publish(session);
                 return true;
             }
-            session.cells = session.search.path();
-            session.buildEdge = 0;
-            session.buildArc = 0;
-            session.buildingAccess = new NavigationRouteAccess.Builder();
-            session.building = new ArrayList<>();
-            appendPoint(session.building, session.query.position(session.cells.getFirst()));
+            Vec3d start = session.query.position(session.search.path().getFirst());
+            if (start == null) {
+                return waitForTerrain(session);
+            }
+            beginRoute(session, start);
             return false;
         } catch (RuntimeException failure) {
             SparkDLC.LOGGER.error("Task navigation request failed for {}", session.player.getUuid(), failure);
@@ -962,12 +959,23 @@ public final class TaskNavigationService {
         }
     }
 
+    private static void beginRoute(Session session, Vec3d start) {
+        session.cells = session.search.path();
+        session.buildEdge = 0;
+        session.buildArc = 0;
+        session.buildingAccess = new NavigationRouteAccess.Builder();
+        session.building = new ArrayList<>();
+        appendPoint(session.building, start);
+    }
+
     private static boolean buildRoute(Session session) {
         if (session.buildEdge + 1 < session.cells.size()) {
             long from = session.cells.get(session.buildEdge);
             long to = session.cells.get(session.buildEdge + 1);
             List<Vec3d> samples = session.query.segment(from, to);
-            if (samples.isEmpty()) throw new IllegalStateException("Navigation edge lost traversability");
+            if (samples.isEmpty()) {
+                return waitForTerrain(session);
+            }
             double fromArc = session.buildArc;
             for (Vec3d point : samples) {
                 session.buildArc += session.building.getLast().distanceTo(point);

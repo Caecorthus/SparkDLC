@@ -3,7 +3,9 @@ package dev.caecorthus.sparkdlc.mapedit;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * The pure display transform of the scenery loop, shared verbatim by the editor preview, the client
@@ -47,6 +49,16 @@ public final class MapSceneryTransform {
      * 坐标，{@code bounds} 是变换后源盒在显示空间的轴对齐边界。
      */
     public record Placement(String clipId, Matrix4f matrix, Box bounds) {
+        /**
+         * Express the camera-relative origin in clip axes. The placement is a yaw rotation R plus translation T,
+         * so R (vertex + offset) = R (vertex + anchor) + T - camera. Yaw preserves both fog distance shapes.
+         * 将相机相对平移转回片段坐标，绘制时只剩偏航旋转。球形和柱形雾距都与世界坐标一致。
+         */
+        public Vector3f chunkOffset(Vec3d camera, double anchorX, double anchorY, double anchorZ) {
+            return new Vector3f((float) (matrix.m30() - camera.x), (float) (matrix.m31() - camera.y),
+                    (float) (matrix.m32() - camera.z)).mulTransposeDirection(matrix)
+                    .add((float) anchorX, (float) anchorY, (float) anchorZ);
+        }
     }
 
     /**

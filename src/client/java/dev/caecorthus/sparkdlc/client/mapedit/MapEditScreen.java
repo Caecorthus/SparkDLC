@@ -2219,7 +2219,10 @@ public final class MapEditScreen extends Screen {
         y = sectionEnd(start, y, MODULE_POSE);
         start = y;
         y = sectionStart(y, tr("environment.section.fog"));
-        y = environmentNumericRows(config, y, NumberField.FOG_START, NumberField.FOG_END_MOVING, NumberField.FOG_END_STATIONARY, NumberField.FOG_NIGHT_COLOR);
+        y = environmentNumericRows(config, y, NumberField.FOG_START);
+        y = environmentNumericRows(config, y, NumberField.FOG_END_MOVING, NumberField.FOG_END_STATIONARY);
+        y = environmentNumericRows(config, y, NumberField.FOG_NIGHT_COLOR);
+        y = panelCaptionBlock(y + 4, tr("environment.fog_hint").getString(), MUTED);
         rows.add(switchRow(y, tr("environment.camera_shake"), tr(MapEditEnvironment.getFlag(config, MapEditEnvironment.FlagField.CAMERA_SHAKE) ? "atrium.state.on" : "atrium.state.off"),
                 MapEditEnvironment.getFlag(config, MapEditEnvironment.FlagField.CAMERA_SHAKE), "env:shake"));
         y = sectionEnd(start, y + ROW_H, MODULE_POSE);
@@ -2284,7 +2287,7 @@ public final class MapEditScreen extends Screen {
     }
 
     private int environmentNumericRows(NbtCompound config, int y, NumberField... fields) {
-        int w = (panelWidth() - 4) / 2;
+        int w = fields.length == 1 ? panelWidth() : (panelWidth() - 4) / 2;
         var form = MapEditFormLayout.STANDARD;
         for (int i = 0; i < fields.length; i++) {
             NumberField field = fields[i];

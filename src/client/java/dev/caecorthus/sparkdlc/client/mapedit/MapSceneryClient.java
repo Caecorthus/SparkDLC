@@ -120,18 +120,6 @@ public final class MapSceneryClient {
     public static void endEffects() { effectDepth = Math.max(0, effectDepth - 1); }
     public static boolean readingEffects() { return effectDepth > 0; }
 
-    /** Preserve Wathe's selected fog distances while its fixed terrain renderer is locally suppressed. */
-    public static void applyFog() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (!active() || client == null || client.world == null || client.player == null
-                || client.player.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.NIGHT_VISION)) return;
-        var profile = MapEnvironmentClient.currentProfile();
-        if (profile == null || !profile.foggy()) return;
-        var fog = dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent.KEY.get(client.world).getFogConfig();
-        com.mojang.blaze3d.systems.RenderSystem.setShaderFogStart(fog.start());
-        com.mojang.blaze3d.systems.RenderSystem.setShaderFogEnd(profile.moving() ? fog.endMoving() : fog.endStationary());
-    }
-
     public static boolean ready() {
         return valid && !slots.isEmpty() && slots.size() == scene.clips().size()
                 && slots.values().stream().allMatch(slot -> slot.error.isEmpty() && slot.mesh != null && slot.mesh.ready());
@@ -287,7 +275,6 @@ public final class MapSceneryClient {
     private static void render(WorldRenderContext context, boolean translucent) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (!active() || client == null) return;
-        applyFog();
         if (!translucent) {
             long now = System.nanoTime();
             if (lastClock != 0 && !client.isPaused() && (!editor || MapEnvironmentClient.previewPlaying())) {

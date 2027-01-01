@@ -92,6 +92,7 @@
     "mapedit.MapEnvironmentWatheClientMixin",
     "mapedit.MapSceneryCameraMixin",
     "mapedit.MapSceneryFogColorMixin",
+    "mapedit.MapSceneryFogDistanceMixin",
     "mapedit.MapVotingScreenEditorFilterMixin",
     "role.civilian.spiritualist.SpiritPossessionMouseMixin",
     "role.civilian.spiritualist.SpiritPossessionSpiritCameraMixin",

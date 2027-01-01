@@ -23,6 +23,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.random.Random;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -127,9 +128,11 @@ public final class MapSceneryMesh implements AutoCloseable {
     public void draw(WorldRenderContext context, MapSceneryTransform.Placement placement, boolean translucent) {
         if (closed) return;
         MinecraftClient client = MinecraftClient.getInstance();
-        var camera = context.camera().getPos();
-        Matrix4f model = new Matrix4f(context.positionMatrix()).translate((float) -camera.x, (float) -camera.y, (float) -camera.z)
-                .mul(placement.matrix()).translate((float) anchorX, (float) anchorY, (float) anchorZ);
+        // Terrain shaders compute fog distance from Position + ChunkOffset before applying ModelViewMat.
+        // 地形着色器在模型视图矩阵之前就用 Position + ChunkOffset 求雾距，平移量必须交给着色器。
+        Vector3f offset = placement.chunkOffset(context.camera().getPos(), anchorX, anchorY, anchorZ);
+        Matrix4f rotation = new Matrix4f(placement.matrix()).setTranslation(0, 0, 0);
+        Matrix4f model = new Matrix4f(context.positionMatrix()).mul(rotation);
         client.gameRenderer.getLightmapTextureManager().enable();
         for (LayerMesh mesh : meshes) {
             if (mesh.translucent() != translucent) continue;
@@ -139,9 +142,14 @@ public final class MapSceneryMesh implements AutoCloseable {
                 RenderSystem.depthMask(!translucent);
                 ShaderProgram shader = RenderSystem.getShader();
                 if (shader == null) throw new IllegalStateException("scenery_shader_unavailable");
-                if (shader.chunkOffset != null) shader.chunkOffset.set(0.0F, 0.0F, 0.0F);
                 mesh.buffer().bind();
-                mesh.buffer().draw(model, context.projectionMatrix(), shader);
+                if (shader.chunkOffset == null) {
+                    mesh.buffer().draw(new Matrix4f(model).translate(offset), context.projectionMatrix(), shader);
+                } else {
+                    shader.chunkOffset.set(offset.x, offset.y, offset.z);
+                    try { mesh.buffer().draw(model, context.projectionMatrix(), shader); }
+                    finally { shader.chunkOffset.set(0.0F, 0.0F, 0.0F); }
+                }
             } finally {
                 VertexBuffer.unbind();
                 RenderSystem.depthMask(true);

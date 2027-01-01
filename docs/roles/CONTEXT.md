@@ -3009,6 +3009,9 @@ Current build baseline:
   - `LoneWalkerRules`: ids and the role's numbers (Speed II, Water Breathing, Dolphin's Grace; shields
     `clamp(livingOthers / 6, 1, 3)`; knife dash and gun beam). `LoneWalkerMomentRules`: the revival and Moment numbers
     (120 s delay, 150 s Moment, +120 s on the round clock, 3 s camera focus, 5 min glow, 5 s entrance blackout).
+  - A living Lone Walker can listen but cannot speak (`role.RoleSpeech`, shared with the Cat Killer): no microphone,
+    public tablet chat, ordinary chat, whispers, team messages, /me or /say. This follows the current role, not the
+    Moment timer or the Refugee trait. The restrictions between dead players below are independent.
   - `LoneWalkerService.promote` makes the Lone Walker (role through `RoleAssigned`, the kit once: the Outlaw Knife, the
     Outlaw Gun and the Destruction Crowbar, whose 10 s cooldown is the owner's 2026-12-12 "孤行者撬棍改为10s cd" (it was
     Wathe's crowbar); buffs, round-long NoellesRoles whiskey layers as its shield, so no protection of its own); a
@@ -3173,7 +3176,7 @@ Current build baseline:
     both modes; every other pair passes. Classic hook: a
     `KillPlayer.BEFORE` `ClassicProtection.before` line in `CatKillerFeatureService` (roles' step, after the Rival
     Blades'); parity fixture `CatKillerProtectionParityFixture`.
-  - Mute (`CatKillerSpeech`, owner 2026-12-12: "猫娘杀手不再能说话"): a living Cat Killer is muted the way a T-Virus
+  - Mute (`role.RoleSpeech`, owner 2026-12-12: "猫娘杀手不再能说话"): a living Cat Killer is muted the way a T-Virus
     Pathogen was until 2026-12-13: chat and command messages refused in its own phase `sparkdlc:cat_killer_mute`
     before the default phase (action-bar `message.sparkdlc.cat_killer.muted`), the microphone cancelled in
     `SparkDlcVoiceChatPlugin` (still hears), the public tablet chat refused in `TabletStateService.sendPublicChat`; the
@@ -6056,7 +6059,7 @@ Current build baseline:
       priority, before Wathe's walkie-talkie relay. The player still hears and reads everything.
     - Refusals on the server call `Decrees.notifyBlocked` (not the voice one: it runs on the voice thread).
     - The same seams carry two silences that are no decree, each asked after 禁止发言 so its behaviour is unchanged
-      and only the first refusal tells the sender: the living Cat Killer's (`CatKillerSpeech`, its own earlier phase
+      and only the first refusal tells the sender: the role mute (`role.RoleSpeech`, its own earlier phase
       on the two Fabric events, `mayUseText` in the two command mixins) and the opening of a self-select round
       (`gamemode.selfselect.SelfSelectComms.refusesPublicText`, 2026-12-14: asked in `SparkDLC.mayUseTextChat` and
       last in `MessageCommandDecreeSpeechMixin` / `TeamMsgCommandDecreeSpeechMixin`; every participant, by UUID,

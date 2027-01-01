@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.RoleSpeech;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithState;
 import dev.doctor4t.wathe.api.Role;
@@ -26,6 +27,7 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -34,6 +36,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.message.MessageType;
+import net.minecraft.network.message.SignedMessage;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket;
@@ -330,6 +334,25 @@ public final class LoneWalkerCombatGameTest implements FabricGameTest {
             }
         }
         context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void onlyTheLivingLoneWalkerIsMuted(TestContext context) {
+        try (Table table = new Table(context, "mute")) {
+            ServerPlayerEntity walker = table.join("walker", WatheRoles.CIVILIAN, new BlockPos(1, 2, 1), EAST, 0.0F);
+            table.begin(false);
+            check(canChat(walker), "a civilian can speak before promotion");
+            LoneWalkerService.promote(table.world, table.game, walker);
+            check(!canChat(walker) && RoleSpeech.isMuted(walker), "a living Lone Walker cannot speak");
+            table.game.markPlayerDead(walker.getUuid());
+            check(canChat(walker), "the role mute ends on death");
+        }
+        context.complete();
+    }
+
+    private static boolean canChat(ServerPlayerEntity player) {
+        return ServerMessageEvents.ALLOW_CHAT_MESSAGE.invoker().allowChatMessage(
+                SignedMessage.ofUnsigned(player.getUuid(), "hello"), player, MessageType.params(MessageType.CHAT, player));
     }
 
     /**

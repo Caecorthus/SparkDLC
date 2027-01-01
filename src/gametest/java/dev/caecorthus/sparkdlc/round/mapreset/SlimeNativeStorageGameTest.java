@@ -1,5 +1,8 @@
 package dev.caecorthus.sparkdlc.round.mapreset;
 
+import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
 import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeRegionStorageInvoker;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
@@ -303,11 +306,64 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
     // Managed SlimeMaps lifecycle regression
     // ---------------------------------------------------------------------------------------------
 
-    private static void setRandomTickSpeed(TestContext ctx, Identifier map, @Nullable Integer speed) {
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void fallDamageRulesInheritOverrideAndClear(TestContext context) {
+        var field = MapRules.Field.DISABLE_FALL_DAMAGE;
+        NbtCompound map = new NbtCompound(), lobby = new NbtCompound();
+        context.assertTrue(!MapRules.fallDamageDisabled(map, lobby), "missing rules suppressed normal fall damage");
+        NbtCompound draft = lobby.copy(), patch = new NbtCompound();
+        MapRules.set(draft, field, 1);
+        MapRules.addLobbyPatch(patch, lobby, draft);
+        MapRules.apply(lobby, patch);
+        context.assertTrue(MapRules.fallDamageDisabled(map, lobby), "the map did not inherit the lobby's fall rule");
+        MapRules.set(map, field, 0);
+        var merged = MapEditConfig.mergeFields(new NbtCompound(), new NbtCompound(), map);
+        context.assertTrue(!MapRules.fallDamageDisabled(merged, lobby), "an explicit allow was lost during sync");
+        MapRules.set(merged, field, null);
+        context.assertTrue(MapRules.fallDamageDisabled(merged, lobby), "clearing the map override did not resume inheritance");
+        MapRules.set(lobby, field, 0);
+        MapRules.set(map, field, 1);
+        context.assertTrue(MapRules.fallDamageDisabled(map, lobby), "the map could not override an allowing lobby");
+        map.getCompound(MapEditConfig.KEY_MAP_CONFIGURATION).getCompound(MapRules.KEY).putInt(field.key, 2);
+        context.assertTrue(MapRules.validate(map).contains("rules." + field.key + ":range")
+                && !MapRules.fallDamageDisabled(map, lobby), "an invalid fall rule was accepted");
+        context.complete();
+    }
+
+    private static void setRule(TestContext ctx, Identifier map, MapRules.Field field, @Nullable Integer value) {
         NbtCompound draft = SlimeMapEdits.draftConfig(map);
-        MapRules.set(draft, MapRules.Field.RANDOM_TICK_SPEED, speed);
+        MapRules.set(draft, field, value);
         ctx.assertTrue(SlimeMapEdits.writeConfig(map, draft, SlimeMapEdits.configRevision(map)),
-                "the editor rejected the random tick speed");
+                "the editor rejected " + field.key);
+    }
+
+    private static void checkFallDamage(TestContext ctx, ServerPlayerEntity player) throws ReflectiveOperationException {
+        // This actor never ticks or acknowledges dimension transfers. / 测试玩家不会走刻或确认传送。
+        var joinProtection = ServerPlayerEntity.class.getDeclaredField("joinInvulnerabilityTicks");
+        joinProtection.setAccessible(true);
+        joinProtection.setInt(player, 0);
+        player.onTeleportationDone();
+        player.hurtTime = player.timeUntilRegen = 0;
+        var mode = HealthModeComponent.KEY.get(player.getServerWorld().getScoreboard());
+        boolean before = mode.isEnabled();
+        var body = BodyHealthComponent.KEY.get(player);
+        try {
+            mode.setEnabled(true);
+            var sources = player.getDamageSources();
+            int pool = body.totalHealth();
+            float health = player.getHealth();
+            ctx.assertTrue(!player.getAbilities().allowFlying && GameFunctions.isPlayerPlayingAndAlive(player),
+                    "the landing probe needs a grounded, playing actor");
+            ctx.assertTrue(!player.handleFallDamage(8, 1, sources.fall()) && !player.damage(sources.fall(), 5)
+                            && !player.handleFallDamage(8, 2, sources.stalagmite()), "fall damage or landing feedback escaped");
+            ctx.assertTrue(player.hurtTime == 0 && player.timeUntilRegen == 0 && player.getHealth() == health
+                            && body.totalHealth() == pool, "a blocked fall still hurt the player");
+            ctx.assertTrue(player.damage(sources.generic(), 1) && body.totalHealth() < pool,
+                    "the fall rule also blocked ordinary body damage");
+        } finally {
+            body.restoreAll();
+            mode.setEnabled(before);
+        }
     }
 
     private static ServerPlayerEntity onlineActor(ServerWorld world, String name, net.minecraft.util.math.Vec3d position) {
@@ -700,14 +756,17 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             if (!editSession.get().ready()) return false;
             var rules = editSession.get().world().getGameRules();
             int original = source.getGameRules().getInt(GameRules.RANDOM_TICK_SPEED);
-            setRandomTickSpeed(ctx, dimension, 7);
+            setRule(ctx, dimension, MapRules.Field.RANDOM_TICK_SPEED, 7);
             ctx.assertTrue(rules.getInt(GameRules.RANDOM_TICK_SPEED) == 0, "editing resumed random ticks while paused");
             SlimeMapEdits.setSimulating(dimension, true);
             ctx.assertTrue(rules.getInt(GameRules.RANDOM_TICK_SPEED) == 7, "simulation ignored the draft speed");
-            setRandomTickSpeed(ctx, dimension, null);
+            setRule(ctx, dimension, MapRules.Field.RANDOM_TICK_SPEED, null);
             ctx.assertTrue(rules.getInt(GameRules.RANDOM_TICK_SPEED) == original, "clearing did not restore the map speed");
-            setRandomTickSpeed(ctx, dimension, 0);
+            setRule(ctx, dimension, MapRules.Field.RANDOM_TICK_SPEED, 0);
             ctx.assertTrue(rules.getInt(GameRules.RANDOM_TICK_SPEED) == 0, "zero did not stop live random ticks");
+            setRule(ctx, dimension, MapRules.Field.DISABLE_FALL_DAMAGE, 1);
+            ctx.assertTrue(!NativeSlimeWorld.find(editSession.get().world()).fallDamageDisabled(),
+                    "the draft changed fall damage in the editor");
             SlimeMapEdits.setSimulating(dimension, false);
             editPublish.set(SlimeMapEdits.publish(dimension, editingActor.get()));
             return true;
@@ -1019,6 +1078,8 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             ctx.assertTrue(vanillaRiding.contains("RootVehicle") && !vanillaRiding.contains("SpawnForced"),
                     "a player outside every copy must save exactly as vanilla does");
             lobbyRider.stopRiding();
+            ctx.assertTrue(lobbyRider.handleFallDamage(8, 1, lobbyRider.getDamageSources().fall()),
+                    "the running arena suppressed normal landing feedback in the lobby");
             lobbyBoat.discard();
             lobbyRider.discard();
             return true;
@@ -1061,6 +1122,7 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             // enters the template by editing the shared copy first, exactly as production prescribes.
             ServerWorld editingWorld = editSession.get().world();
             ctx.assertTrue(editingWorld != null, "the editing copy is unavailable for the round-time update");
+            setRule(ctx, dimension, MapRules.Field.DISABLE_FALL_DAMAGE, 0);
             editingWorld.setBlockState(chestPos, Blocks.CHEST.getDefaultState());
             ((ChestBlockEntity) editingWorld.getBlockEntity(chestPos)).setStack(0, new ItemStack(Items.DIAMOND, 5));
             var future = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.publish(dimension, editingActor.get());
@@ -1079,6 +1141,7 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
                     "publishing a template replaced or stopped the running instance");
             ctx.assertTrue(firstRuntime.get().getBlockState(chestPos).isOf(Blocks.AIR),
                     "publishing a template changed the running round's map");
+            checkFallDamage(ctx, entrant.get());
             return true;
         }, 300));
 
@@ -1102,6 +1165,8 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             if (!runtime.getBlockState(chestPos).isOf(Blocks.CHEST) || chest == null) return false;
             ctx.assertTrue(chest.getStack(0).isOf(Items.DIAMOND) && chest.getStack(0).getCount() == 5,
                     "the rebuilt runtime did not adopt the template updated during the prior round");
+            ctx.assertTrue(MapRules.get(NativeSlimeWorld.find(runtime).configDocument(),
+                    MapRules.Field.DISABLE_FALL_DAMAGE).orElse(-1) == 0, "the next map lost its explicit allow");
             ctx.assertTrue(source.getBlockState(chestPos).isOf(Blocks.CHEST),
                     "the managed lifecycle modified the original map");
             var lobby = source.getServer().getOverworld();

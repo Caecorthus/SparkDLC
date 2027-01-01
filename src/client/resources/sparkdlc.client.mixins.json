@@ -599,7 +599,8 @@
     "hud.rolecard.BoardingWorldMixin",
     "role.neutral.lonewalker.LoneWalkerWatcherHudMixin",
     "role.neutral.lonewalker.LoneWalkerWatcherMenuMixin",
-    "role.neutral.lonewalker.LoneWalkerChatMixin"
+    "role.neutral.lonewalker.LoneWalkerChatMixin",
+    "voice.VoiceStatusIconMixin"
   ],
   "injectors": {
     "defaultRequire": 1

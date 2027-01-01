@@ -88,15 +88,9 @@ public final class MoodleHud {
     /** What the row remembers of each effect, keyed by effect type. / 效果行对每种效果的记忆，按效果类型索引。 */
     private static final Map<RegistryEntry<StatusEffect>, Track> TRACKS = new LinkedHashMap<>();
     private static long lastFrameMs = -1L;
+    private static float rowLeft = MoodleRules.LEFT;
 
     private MoodleHud() {
-    }
-
-    /** Also the lower boundary for panels above the row. / 也是效果行上方面板的下边界。 */
-    public static MoodleRules.Origin origin(DrawContext context) {
-        int width = context.getScaledWindowWidth();
-        int height = context.getScaledWindowHeight();
-        return MoodleRules.origin(width, height, VoiceGroupHudArea.microphone(width, height));
     }
 
     /**
@@ -105,6 +99,9 @@ public final class MoodleHud {
      */
     public static void render(DrawContext context, MinecraftClient client) {
         long frameMs = frame();
+        int width = context.getScaledWindowWidth();
+        int height = context.getScaledWindowHeight();
+        VoiceGroupHudArea.Area mic = VoiceGroupHudArea.takeStatusIcon(width, height);
         ClientPlayerEntity player = client.player;
         if (player == null) {
             return;
@@ -119,6 +116,10 @@ public final class MoodleHud {
         if (client.currentScreen instanceof LimitedInventoryScreen || client.currentScreen instanceof MoodleEffectsScreen) {
             return;
         }
+        int target = MoodleRules.rowLeft(width, height, mic);
+        int previous = Math.round(rowLeft);
+        rowLeft = TRACKS.isEmpty() ? target : MoodleRules.glide(rowLeft, target, frameMs);
+        int left = Math.round(rowLeft);
         long now = lastFrameMs;
         List<Track> shown = update(player, now);
         if (shown.isEmpty()) {
@@ -131,23 +132,22 @@ public final class MoodleHud {
             Track track = shown.get(i);
             extras[i] = labelShown(track, now) ? LABEL_GAP + labelWidth(textRenderer, track) + LABEL_TRAIL : 0;
         }
-        MoodleRules.Origin origin = origin(context);
-        int width = context.getScaledWindowWidth();
-        MoodleRules.Row row = MoodleRules.hudRow(count, width, origin.x(), extras);
+        boolean pinned = shown.getFirst().moodle.pinned();
+        MoodleRules.Row row = MoodleRules.hudRow(count, width, left, extras, pinned);
         // The pinned instinct moodle is always drawn: when its own label would fold it into the circle (a narrow
         // screen), it goes without the label. / 置顶的本能 moodle 总是画出：若其标签会把它并入圆圈（窄屏），则不显示标签。
         boolean pinnedLabelDropped = false;
-        if (row.shown() == 0 && shown.getFirst().moodle.pinned() && extras[0] > 0) {
+        if (row.shown() == 0 && pinned && extras[0] > 0) {
             extras[0] = 0;
             pinnedLabelDropped = true;
-            row = MoodleRules.hudRow(count, width, origin.x(), extras);
+            row = MoodleRules.hudRow(count, width, left, extras, pinned);
         }
-        int y = origin.y();
+        int y = MoodleRules.rowY(height);
         int hidden = 0;
         for (int i = 0; i < count; i++) {
             Track track = shown.get(i);
             if (i < row.shown()) {
-                track.moveTo(row.x()[i], origin, frameMs);
+                track.moveTo(row.x()[i], y, left - previous, frameMs);
             } else {
                 // Folded into the circle: shown again where its place is then, not glided in from here.
                 // 并入圆圈：再次显示时直接出现在当时的位置，而不是从这里滑过去。
@@ -379,10 +379,10 @@ public final class MoodleHud {
             moodle = next;
         }
 
-        /** Glide within the row, never through the mic when the origin changes. / 仅在行内滑动，换行起点时不穿过麦克风。 */
-        void moveTo(int slotX, MoodleRules.Origin origin, long frameMs) {
-            x = placed && y == origin.y() && x >= origin.x() ? MoodleRules.glide(x, slotX, frameMs) : slotX;
-            y = origin.y();
+        /** The row already glides; ease only changes within it. / 整行已有滑动动画，只对行内换位再做缓动。 */
+        void moveTo(int slotX, int slotY, int rowShift, long frameMs) {
+            x = placed && y == slotY ? MoodleRules.glide(x + rowShift, slotX, frameMs) : slotX;
+            y = slotY;
             placed = true;
         }
     }

@@ -764,7 +764,8 @@
     "round.mapreset.EntityListSnapshotMixin",
     "round.mapreset.StartCommandMapResetMixin",
     "round.mapreset.UniformBlockPaletteMixin",
-    "role.civilian.tomatohead.LivingEntityTomatoPunchMixin"
+    "role.civilian.tomatohead.LivingEntityTomatoPunchMixin",
+    "role.civilian.knight.KnightDuelStaminaMixin"
   ],
   "injectors": {
     "defaultRequire": 1

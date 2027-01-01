@@ -196,6 +196,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   - The auto-start hold of the lobby is synced (`LobbyMapResetComponent#isAutoStartHeld`) because clients tick their
     own copy of Wathe's countdown. Wathe's join-time inventory wipe no longer runs; what followed it registers with
     `round.mapreset.api.SlimeRuntimeAccess.onJoinInventoryWipe` (the headset slot does).
+- **Fog Zone**: `LinkedMapScenes` tracks loaded `noellesroles:fog_zone` blocks outside editor copies. `SceneClimate`
+  combines them with imported markers so that adjoining zones share their timers. In a world without imported
+  metadata the same `SceneZones` rules run during active rounds only.
 - **Map environment**: a map's scenery, visibility, fog, ambience and wind/snow presentation, carried by its
   saved draft and published version. Each match keeps the environment of the version it opened.
 - **Environment preview**: an administrator's local presentation of an editing copy's map environment,
@@ -208,6 +211,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   and the previous observation position kept for returning.
 - **Editing tools**: the authorized map workbench, compact HUD, picking and previews. Folding with F7
   preserves this mode; explicit tool shutdown completes after the draft save and session exit are acknowledged.
+  The editor's lobby HUD previews the map draft's game mode or its inherited lobby value (`MapEditClientState.hudMode`).
+  It leaves the live player threshold and the mode seen by everyone else alone.
 - **Old rounds** (`round.mapcontrol.LegacyMapMode`, `/sparkdlc slimeMap legacy on|off`, saved in
   `MapControlComponent`): with the switch on, the shared lobby, the Slime arenas and the map editor are off and a
   round starts in the map's own dimension through the legacy reset below; Wathe's vote, start and teleport run

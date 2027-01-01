@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyWorldComponent;
 import dev.caecorthus.sparkdlc.role.RoleWinPhase;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.special.wraith.conversion.WraithConversion;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher.PotionLauncherLoad;
 import dev.caecorthus.sparkdlc.round.end.RoundEndClaims;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -19,6 +20,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtHelper;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -26,8 +28,10 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.music.MusicMomentType;
 import org.agmas.noellesroles.music.WorldMusicComponent;
+import org.agmas.noellesroles.survivalmaster.SurvivalMasterPlayerComponent;
 import org.jetbrains.annotations.Nullable;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
@@ -114,6 +118,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     // Voice runs off-thread. Include deaths without a rewind snapshot, before the first watcher tick.
     // 语音运行在另一线程。死亡当刻就隔离，包括没有回溯快照的人，不等观看者名单更新。
     private final Set<UUID> momentDeaths = ConcurrentHashMap.newKeySet();
+    private boolean localChatBlocked;
 
     public RefugeeComponent(World world) {
         this.world = world;
@@ -133,9 +138,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         // Keep Wathe in charge of the announcement, rewards and replay. A Priest already ending the round wins priority.
         // 胜利公告、奖励与回放仍走 Wathe 的正常结算。已接管结局的神父优先。
         RoundEndClaims.registerOwner(world -> get(world).passengerVictoryPending);
-        RoleWinPhase.REFUGEE.register((world, game, status) ->
-                get(world).passengerVictoryPending && game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
-                        ? CheckWinCondition.WinResult.allow(GameFunctions.WinStatus.PASSENGERS) : null);
+        RoleWinPhase.REFUGEE.register((world, game, status) -> get(world).checkMomentWin(world, game));
         SparkTraitsApi.registerLastStandRevival(RefugeeComponent::captureLateRevival);
         ServerLifecycleEvents.SERVER_STARTING.register(server ->
                 SparkTraitsApi.registerTerminalDeathReason(LoneWalkerMomentRules.TIMEOUT_DEATH_REASON));
@@ -209,8 +212,14 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
                 Set<UUID> next = new LinkedHashSet<>(watchers);
                 next.add(uuid);
                 setWatchers(next);
+            } else {
+                KEY.sync(world);
             }
         }
+    }
+
+    public boolean blocksLocalChat() {
+        return isMomentActive() && localChatBlocked;
     }
 
     /** Dead players cannot exchange messages if either died in the Moment. / 死者双方有一人在时刻中死亡就不能互通消息。 */
@@ -297,13 +306,44 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
                 && !RoundEndClaims.isOwned(serverWorld)) {
             // Never restore the victims between the decisive hit and Wathe's next win check.
             // 终局亡命徒击杀最后一名孤行者后，等 Wathe 下一次胜负检查，期间不复活死者。
-            Set<UUID> held = watchers();
-            endMoment();
-            passengerVictoryPending = true;
-            LoneWalkerMomentManager.releaseWatchers(serverWorld, held);
+            claimPassengerVictory(serverWorld);
             return;
         }
         rewindPending = true;
+    }
+
+    private void claimPassengerVictory(ServerWorld serverWorld) {
+        Set<UUID> held = watchers();
+        endMoment();
+        passengerVictoryPending = true;
+        LoneWalkerMomentManager.releaseWatchers(serverWorld, held);
+    }
+
+    // Wathe can check victory after the last death but before the component tick restores the other sides.
+    // Wathe 可能在最后一名孤行者死亡后、组件回溯其他阵营之前检查胜负。
+    private CheckWinCondition.@Nullable WinResult checkMomentWin(ServerWorld world, GameWorldComponent game) {
+        if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) {
+            return null;
+        }
+        if (isMomentActive() && survivalCompleted(world, game)) {
+            claimPassengerVictory(world);
+        }
+        if (passengerVictoryPending) {
+            return CheckWinCondition.WinResult.allow(GameFunctions.WinStatus.PASSENGERS);
+        }
+        return isMomentActive() && livingLoneWalker(world) == null ? CheckWinCondition.WinResult.block() : null;
+    }
+
+    // NoellesRoles normally checks this in the default phase, behind the Lone Walker's veto.
+    // NoellesRoles 通常在默认阶段检查生存时刻，排在孤行者的胜利阻断之后。
+    private static boolean survivalCompleted(ServerWorld world, GameWorldComponent game) {
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            if (game.isRole(player, Noellesroles.SURVIVAL_MASTER) && GameFunctions.isPlayerPlayingAndAlive(player)
+                    && SurvivalMasterPlayerComponent.KEY.get(player).hasSurvivalMomentCompleted()) {
+                return !RoundEndClaims.isOwned(world);
+            }
+        }
+        return false;
     }
 
     // A Last Stand already pending at the opening had no living snapshot. Capture the legitimate revival
@@ -338,13 +378,14 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
             return;
         }
         if (passengerVictoryPending) return;
-        if (rewindPending) {
-            rewindPending = false;
-            LoneWalkerMomentManager.rewind(serverWorld, this);
+        // A Lone Walker death that never reached KillPlayer.AFTER (the void, a disconnect): end it the same way.
+        // 未经过 KillPlayer.AFTER 的孤行者死亡（虚空、断线）：以同样方式结束。
+        boolean rewind = rewindPending || isMomentActive() && livingLoneWalker(serverWorld) == null;
+        if ((rewind || isMomentActive() && now >= momentEndTick) && survivalCompleted(serverWorld, game)) {
+            claimPassengerVictory(serverWorld);
+            return;
         }
-        if (isMomentActive() && livingLoneWalker(serverWorld) == null) {
-            // A Lone Walker death that never reached KillPlayer.AFTER (the void, a disconnect): end it the same way.
-            // 未经过 KillPlayer.AFTER 的孤行者死亡（虚空、断线）：以同样方式结束。
+        if (rewind) {
             LoneWalkerMomentManager.rewind(serverWorld, this);
         }
         trackRefugees(serverWorld, game, now);
@@ -353,8 +394,12 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
             LoneWalkerMomentManager.tickMoment(serverWorld, this, now);
         }
         if (isMomentActive()) {
-            momentDeaths.removeIf(uuid -> !game.isPlayerDead(uuid));
+            boolean released = momentDeaths.removeIf(uuid -> !game.isPlayerDead(uuid));
+            Set<UUID> previous = watchers;
             LoneWalkerMomentManager.tickWatchers(serverWorld, this);
+            if (released && watchers == previous) {
+                KEY.sync(world);
+            }
         }
     }
 
@@ -449,6 +494,14 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         snapshots.clear();
         snapshots.putAll(captured);
         KEY.sync(world);
+    }
+
+    /** A rewind returns the launcher, not a TR already fired. / 回溯归还炮筒，不退已经打出的 TR 弹。 */
+    public void onTrFired(ServerPlayerEntity shooter) {
+        PlayerStatsBeforeRefugee snapshot = snapshots.get(shooter.getUuid());
+        if (snapshot != null) {
+            PotionLauncherLoad.spendFiredTr(snapshot.inventory(), shooter);
+        }
     }
 
     void addLoneWalker(UUID uuid) {
@@ -584,8 +637,21 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         tag.put("watchers", watching);
     }
 
+    // Only the recipient needs to know, including deaths with no rewind snapshot. Keep the CCA NBT envelope.
+    // 只同步本人是否禁用聊天栏，包括没有回溯快照的死者。沿用 CCA 的 NBT 格式。
+    @Override
+    public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
+        NbtCompound tag = new NbtCompound();
+        writeToNbt(tag, buf.getRegistryManager());
+        if (momentDeaths.contains(recipient.getUuid())) {
+            tag.putBoolean("chatBlocked", true);
+        }
+        buf.writeNbt(tag);
+    }
+
     @Override
     public void readFromNbt(NbtCompound tag, RegistryWrapper.WrapperLookup lookup) {
+        localChatBlocked = tag.getBoolean("chatBlocked");
         pendingRevivals.clear();
         NbtList list = tag.getList("pending", NbtCompound.COMPOUND_TYPE);
         for (int i = 0; i < list.size(); i++) {

@@ -1,12 +1,17 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
+import dev.caecorthus.sparkdlc.role.WeaponRay;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
-import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceRaycast;
+import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
+import dev.caecorthus.sparkdlc.role.witch.abysslistener.gun.ShriekGunTargeting;
+import dev.caecorthus.sparkdlc.util.hitscan.PlayerHitboxHistory;
 import dev.doctor4t.wathe.api.event.KillPlayer;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheDataComponentTypes;
@@ -20,7 +25,6 @@ import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.item.ItemStack;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.Registries;
@@ -30,10 +34,8 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
-import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
@@ -183,18 +185,19 @@ public class OutlawGunItem extends DerringerItem {
         // The use packet sets yaw and pitch, but ProjectileUtil.getCollision reads the previous tick's head yaw.
         // 使用物品包更新水平角和俯仰角，但 ProjectileUtil.getCollision 读的是上一刻的头部水平角。
         Vec3d look = shooter.getRotationVector();
-        Vec3d shot = look.multiply(LoneWalkerRules.GUN_HIT_RANGE);
-        Vec3d lineEnd = world.raycast(new RaycastContext(eyes, eyes.add(shot), RaycastContext.ShapeType.COLLIDER,
-                RaycastContext.FluidHandling.NONE, shooter)).getPos();
-        EntityHitResult hit = ProjectileUtil.getEntityCollision(world, shooter, eyes, lineEnd,
-                shooter.getBoundingBox().stretch(shot).expand(1.0D),
-                entity -> entity instanceof ServerPlayerEntity candidate && candidate != shooter
-                        && GameFunctions.isPlayerAliveAndSurvival(candidate), 0.0F);
-        ServerPlayerEntity target = hit == null ? null : (ServerPlayerEntity) hit.getEntity();
-        Vec3d impact = hit == null ? lineEnd : hit.getPos();
+        Vec3d lineEnd = WeaponRay.clipToBlocks(world, eyes,
+                eyes.add(look.multiply(LoneWalkerRules.GUN_HIT_RANGE)), shooter);
+        // Rewind the target, not the walls. Use that same entry for device priority and impact particles.
+        // 只回溯目标，不回溯墙体。设备拦截和命中粒子也按同一入射点计算。
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        ShriekGunTargeting.Hit<ServerPlayerEntity> hit = ShriekGunTargeting.firstHit(shooter, eyes, lineEnd,
+                world.getPlayers(), candidate -> canHit(shooter, candidate, game),
+                candidate -> PlayerHitboxHistory.hitVolumes(shooter, candidate, 0.0D));
+        ServerPlayerEntity target = hit == null ? null : hit.target();
+        Vec3d impact = hit == null ? lineEnd : eyes.add(look.multiply(Math.sqrt(hit.distanceSquared())));
         // A nearer Seeker device takes the bullet. / 更近的搜寻者设备吃下子弹。
-        Vec3d device = SeekerDeviceHits.breakOnLine(shooter, eyes, lineEnd, target == null ? Double.POSITIVE_INFINITY
-                : SeekerDeviceRaycast.targetDistanceSquared(eyes, lineEnd, target), SeekerBreakSource.OUTLAW_GUN);
+        Vec3d device = SeekerDeviceHits.breakOnLine(shooter, eyes, lineEnd,
+                hit == null ? Double.POSITIVE_INFINITY : hit.distanceSquared(), SeekerBreakSource.OUTLAW_GUN);
         if (device != null) {
             target = null;
             impact = device;
@@ -206,8 +209,8 @@ public class OutlawGunItem extends DerringerItem {
         List<ServerPlayerEntity> slowed = playersNearBeam(shooter, eyes, eyes.add(look.multiply(LoneWalkerRules.GUN_BEAM_LENGTH)));
         if (target != null) {
             ServerPlayerEntity victim = target;
-            Attacks.strike(GunBodyShot.along(shooter, victim, GameConstants.DeathReasons.GUN,
-                            WatheGunRules.DERRINGER_SHOT_DAMAGE, eyes, lineEnd).build(),
+            Attacks.strike(GunBodyShot.shot(shooter, victim, GameConstants.DeathReasons.GUN)
+                            .onRay(shooter, eyes, lineEnd, WatheGunRules.DERRINGER_SHOT_DAMAGE).build(),
                     () -> GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN));
         }
         for (ServerPlayerEntity player : slowed) {
@@ -228,6 +231,16 @@ public class OutlawGunItem extends DerringerItem {
         world.playSound(null, impact.x, impact.y, impact.z,
                 SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 0.35F, 1.8F);
         return target;
+    }
+
+    // Adventure-mode Wraiths are not cover. The same target gates apply to the Outlaw Knife's dash.
+    // 冒险模式的冤魂不能挡枪。目标限制与亡命徒之刀的冲刺一致。
+    private static boolean canHit(ServerPlayerEntity shooter, ServerPlayerEntity candidate, GameWorldComponent game) {
+        if (!GameFunctions.isPlayerAliveAndSurvival(candidate)) {
+            return false;
+        }
+        return !game.isRunning() || VendettaInteractionService.isOrdinaryAliveOrBoundKillerTarget(shooter, candidate)
+                && SparkFactionApi.canAffectPlayer(shooter, candidate, GameConstants.DeathReasons.GUN, game);
     }
 
     /**

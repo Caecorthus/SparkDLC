@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitService;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraitService;
@@ -290,6 +291,41 @@ public final class DepressionTraitService {
             endPsycho(victim, false, false);
         }
         clearPending(victim);
+    }
+
+    /**
+     * The chase owns the inventory stash and tops up Wathe's timer independently of component NBT.
+     * 追杀单独保管背包、续满 Wathe 疯魔计时，这些运行状态不在组件快照中。
+     */
+    public static Consumer<ServerPlayerEntity> captureForRewind(ServerPlayerEntity player) {
+        UUID uuid = player.getUuid();
+        PendingState pending = pendingPlayers.get(uuid);
+        ActiveState active = activePlayers.get(uuid);
+        return restored -> {
+            if (isPending(restored) && pendingPlayers.get(uuid) != pending) {
+                clearPending(restored, false);
+                restored.changeGameMode(GameMode.ADVENTURE);
+            }
+            ActiveState current = activePlayers.get(uuid);
+            if (current != null && (active == null || current.inventory() != active.inventory())) {
+                endPsycho(restored, false, false, true);
+            }
+            if (pending != null) {
+                pendingPlayers.put(uuid, pending);
+                TraitPlayerComponent.KEY.get(restored).setTemporaryFakeDeathPending(true);
+                holdPending(restored, pending);
+            } else if (active != null) {
+                activePlayers.put(uuid, active);
+                TraitPlayerComponent.KEY.get(restored).setDepressionPsychoState(true, active.attackerUuid());
+            } else {
+                return;
+            }
+            UUID attackerId = pending != null ? pending.attackerUuid() : active.attackerUuid();
+            ServerPlayerEntity attacker = restored.getServer().getPlayerManager().getPlayer(attackerId);
+            if (attacker != null) {
+                TraitPlayerComponent.KEY.get(attacker).setDepressionCounterTarget(uuid);
+            }
+        };
     }
 
     public static void clearPlayer(ServerPlayerEntity player) {

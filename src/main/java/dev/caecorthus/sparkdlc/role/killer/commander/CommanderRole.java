@@ -189,7 +189,20 @@ public final class CommanderRole {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) return;
         Round round = ROUNDS.get(world);
-        if (round == null) return;
+        // Restoring an ACTIVE roster does not fire RoleAssigned or ON_FINISH_INITIALIZE.
+        // 恢复进行中的对局名单时不会触发 RoleAssigned 或 ON_FINISH_INITIALIZE。
+        if (round == null) {
+            for (ServerPlayerEntity player : world.getPlayers()) {
+                if (isCommander(game.getRole(player)) && alive(player)) {
+                    stateFor(player);
+                    round = ROUNDS.get(world);
+                    break;
+                }
+            }
+            if (round == null) {
+                return;
+            }
+        }
         syncRound(world, game, round, livingKillers(world, game));
     }
 

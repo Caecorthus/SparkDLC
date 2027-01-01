@@ -1577,7 +1577,8 @@ Current build baseline:
     psycho clears the revolver, knife and grenade cooldowns (`CommanderShop.refreshPsychoCooldowns`, from
     `CommanderPsychoMixin`), `CommanderPsychoGrenadeMixin` skips Wathe's grenade throw cooldown while it runs, and the
     shared `PsychoHotbarServerMixin` (夏目安安's Mania) lets the batless psycho change hotbar slots on the server. His
-    shop drops the M67 through `M67ShopService.registerExclusion`.
+    shop drops the M67 through `M67ShopService.registerExclusion`. A restored active roster can rebuild missing
+    Commander state. `CommanderClient` rebuilds an open Wathe inventory on an unlock change, not on threat updates.
   - Fixed Master Saboteur (`SparkTraitsApi.registerRoleRequiredTrait`: skipped when the trait is disabled or his locks
     conflict or fill the slots); never Conscience or Paranoid (`SparkTraitsApi.registerRoleExcludedTraits`). Learns Conscience traitors' roles at the start and hears of
     traitor and Undercover deaths as private notices in the killer tablet channel
@@ -2840,7 +2841,7 @@ Current build baseline:
     and the two `replay.skill.sparkdlc.criminal_reasoner.*` keys.
 - `role/neutral/rivalblades/`: the Rival Blades (`sparkdlc:rival_blades`, 对立双刃), owner 2026-12-08: a crossover
   role adapted from StarRailExpress's `rival_blades` (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Rival Blades"); the
-  owner's pasted Chinese text is the spec where it differs from the upstream code (shields = starting player count,
+  owner's pasted Chinese text is the spec where it differs from the upstream code (shields = starting player count / 2, rounded down,
   the winner keeps 1 shield, +1 shield for a non-killer choice, the duel on the train with no arena, the
   body-part pool instead of virtual health).
   - `RivalBladesRules`: ids, colours (role colour, crimson / azure side colours, gold after the duel), every number
@@ -2859,8 +2860,8 @@ Current build baseline:
     start the dealt Rival Blades are paired, an odd one out turns one plain Civilian seat, never one with Pig or Childish (the
     trait revalidation of the role change does nothing while STARTING), into its rival (replay cause
     `sparkdlc:rival_blades_partner`, message `message.sparkdlc.rival_blades.partner_seat`), and a lone one with nobody
-    to take wins the duel at once (`message.sparkdlc.rival_blades.no_rival`). Each duellist starts with as many shields
-    as the round's starting player count and an awakened Rival Longblade; everyone hears
+    to take wins the duel at once (`message.sparkdlc.rival_blades.no_rival`). Each duellist starts with one shield
+    per two starting players and an awakened Rival Longblade; everyone hears
     `message.sparkdlc.rival_blades.entry` as a title and a chat line. A Rival Blades made mid-round (`RoleAssigned`
     while ACTIVE) waits for another one and pairs with it, or wins alone after `SOLO_GRACE_TICKS`. While DUELING:
     one `BodyPoolCoverage` rule and one `BodyConditions` exemption (id `sparkdlc:rival_blades_duel`, both read the
@@ -3016,7 +3017,7 @@ Current build baseline:
     Outlaw Gun and the Destruction Crowbar, whose 10 s cooldown is the owner's 2026-12-12 "孤行者撬棍改为10s cd" (it was
     Wathe's crowbar); buffs, round-long NoellesRoles whiskey layers as its shield, so no protection of its own); a
     keyed instinct policy shows everyone in the role colour; its win rule makes a lone living Lone Walker the winner
-    and blocks every other win but TIME while one lives. Becoming one drops Conscience (owner 2026-12-15:
+    and blocks other wins except TIME and a completed Survival Moment during the Lone Walker Moment. Becoming one drops Conscience (owner 2026-12-15:
     "变成孤行者会强制刷掉善良（孤行者是独立阵营嘛）") and Impostor, and forgets the former life's trait snapshots
     (`leaveFormerFaction`, on `RoleAssigned`), so a dead Lone Walker is not settled on the old side. Its `KillPlayer.AFTER` kill effect is a bookkeeping hook in
     `damage-parity.gradle`.
@@ -3033,8 +3034,8 @@ Current build baseline:
     timer (`openingBlackout`, owner 2026-12-11; it was Wathe's 30-40 s): Wathe's tick then relights the lamps and
     removes the effects by itself, on a breaker map too (no sabotage outage is opened); a blackout already running
     and a map without lamps are left alone. `PlayerStatsBeforeRefugee` snapshots every other living player (position,
-    inventory, money, mood, health, effects, role and the whole CCA container except the trait component and the crow
-    form). If a Final Moment Loose End kills the last Lone Walker of this Moment, `RefugeeComponent` releases the
+    inventory, money, mood, health, effects, role and the whole CCA container except traits, crow form and the runtime-only
+    Rival Blades component). If a Final Moment Loose End kills the last Lone Walker of this Moment, `RefugeeComponent` releases the
     watchers and claims a passenger win on Wathe's next win check. No rewind occurs. An ongoing Priest finale still
     takes priority. Any other death of the last Lone Walker, including `sparkdlc:lone_walker_timeout`, rewinds the
     clock and restores or revives the captured players, removes their new bodies and restores roles through
@@ -3049,7 +3050,13 @@ Current build baseline:
     restore it separately from component NBT before owner sync. The Barbarian resumes a restored berserk timer in the
     server tick set. The Clock and Gift Watch are items, not Moment-locked skills; `reconcileAfterRewind` aligns their
     vanilla cooldowns with their own restored ready ticks, keeping forced penalties.
-  - Fallen Rival Blades stay dead with their bodies: their duels already ended. Living ones still rewind.
+  - Settlement waits for the rewind even if Wathe checks the win between the last death and the next component tick.
+    A living Survival Master who reaches zero during the Moment claims the passenger win without a timeout kill or rewind.
+    The Depression chase and fake death are restored before Wathe's timers and inventory; a discarded chase cannot
+    refill the psycho timer. A TR fired from the opening stock stays spent, even on a self-kill.
+  - Fallen Rival Blades stay dead with their bodies: their duels already ended. Living ones still rewind, but the duel
+    table, shields and combat clocks continue. A new winner keeps the winner's kit and a killer pick keeps its role
+    and shop without repeating the announcement, shields or escape window.
     After restoring player components, the rewind counts active `PsychoType.tracksCounter` forms for Wathe's world
     sound. Restoring player NBT alone bypasses the start/stop hooks that normally maintain the counter.
     NoellesRoles also keeps the Corrupt Cop Moment track on the world. A restored active cop gets the opening
@@ -3084,7 +3091,9 @@ Current build baseline:
     the spectator voice group. Unlike watchers this includes deaths without a snapshot. `RefugeeComponent` keeps
     those UUIDs server-side for both `ServerPlayerEntityLoneWalkerWatcherMixin` (player chat, including whispers)
     and `SparkDlcVoiceChatPlugin` (group and spectator voice). Neither direction between dead players passes if
-    either died during the Moment. Revival, the end of the Moment or round reset releases the restriction.
+    either died during the Moment. An optional recipient-only `chatBlocked` flag in the CCA sync NBT keeps their
+    chat screen closed (`LoneWalkerChatMixin`), including deaths without a snapshot. Revival, the end of the Moment
+    or round reset releases the restriction.
     `RefugeeComponent.hidesSkinAndBody` compares the owner with the local watcher, even when the camera follows the
     Lone Walker. Other players appear as wide Steve (`WraithSteveProjection`, with `LoneWalkerWatcherSkinMixin` covering
     early texture returns from disguises and psycho skins). The player list, spectator HUD and teleport menu mask
@@ -5113,7 +5122,8 @@ Current build baseline:
     asked in both damage modes before any shield: a third party's attack on a duelist with such a reason (on the pool
     any hit, lethal or not) punishes its attacker even when a shield then stops it, and a duelist's bleed-out from a
     third party's wound counts as that weapon's kill (`DeathCause`, judged at the kill call's HEAD); the 120 s
-    timeout force-kills both with `duel_failed`; a disconnect or round end just ends it. `duel_suicide`, `duel_failed` and `duel_interference`
+    timeout force-kills only the Knight with `duel_failed`; only the Knight has unlimited stamina during the duel.
+    A disconnect or round end just ends it. `duel_suicide`, `duel_failed` and `duel_interference`
     are SparkTraits terminal death reasons. Prophecy groups the three duel reasons, Wathe's `shot_innocent` and the
     legacy `sparkdlc:cerebellum` (kept for older records) as PENALTY.
     When that interferer is good for the Knight and kills his target, the Knight also dies, with
@@ -5406,7 +5416,8 @@ Current build baseline:
     third-faction attacker counts as a killer does, and an Impostor Barbarian is guarded against civilians, not
     killers), the attack is not forced, its reason is neither
     trait-terminal nor `sparkdlc:bleed_out`, the victim is not in the form, and the victim holds 150 coins (not
-    spent). Everything else passes, in both modes: an attack with no killer or by a same-faction player, a Barbarian
+    spent). A crimson skull still identifies its shooter for the faction check if the shooter leaves in flight;
+    kill credit remains empty. Everything else passes in both modes: an unknown attacker, a same-faction player, a Barbarian
     short of coins, and every attack on a Barbarian already in the form, which therefore kills as usual. A failing start is
     logged and never weakens the block. Classic hook: a `KillPlayer.BEFORE` `ClassicProtection.before` line, the last
     line of the hub; parity fixture `BarbarianProtectionParityFixture`.
@@ -8800,7 +8811,9 @@ An unused Outlaw Knife stance costs no cooldown. A kill costs 10 ticks (owner 20
 other dash hits cost 30 ticks. Neither shortens a longer lock. A stance ending without a kill still costs 33% per
 stab, now 4/7/10 ticks. The gun (`OutlawGunItem.use`, in
 `sparkdlc:pistols`) fires the derringer's shot under Wathe's derringer ammo rule, one round reloaded by any kill of its
-holder (`OutlawGunItem.reloadSpent`), and slows every living player near its beam. What stays with the role: the kit
+holder (`OutlawGunItem.reloadSpent`), and slows every living player near its beam. Selection and body-part damage
+use the same lag-compensated player volumes, clipped to the current walls; the slow is not a damage hit.
+What stays with the role: the kit
 handed out at the Lone Walker's promotion (`LoneWalkerService.promote`), his buffs, shield layers, instinct and win.
 The Destruction Crowbar (`item/crowbar/DestructionCrowbarItem`, 2026-12-09, the Devil's Sister's starter item): a
 Wathe `CrowbarItem` with a 10 s base cooldown. Prying a room door (Wathe's `useOnBlock`), prying a vent hatch

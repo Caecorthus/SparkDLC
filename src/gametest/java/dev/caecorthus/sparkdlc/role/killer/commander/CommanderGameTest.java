@@ -313,7 +313,19 @@ public final class CommanderGameTest implements FabricGameTest {
             CommanderRole.tick(world);
             test.assertTrue(CommanderRole.lastKillerUnlocked(commander), "the kit unlocks once that killer is dead");
 
+            // Wathe restores the active roster without rerunning the role assignment or round opening.
+            // Wathe 恢复进行中的对局名单时不会重发身份或重跑开局。
+            var clear = CommanderRole.class.getDeclaredMethod("clearRound", ServerWorld.class);
+            clear.setAccessible(true);
+            clear.invoke(null, world);
+            CommanderRole.tick(world);
+            var entries = ShopUtils.getShopEntriesForPlayer(commander);
+            var shop = PlayerShopComponent.KEY.get(commander);
+            shop.setBalance(350);
+            shop.tryBuy(entries.indexOf(find(entries, "psycho_mode")));
             var psycho = PlayerPsychoComponent.KEY.get(commander);
+            test.assertTrue(psycho.getPsychoTicks() > 0, "a restored last Commander can buy psycho before marking");
+            psycho.stopPsycho();
             psycho.setPsychoTicks(100);
             test.assertEquals(60, CommanderShop.weaponCooldown(commander, WatheItems.KNIFE, 60),
                     "psycho never lengthens a shorter knife cooldown");

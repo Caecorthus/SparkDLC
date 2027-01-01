@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
 import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.net.FirePotionLauncherC2SPacket;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianBerserkService;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
@@ -20,15 +21,28 @@ import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillService;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFakeBodies;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFeignService;
+import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruWorldComponent;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelService;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelVictory;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithSettings;
 import dev.caecorthus.sparkdlc.role.special.wraith.conversion.WraithConversion;
 import dev.caecorthus.sparkdlc.role.special.wraith.runtime.WraithLifecycle;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher.PotionLauncherFireService;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher.PotionLauncherLoad;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastService;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionShellEntity;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.api.TraitAudience;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
+import dev.caecorthus.sparkdlc.trait.civilian.CivilianTraits;
+import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
 import dev.caecorthus.sparkdlc.trait.civilian.jester.JesterTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandTrait;
@@ -59,6 +73,7 @@ import dev.doctor4t.wathe.index.WatheEntities;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.index.WatheProperties;
 import dev.doctor4t.wathe.record.GameRecordManager;
+import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Block;
@@ -76,6 +91,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.message.MessageType;
 import net.minecraft.network.message.SentMessage;
 import net.minecraft.network.message.SignedMessage;
@@ -111,6 +127,7 @@ import org.agmas.noellesroles.corruptcop.CorruptCopPlayerComponent;
 import org.agmas.noellesroles.music.MusicMomentType;
 import org.agmas.noellesroles.music.WorldMusicComponent;
 import org.agmas.noellesroles.professor.IronManPlayerComponent;
+import org.agmas.noellesroles.survivalmaster.SurvivalMasterPlayerComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -311,6 +328,112 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void noSettlementBetweenWalkerDeathAndRewind(TestContext test) {
+        ServerWorld world = test.getWorld();
+        var sisterMoment = FurandoruWorldComponent.KEY.get(world);
+        GameRoundEndComponent result = GameRoundEndComponent.KEY.get(world.getScoreboard());
+        NbtCompound saved = new NbtCompound();
+        result.writeToNbt(saved, world.getRegistryManager());
+        try (Round round = new Round(test)) {
+            round.game.setGameMode(WatheGameModes.MURDER);
+            round.clock.setTime(1200);
+            var sister = round.add("Sister", SparkDlcRoleRegistry.furandoru());
+            var killer = round.add("Killer", WatheRoles.KILLER);
+            var walker = round.add("Walker", WatheRoles.CIVILIAN);
+            var knife = GameConstants.DeathReasons.KNIFE;
+            GameFunctions.killPlayer(walker, true, killer, knife, true);
+            sisterMoment.startLastStand();
+            LoneWalkerMomentDriver.open(world, walker, world.getTime());
+            GameFunctions.killPlayer(sister, true, walker, knife, true);
+            GameFunctions.killPlayer(walker, true, killer, knife, true);
+            round.game.getGameMode().tickServerGameLoop(world, round.game);
+            test.assertTrue(round.game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
+                    "the surviving side must not win before rewind");
+            round.component.serverTick();
+            round.game.getGameMode().tickServerGameLoop(world, round.game);
+            test.assertTrue(round.game.isRunning() && GameFunctions.isPlayerPlayingAndAlive(sister)
+                    && sisterMoment.lastStand(), "the Sister resumes her Moment");
+        } finally {
+            sisterMoment.clear();
+            result.readFromNbt(saved, world.getRegistryManager());
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void survivalAtZeroWinsWithoutKillingTheWalker(TestContext test) {
+        ServerWorld world = test.getWorld();
+        GameRoundEndComponent result = GameRoundEndComponent.KEY.get(world.getScoreboard());
+        NbtCompound saved = new NbtCompound();
+        result.writeToNbt(saved, world.getRegistryManager());
+        try (Round round = new Round(test)) {
+            round.game.setGameMode(WatheGameModes.MURDER);
+            round.clock.setTime(7500);
+            var survivor = round.add("Survivor", Noellesroles.SURVIVAL_MASTER);
+            var killer = round.add("Killer", WatheRoles.KILLER);
+            var walker = round.add("Walker", WatheRoles.CIVILIAN);
+            GameFunctions.killPlayer(walker, true, killer, GameConstants.DeathReasons.KNIFE, true);
+            var survival = SurvivalMasterPlayerComponent.KEY.get(survivor);
+            survival.initializeForGame(1);
+            survival.checkAndTriggerMoment(world, 2);
+            LoneWalkerMomentDriver.open(world, walker, world.getTime());
+            for (int i = 1; i < SurvivalMasterPlayerComponent.SURVIVAL_MOMENT_DURATION; i++) {
+                survival.serverTick();
+            }
+            round.game.getGameMode().tickServerGameLoop(world, round.game);
+            test.assertTrue(survival.getSurvivalMomentTicks() == 1 && round.game.isRunning(), "one tick left");
+            survival.serverTick();
+            round.component.serverTick();
+            round.game.getGameMode().tickServerGameLoop(world, round.game);
+            test.assertTrue(round.game.getGameStatus() == GameWorldComponent.GameStatus.STOPPING
+                            && result.getWinStatus() == GameFunctions.WinStatus.PASSENGERS
+                            && !round.game.isPlayerDead(walker.getUuid()), "survival wins without a timeout death");
+        } finally {
+            result.readFromNbt(saved, world.getRegistryManager());
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindEndsDepressionTriggeredInsideTheMoment(TestContext test) throws ReflectiveOperationException {
+        ServerWorld world = test.getWorld();
+        ServerWorldProperties time = (ServerWorldProperties) world.getLevelProperties();
+        long start = world.getTime();
+        try (Round round = new Round(test)) {
+            var target = round.add("Target", WatheRoles.CIVILIAN);
+            var pending = round.add("Pending", WatheRoles.CIVILIAN);
+            var killer = round.add("Killer", WatheRoles.KILLER);
+            var walker = round.add("Walker", WatheRoles.CIVILIAN);
+            var knife = GameConstants.DeathReasons.KNIFE;
+            for (var player : List.of(target, pending)) {
+                TraitPlayerComponent.KEY.get(player).setActiveTraits(List.of(CivilianTraits.DEPRESSION),
+                        TraitAssignmentReason.INTERNAL);
+            }
+            GameFunctions.killPlayer(walker, true, killer, knife, true);
+            LoneWalkerMomentDriver.open(world, walker, start);
+            GameFunctions.killPlayer(target, false, killer, knife);
+            var tick = DepressionTraitService.class.getDeclaredMethod("tickWorld", ServerWorld.class);
+            tick.setAccessible(true);
+            time.setTime(start + DepressionTraitService.FAKE_DEATH_TICKS);
+            tick.invoke(null, world);
+            test.assertTrue(DepressionTraitService.isPsychoActive(target), "a surviving killer triggered rage");
+            GameFunctions.killPlayer(pending, false, killer, knife);
+            test.assertTrue(DepressionTraitService.isPending(pending), "second player is still feigning");
+            GameFunctions.killPlayer(walker, true, killer, knife, true);
+            round.component.serverTick();
+            time.setTime(start + 2 * DepressionTraitService.FAKE_DEATH_TICKS);
+            tick.invoke(null, world);
+            test.assertFalse(DepressionTraitService.isPsychoActive(target) || DepressionTraitService.isPending(target)
+                    || PlayerPsychoComponent.KEY.get(target).getPsychoTicks() > 0, "no rage after rewind");
+            test.assertFalse(pending.isSpectator() || pending.isInvulnerable() || DepressionTraitService.isPsychoActive(pending)
+                    || !round.bodiesOf(pending).isEmpty(), "no fake body or delayed rage after rewind");
+        } finally {
+            time.setTime(start);
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void rewindRestoresTheCorruptCopMomentTrack(TestContext test) {
         try (Round round = new Round(test)) {
             ServerPlayerEntity walker = round.add("Walker", WatheRoles.CIVILIAN);
@@ -367,6 +490,62 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
         test.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindingASelfKillDoesNotReloadTheSameTr(TestContext test) {
+        try (Round round = new Round(test)) {
+            var gunner = round.add("Gunner", SparkDlcRoleRegistry.potionGunner());
+            var walker = round.add("Walker", WatheRoles.CIVILIAN);
+            round.map.setPlayArea(new Box(round.anchor).expand(5));
+            ItemStack launcher = new ItemStack(SparkDlcItems.potionLauncher());
+            PotionLauncherLoad.setLoaded(launcher, PotionShellType.TR);
+            gunner.setStackInHand(Hand.MAIN_HAND, launcher);
+            gunner.getInventory().setStack(1, new ItemStack(SparkDlcItems.trShell()));
+            GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+            LoneWalkerMomentDriver.open(round.world, walker, round.world.getTime());
+            walker.clearStatusEffects();
+            walker.teleport(round.world, gunner.getX() + 1, gunner.getY(), gunner.getZ(), Set.of(), 0, 0);
+            PotionLauncherFireService.fire(gunner, new FirePotionLauncherC2SPacket(0, 0));
+            var shell = round.world.getEntitiesByClass(PotionShellEntity.class, gunner.getBoundingBox().expand(2),
+                    shot -> gunner.getUuid().equals(shot.gunnerUuid())).getFirst();
+            PotionBlastService.detonate(shell, gunner.getPos().add(0.5, 1.0, 0.0));
+            shell.discard();
+            test.assertTrue(round.game.isPlayerDead(walker.getUuid()) && round.game.isPlayerDead(gunner.getUuid()),
+                    "the TR killed both players");
+            round.component.serverTick();
+            test.assertTrue(GameFunctions.isPlayerPlayingAndAlive(gunner)
+                    && gunner.getMainHandStack().isOf(SparkDlcItems.potionLauncher())
+                    && !PotionLauncherLoad.isLoaded(gunner.getMainHandStack())
+                    && gunner.getInventory().getStack(1).isOf(SparkDlcItems.trShell()), "only the spare TR returns");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindKeepsTheDuelAndTheWinnersKillerPick(TestContext test) {
+        try (Round round = new Round(test)) {
+            var winner = round.add("Winner", SparkDlcRoleRegistry.rivalBlades());
+            var loser = round.add("Loser", SparkDlcRoleRegistry.rivalBlades());
+            var walker = round.add("Walker", WatheRoles.CIVILIAN);
+            var knife = GameConstants.DeathReasons.KNIFE;
+            RivalDuelService.pairRound(round.world, round.game);
+            GameFunctions.killPlayer(walker, true, null, knife, true);
+            LoneWalkerMomentDriver.open(round.world, walker, round.world.getTime());
+            GameFunctions.killPlayer(loser, true, winner, knife, true);
+            RivalDuelVictory.chooseFaction(winner, RivalDuelWorldComponent.Choice.KILLER);
+            test.assertTrue(round.game.getRole(winner) == WatheRoles.KILLER, "killer choice accepted");
+            GameFunctions.killPlayer(walker, true, winner, knife, true);
+            round.component.serverTick();
+            test.assertTrue(round.game.getRole(winner) == WatheRoles.KILLER && round.game.canUseKillerFeatures(winner)
+                    && PlayerShopComponent.KEY.get(winner).getBalance() == RivalBladesRules.KILLER_CHOICE_COINS,
+                    "the winner keeps killer sight and shop");
+            test.assertTrue(RivalBladesPlayerComponent.KEY.get(winner).shields() == RivalBladesRules.WINNER_SHIELDS
+                    && !winner.hasStatusEffect(StatusEffects.GLOWING), "winner shields and no duel glow");
+        } finally {
+            RivalDuelService.clearRound(test.getWorld());
+        }
+        test.complete();
+    }
+
     /** A dead Rival Blade stays dead; a living one still rewinds. / 死去的对立双刃不复活，活着的仍按快照回溯。 */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void rewindDoesNotReviveAFallenRivalBlade(TestContext test) {
@@ -376,6 +555,7 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             ServerPlayerEntity survivor = round.add("Survivor", SparkDlcRoleRegistry.rivalBlades());
             long now = round.world.getTime();
             GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+            RivalBladesPlayerComponent.KEY.get(survivor).startDuel(3, false);
             survivor.getInventory().setStack(0, new ItemStack(Items.APPLE));
             LoneWalkerMomentDriver.open(round.world, walker, now);
             survivor.getInventory().clear();
@@ -388,6 +568,7 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
                     "the fallen Rival Blade stays dead with their body");
             test.assertTrue(fallen.getCameraEntity() == fallen, "the dead spectator's camera is released");
             test.assertTrue(survivor.getInventory().getStack(0).isOf(Items.APPLE), "the living Rival Blade rewinds");
+            test.assertTrue(RivalBladesPlayerComponent.KEY.get(survivor).shields() == 3, "duel shields survive rewind");
         }
         test.complete();
     }
@@ -775,13 +956,29 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             GameFunctions.killPlayer(late, true, killer, GameConstants.DeathReasons.KNIFE, true);
             test.assertTrue(RefugeeComponent.blocksDeadVoice(late, earlier, false) && !deliversChat(late, victim),
                     "even a death without a snapshot is isolated from other dead players");
+            test.assertTrue(chatLocked(victim) && chatLocked(late) && !chatLocked(earlier) && !chatLocked(killer),
+                    "only players killed in this Moment lose the chat screen");
             GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
             round.component.tickAt(round.world, now + 2);
             GameFunctions.killPlayer(victim, true, killer, GameConstants.DeathReasons.KNIFE, true);
             test.assertTrue(deliversChat(earlier, victim) && !RefugeeComponent.blocksDeadVoice(victim, earlier, true),
                     "a new death after rewind has normal dead chat");
+            test.assertFalse(chatLocked(late), "the chat screen returns even for a player who stays dead");
         }
         test.complete();
+    }
+
+    private static boolean chatLocked(ServerPlayerEntity recipient) {
+        ServerWorld world = recipient.getServerWorld();
+        RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), world.getRegistryManager());
+        try {
+            RefugeeComponent.get(world).writeSyncPacket(buf, recipient);
+            RefugeeComponent client = new RefugeeComponent(world);
+            client.readFromNbt(buf.readNbt(), world.getRegistryManager());
+            return client.blocksLocalChat();
+        } finally {
+            buf.release();
+        }
     }
 
     private static boolean deliversChat(ServerPlayerEntity speaker, ServerPlayerEntity recipient) {

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.mapedit;
 
+import dev.doctor4t.wathe.api.GameMode;
+import dev.doctor4t.wathe.api.WatheGameModes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -323,6 +325,15 @@ public final class MapRules {
         if (own != null) return own;
         String shared = gameMode(lobby);
         return shared == null ? "" : shared;
+    }
+
+    /**
+     * Preview the draft without applying start-time roster limits to the editors standing in the copy.
+     * 预览草稿时，不以编辑副本里的编辑人数判断开局人数是否足够。
+     */
+    public static GameMode editorMode(@Nullable NbtCompound map, @Nullable NbtCompound lobby, GameMode worldMode) {
+        String id = gameMode(map, lobby);
+        return id.isEmpty() ? worldMode : WatheGameModes.GAME_MODES.getOrDefault(Identifier.of(id), worldMode);
     }
 
     /**

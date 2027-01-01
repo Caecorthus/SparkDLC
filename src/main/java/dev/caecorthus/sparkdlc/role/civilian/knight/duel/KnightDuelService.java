@@ -238,15 +238,12 @@ public final class KnightDuelService {
         duel.sync();
     }
 
-    /** 120 s without a duel kill: both duelists fail (spec). / 120 秒未分胜负：双方均决斗失败（规格）。 */
+    /** Only the challenger loses on timeout. / 超时只判发起决斗的骑士失败。 */
     private static void timeout(ServerWorld world, KnightDuelWorldComponent duel) {
-        List<UUID> duelists = duelists(duel);
+        ServerPlayerEntity knight = player(world.getServer(), duel.knight());
         endDuel(world, duel, null);
-        for (UUID id : duelists) {
-            ServerPlayerEntity player = player(world.getServer(), id);
-            if (player != null && GameFunctions.isPlayerPlayingAndAlive(player)) {
-                GameFunctions.killPlayer(player, true, null, SparkDlcDeathReasons.DUEL_FAILED, true);
-            }
+        if (knight != null && GameFunctions.isPlayerPlayingAndAlive(knight)) {
+            GameFunctions.killPlayer(knight, true, null, SparkDlcDeathReasons.DUEL_FAILED, true);
         }
     }
 

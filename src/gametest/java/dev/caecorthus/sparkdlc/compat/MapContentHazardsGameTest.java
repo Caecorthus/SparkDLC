@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
@@ -114,6 +115,37 @@ public final class MapContentHazardsGameTest implements FabricGameTest {
                 ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(player.getUuid());
             }
         }
+    }
+
+    /** A placed block has no imported marker table. / 手动放置的迷雾区域没有导入标记表。 */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH + "fog")
+    public void placedFogWorksWithoutImportMetadata(TestContext context) {
+        ServerWorld world = context.getWorld();
+        BlockPos pos = high(context, new BlockPos(1, 1, 1));
+        world.setBlockState(pos, requireBlock("noellesroles", "fog_zone").getDefaultState());
+        PlayerEntityHandle civilian = new PlayerEntityHandle(world, "fog-civilian");
+        PlayerEntityHandle killer = new PlayerEntityHandle(world, "fog-killer");
+        Round round = new Round(context);
+        round.enlist(civilian, WatheRoles.CIVILIAN);
+        round.enlist(killer, WatheRoles.KILLER);
+        civilian.setPosition(pos.toCenterPos().add(1, 0, 0));
+        killer.setPosition(pos.toCenterPos());
+        round.activate();
+        context.runAtTick(3, () -> guarded(() -> {
+            check(killer.hasStatusEffect(StatusEffects.BLINDNESS), "the placed fog did not blind a killer");
+            check(civilian.hasStatusEffect(StatusEffects.SLOWNESS) && !civilian.hasStatusEffect(StatusEffects.BLINDNESS),
+                    "the placed fog did not repel a civilian");
+            world.setBlockState(pos, Blocks.AIR.getDefaultState());
+            killer.removeStatusEffect(StatusEffects.BLINDNESS);
+        }, round, civilian, killer));
+        context.runAtTick(5, () -> {
+            try {
+                check(!killer.hasStatusEffect(StatusEffects.BLINDNESS), "removed fog kept blinding a killer");
+                context.complete();
+            } finally {
+                teardown(round, civilian, killer);
+            }
+        });
     }
 
     // ---------------------------------------------------------------------------------------------

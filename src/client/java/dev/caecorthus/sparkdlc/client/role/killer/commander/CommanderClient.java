@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.commander.CommanderPackets;
 import dev.caecorthus.sparkdlc.role.killer.commander.CommanderRole;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
@@ -30,13 +31,23 @@ public final class CommanderClient {
         ClientPlayNetworking.registerGlobalReceiver(CommanderPackets.Menu.ID,
                 (packet, context) -> context.client().setScreen(new TargetScreen(packet)));
         ClientPlayNetworking.registerGlobalReceiver(CommanderPackets.Status.ID,
-                (packet, context) -> CommanderRole.setClientStatus(packet));
+                (packet, context) -> receiveStatus(context.client(), packet));
         ClientPlayNetworking.registerGlobalReceiver(CommanderPackets.Cooldown.ID,
                 (packet, context) -> CommanderRole.setClientCooldownSeconds(packet.seconds()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             CommanderRole.setClientStatus(CommanderPackets.Status.EMPTY);
             CommanderRole.setClientCooldownSeconds(0);
         });
+    }
+
+    private static void receiveStatus(MinecraftClient client, CommanderPackets.Status status) {
+        boolean changed = client.player != null && CommanderRole.lastKillerUnlocked(client.player) != status.lastKiller();
+        CommanderRole.setClientStatus(status);
+        // Wathe builds its purchase buttons only in init. Threat changes alone leave the open shop untouched.
+        // Wathe 只在初始化界面时创建购买按钮。仅威胁名单变化时不重建商店。
+        if (changed && client.currentScreen instanceof LimitedInventoryScreen screen) {
+            screen.resize(client, screen.width, screen.height);
+        }
     }
 
     public static void renderHud(DrawContext context) {

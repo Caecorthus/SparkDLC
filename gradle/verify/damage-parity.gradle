@@ -340,7 +340,7 @@ def directKills = [
         "role/killer/silencer/SilencerKnifeService"                            : "the Silencer's quiet stab kill passed into Attacks.strike (WatheKnife.stab)",
         "role/killer/specter/SpecterPeachwoodService"                          : "each Peachwood Sword cut's kill passed into Attacks.strike",
         "role/killer/witchmaiden/wither/MiniWitherSkullEntity"                 : "the wither skull's kill passed into Attacks.strike",
-        "role/neutral/lonewalker/OutlawGunItem"                                : "the Outlaw Gun shot's kill passed into Attacks.strike (GunBodyShot.along)",
+        "role/neutral/lonewalker/OutlawGunItem"                                : "the Outlaw Gun shot's kill passed into Attacks.strike (GunBodyShot.shot, lag-compensated ray)",
         "role/neutral/lonewalker/OutlawKnifeItem"                              : "the Outlaw Knife dash's kill passed into Attacks.strike (WatheKnife.stabFrom)",
         "role/neutral/pathogen/PathogenMomentService"                          : "the Pathogen Moment's virus detonation: the kill passed into Attacks.strike (outright in both modes: it carries no pool damage)",
         "role/neutral/murderouswitch/deathray/MurderousWitchDeathRayService"   : "the death ray's kill passed into Attacks.strike",
@@ -377,7 +377,7 @@ def directKills = [
 
         // A role rule forcing a death. / 职业规则强制的死亡。
         "role/civilian/emma/EmmaTerminalService"                               : "a role rule: Emma's backlash curse kills Emma",
-        "role/civilian/knight/duel/KnightDuelService"                          : "role rules: challenging a good player kills the Knight; the duel timeout kills both",
+        "role/civilian/knight/duel/KnightDuelService"                          : "role rules: challenging a good player kills the Knight; the duel timeout kills only the Knight",
         "role/civilian/xiake/XiaKeInquest"                                     : "a role rule: the Inquest executes a correctly named killer (forced, no killer)",
         "role/killer/bellringer/BellTollService"                               : "a role rule: the bell's toll kills every sub-zero-sanity target (forced, terminal)",
         "role/killer/catkiller/CatKillerExpiryService"                         : "a role rule: a Cat Killer's psycho mode runs out (forced, terminal)",

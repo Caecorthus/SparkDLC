@@ -28,6 +28,8 @@ import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -231,6 +233,46 @@ public final class LoneWalkerCombatGameTest implements FabricGameTest {
                 walker.networkHandler.onPlayerInteractItem(new PlayerInteractItemC2SPacket(Hand.MAIN_HAND, 1, EAST, 0));
                 check(table.game.isPlayerDead(victim.getUuid()), health + ": turning east and firing kills the civilian");
                 checkCause(victim, GameConstants.DeathReasons.GUN, walker, "the Lone Walker's shot");
+            }
+        }
+        context.complete();
+    }
+
+    /** A moving target is still on the shooter's screen, but a wall cuts even the rewound shot.
+     * 移动目标仍在射手画面里，回溯命中也不能穿墙。 */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void gunRewindsTheMovingTargetButNotTheWall(TestContext context) {
+        for (boolean health : new boolean[]{false, true}) {
+            try (Table table = new Table(context, "moving_" + health)) {
+                ServerPlayerEntity shooter = table.join("shooter", WatheRoles.KILLER, new BlockPos(1, 2, 1), EAST, 0);
+                ServerPlayerEntity victim = table.join("victim", WatheRoles.CIVILIAN, new BlockPos(6, 2, 1), 90, 0);
+                table.begin(health);
+                var server = table.world.getServer();
+                server.getPlayerManager().getPlayerList().add(victim);
+                try {
+                    ServerTickEvents.END_SERVER_TICK.invoker().onEndTick(server);
+                } finally {
+                    server.getPlayerManager().getPlayerList().remove(victim);
+                }
+                victim.setPosition(victim.getPos().add(0, 0, 0.8));
+                BlockPos wall = context.getAbsolutePos(new BlockPos(3, 3, 1));
+                BlockState previous = table.world.getBlockState(wall);
+                ItemStack gun = new ItemStack(SparkDlcItems.outlawGun());
+                shooter.setStackInHand(Hand.MAIN_HAND, gun);
+                try {
+                    table.world.setBlockState(wall, Blocks.STONE.getDefaultState());
+                    check(OutlawGunItem.fire(shooter, gun) == null, "a wall stops a shot at the old position");
+                } finally {
+                    table.world.setBlockState(wall, previous);
+                }
+                ServerPlayerEntity ghost = table.join("ghost", WatheRoles.CIVILIAN, new BlockPos(2, 2, 1), 0, 0);
+                ghost.changeGameMode(GameMode.ADVENTURE);
+                table.game.markPlayerDead(ghost.getUuid());
+                WraithPlayerComponent.KEY.get(ghost).activate(WraithState.Alignment.GOOD);
+                gun.use(table.world, shooter, Hand.MAIN_HAND);
+                check(table.game.isPlayerDead(victim.getUuid()),
+                        health + ": the shot passes the Wraith and hits the drawn head");
+                checkCause(victim, GameConstants.DeathReasons.GUN, shooter, "the rewound gunshot");
             }
         }
         context.complete();

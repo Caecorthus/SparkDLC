@@ -64,7 +64,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Deals the duel and keeps its round state. Wathe draws the role as a group of two in one neutral slot
  * ({@link RivalBladesRules#SPAWN_GROUP_SIZE}); at the round start, on final roles, this service pairs the living Rival
  * Blades in world order (0 with 1, 2 with 3 …; even index 红刃 side 0, odd 蓝刃 side 1), gives each the starting
- * shields (the round's starting player count), an awakened longblade, the cloak and the glow, the larger body pool,
+ * shields (half the starting player count), an awakened longblade, the cloak and the glow, the larger body pool,
  * and fills the synced {@link RivalDuelWorldComponent}. An odd one out (a forced role, an admin) takes one plain
  * Civilian seat as its rival (never a killer, police, special civilian or other neutral); a lone one with no such seat
  * wins at once. A Rival Blades made mid-round (an admin's role change) is paired with the next one, or wins alone after
@@ -77,7 +77,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * 发放决斗并保管其对局状态。Wathe 以一个中立名额两人一组抽取该职业（{@link RivalBladesRules#SPAWN_GROUP_SIZE}）；开局时按最终身份，
  * 本服务按世界顺序为存活的对立双刃配对（0 与 1、2 与 3……；偶数下标为红刃 0 号方，奇数为蓝刃 1 号方），给每人开局护盾（本局开局
- * 人数）、一把觉醒长刀、披风、发光与更大的部位血量池，并填写同步的 {@link RivalDuelWorldComponent}。落单者（强制身份、管理员）
+ * 人数的一半）、一把觉醒长刀、披风、发光与更大的部位血量池，并填写同步的 {@link RivalDuelWorldComponent}。落单者（强制身份、管理员）
  * 占用一个普通平民座位作为宿敌（绝不占杀手、警察、特殊平民或其他中立）；找不到这样的座位时落单者直接胜出。局中才成为对立双刃的
  * 玩家（管理员改身份）与下一名配对，或在 {@link RivalBladesRules#SOLO_GRACE_TICKS} 后独自胜出（StarRailExpress 的 5 秒宽限）。
  *

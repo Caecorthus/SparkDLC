@@ -160,7 +160,10 @@ public final class NavigationWorld {
     private static final int SECTIONS_PER_BATCH = 6;
     /** Local task-point rescans per prepare() batch. / 每个 prepare() 批次的局部任务点重扫数。 */
     private static final int BLOCK_UPDATES_PER_BATCH = 48;
-    /** Interaction reach left after conservative slack, eye to target centre (vanilla block reach is 4.5). / 保留保守余量后的交互距离，眼睛到目标中心（原版方块触及距离为 4.5）。 */
+    /**
+     * Interaction reach left after conservative slack, eye to target centre (vanilla block reach is 4.5).
+     * 保留保守余量后的交互距离，眼睛到目标中心（原版方块触及距离为 4.5）。
+     */
     private static final double REACH = 4.0;
     /**
      * How close (eye to the nearest block of a task point) a player must be to see its live state: who lies in a bed,

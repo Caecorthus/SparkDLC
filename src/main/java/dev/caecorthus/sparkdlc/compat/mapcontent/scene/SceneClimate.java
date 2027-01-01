@@ -9,8 +9,12 @@
 
 package dev.caecorthus.sparkdlc.compat.mapcontent.scene;
 
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -38,6 +42,9 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class SceneClimate {
     private static final Map<ServerWorld, SceneClimate> LIVE = new ConcurrentHashMap<>();
+    // Physical blocks load independently of imported scene metadata and can outlive a round.
+    // 实体方块的加载与导入场景元数据无关，且可以跨局保留。
+    private static final Map<ServerWorld, SceneZones> PLACED_FOG = new IdentityHashMap<>();
 
     private final ServerWorld world;
     private final SceneMarkers markers;
@@ -55,6 +62,10 @@ public final class SceneClimate {
         this.markers = SceneMarkers.parse(markers);
         this.bars = new SceneBars(world, settings.getString("mapStatusBar"));
         this.zones = new SceneZones(world, this.markers.poisonZones, this.markers.fogZones);
+        SceneZones placed = PLACED_FOG.get(world);
+        if (placed != null) {
+            zones.fog.addAll(placed.fog);
+        }
         this.devices = new SceneDevices(world, this.markers.gates, this.markers.valves, this.markers.cellars);
         this.coffins = new SceneCoffins(world, this.markers.coffins);
         this.hurricanes = new SceneHurricanes(world, this.markers.hurricanes);
@@ -103,6 +114,47 @@ public final class SceneClimate {
     public static void hydrate(ServerPlayerEntity player) {
         SceneClimate climate = LIVE.get(player.getServerWorld());
         if (climate != null) climate.drink(player);
+    }
+
+    public static void loadFog(ServerWorld world, BlockPos pos) {
+        SceneZones placed = PLACED_FOG.computeIfAbsent(world, key -> new SceneZones(key, List.of(), List.of()));
+        placed.fog.add(pos);
+        SceneClimate climate = of(world);
+        if (climate != null) {
+            climate.zones.fog.add(pos);
+        }
+    }
+
+    public static void unloadFog(ServerWorld world, BlockPos pos) {
+        SceneZones placed = PLACED_FOG.get(world);
+        if (placed == null || !placed.fog.remove(pos)) {
+            return;
+        }
+        SceneClimate climate = of(world);
+        if (climate != null && !climate.markers.fogZones.contains(pos)) {
+            climate.zones.fog.remove(pos);
+        }
+    }
+
+    public static void forgetFog(ServerWorld world) {
+        PLACED_FOG.remove(world);
+    }
+
+    /** Linked maps tick the merged set instead, so adjacent blocks share a dwell timer.
+     * 联接地图由场景统一处理合并后的雾区，相邻标记共用驻留计时。 */
+    public static void tickPlacedFog(ServerWorld world, Predicate<ServerPlayerEntity> playing) {
+        SceneZones zones = PLACED_FOG.get(world);
+        if (zones == null) {
+            return;
+        }
+        if (GameWorldComponent.KEY.get(world).getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) {
+            zones.close();
+            if (zones.empty()) {
+                forgetFog(world);
+            }
+        } else if (!zones.empty()) {
+            zones.tick(world.getPlayers(playing));
+        }
     }
 
     /** The live climate instance of a world, or null outside a running round. / 世界的存活气候实例；不在局中为 null。 */

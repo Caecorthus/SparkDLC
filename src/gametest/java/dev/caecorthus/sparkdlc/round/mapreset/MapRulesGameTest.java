@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.round.mapreset;
 
 import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectService;
 import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
 import dev.caecorthus.sparkdlc.mapedit.MapEditSpawnPoint;
 import dev.caecorthus.sparkdlc.mapedit.MapRules;
@@ -188,6 +189,23 @@ public final class MapRulesGameTest implements FabricGameTest {
             LobbyRules.adopt(server, before);
             autoStart.setStartTime(original);
         }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_resolution")
+    public void editorHudShowsTheDraftInsteadOfTheIdleWorldMode(TestContext context) {
+        NbtCompound lobby = root();
+        MapRules.setGameMode(lobby, WatheGameModes.DISCOVERY_ID.toString());
+        NbtCompound draft = root();
+        MapRules.setGameMode(draft, SelfSelectService.MODE_ID.toString());
+        var idle = WatheGameModes.MURDER;
+        context.assertTrue(MapRules.editorMode(draft, lobby, idle).identifier.equals(SelfSelectService.MODE_ID),
+                "the idle world's murder mode hid the map draft's self-select mode");
+        MapRules.setGameMode(draft, null);
+        context.assertTrue(MapRules.editorMode(draft, lobby, idle) == WatheGameModes.DISCOVERY,
+                "clearing the map override did not show the inherited lobby mode");
+        MapRules.setGameMode(draft, "");
+        context.assertTrue(MapRules.editorMode(draft, lobby, idle) == idle, "the explicit world mode was ignored");
         context.complete();
     }
 

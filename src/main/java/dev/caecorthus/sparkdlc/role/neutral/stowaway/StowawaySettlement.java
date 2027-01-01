@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.stowaway;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.role.neutral.newyearpig.NewYearPigRules;
 import dev.caecorthus.sparkdlc.round.end.RoundEndRows;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
@@ -9,6 +10,7 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -16,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
+ * The New Year Pig shares all of these survivor rules. / 年猪与偷渡客共用下列存活结算规则。
  * Settlement exclusion: a Stowaway NEVER counts as a living player for win determination, so every win, block and
  * moment comes out as if the Stowaway were not in the round. Seams: every {@code CheckWinCondition} listener through
  * {@link StowawayWinScope}, the NoellesRoles moment-trigger and head counts through
@@ -43,7 +46,7 @@ public final class StowawaySettlement {
         }
         registered = true;
         SparkFactionApi.registerFactionCoWinnerRule(
-                (world, game, winningFaction, winners) -> addLivingStowaways(world, game, winners));
+                (world, game, winningFaction, winners) -> addLivingSurvivors(world, game, winners));
     }
 
     /**
@@ -54,17 +57,17 @@ public final class StowawaySettlement {
      * 自定义阵营胜利（魔女、杀意魔女以及其他已注册阵营）：此刻仍活着的偷渡客会被加入已收集的赢家，因此会作为共同赢家同步，
      * 结算行与 {@code FactionRoundEndComponent.didWin} 都会把它视作获胜阵营的一员；死亡的偷渡客永远不会加入。
      */
-    static void addLivingStowaways(ServerWorld world, GameWorldComponent game, Set<UUID> winners) {
+    static void addLivingSurvivors(ServerWorld world, GameWorldComponent game, Set<UUID> winners) {
         for (ServerPlayerEntity player : world.getPlayers()) {
-            if (!game.isPlayerDead(player.getUuid()) && StowawayRules.isStowaway(game.getRole(player))) {
+            if (!game.isPlayerDead(player.getUuid()) && isExcludedRole(game.getRole(player))) {
                 winners.add(player.getUuid());
             }
         }
     }
 
-    /** Pure: only the raw Stowaway role is excluded. / 纯规则：只排除原始职业为偷渡客者。 */
+    /** Use the raw role, not disguises. / 只看原始身份，不看伪装。 */
     public static boolean isExcludedRole(@Nullable Role rawRole) {
-        return StowawayRules.isStowaway(rawRole);
+        return rawRole != null && isSurvivor(rawRole.identifier());
     }
 
     /**
@@ -80,8 +83,8 @@ public final class StowawaySettlement {
     }
 
     /**
-     * Keeps the host's alive answer, except that the Stowaway never counts. Dead players skip the role lookup.
-     * 保留宿主的存活判断结果，唯独偷渡客永不计入。已死亡玩家不会进行职业判断。
+     * Keeps the host's alive answer, except that neither survivor counts. Dead players skip the role lookup.
+     * 保留宿主的存活判断结果，偷渡客和年猪永不计入。已死亡玩家不会进行职业判断。
      */
     public static boolean countsAsAlive(boolean hostAlive, @Nullable PlayerEntity player) {
         return hostAlive && !isExcluded(player);
@@ -108,7 +111,7 @@ public final class StowawaySettlement {
                 || status == GameFunctions.WinStatus.TIME;
         boolean otherWinner = false;
         for (GameRoundEndComponent.RoundEndData row : rows) {
-            if (row.isWinner() && !isStowawayRow(row)) {
+            if (row.isWinner() && !isSurvivor(row.role())) {
                 otherWinner = true;
                 break;
             }
@@ -116,12 +119,12 @@ public final class StowawaySettlement {
         if (!teamWin && !otherWinner) {
             return;
         }
-        RoundEndRows.promoteCoWinners(rows, StowawaySettlement::isStowawayRow,
+        RoundEndRows.promoteCoWinners(rows, row -> isSurvivor(row.role()),
                 row -> row.endStatus() == GameRoundEndComponent.PlayerEndStatus.ALIVE);
     }
 
     /** Rows carry the raw role identifier. / 结算行记录的是原始职业标识。 */
-    private static boolean isStowawayRow(GameRoundEndComponent.RoundEndData row) {
-        return StowawayRules.ROLE_ID.equals(row.role());
+    public static boolean isSurvivor(Identifier id) {
+        return StowawayRules.ROLE_ID.equals(id) || NewYearPigRules.ROLE_ID.equals(id);
     }
 }

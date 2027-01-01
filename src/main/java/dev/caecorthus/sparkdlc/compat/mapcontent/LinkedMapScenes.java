@@ -10,6 +10,7 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
@@ -41,7 +42,21 @@ public final class LinkedMapScenes {
 
     public static void register() {
         ServerWorldEvents.LOAD.register((server, world) -> attach(world));
+        ServerBlockEntityEvents.BLOCK_ENTITY_LOAD.register((entity, world) -> {
+            if (entity instanceof OriginalFogZoneBlock.Entity) {
+                var copy = NativeSlimeWorld.find(world);
+                if (copy == null || !copy.editor()) {
+                    SceneClimate.loadFog(world, entity.getPos());
+                }
+            }
+        });
+        ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD.register((entity, world) -> {
+            if (entity instanceof OriginalFogZoneBlock.Entity) {
+                SceneClimate.unloadFog(world, entity.getPos());
+            }
+        });
         ServerWorldEvents.UNLOAD.register((server, world) -> {
+            SceneClimate.forgetFog(world);
             var scene = COPIES.remove(world);
             if (scene != null) scene.stop();
         });
@@ -55,7 +70,11 @@ public final class LinkedMapScenes {
         });
         ServerTickEvents.END_WORLD_TICK.register(world -> {
             var scene = COPIES.get(world);
-            if (scene != null) scene.tick();
+            if (scene != null) {
+                scene.tick();
+            } else {
+                SceneClimate.tickPlacedFog(world, LinkedMapScenes::playing);
+            }
         });
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (!(player instanceof ServerPlayerEntity p) || hand != Hand.MAIN_HAND) return ActionResult.PASS;

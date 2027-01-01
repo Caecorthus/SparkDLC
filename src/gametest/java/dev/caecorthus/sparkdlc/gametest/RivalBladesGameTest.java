@@ -121,7 +121,7 @@ import java.util.UUID;
  * slot from 12 players, StarRailExpress's own identity colour, the 【联动-残月】 listRoles section),
  * the pure rules with every other role outside, the round-start pairing (two dealt Rival Blades pair up; an odd one out
  * takes exactly one plain Civilian seat and never a killer, police, special or neutral one; a lone one without such a
- * seat wins at once), what each duellist gets (shields = the starting player count, one awakened longblade, the cloak,
+ * seat wins at once), what each duellist gets (shields = half the starting count, one awakened longblade, the cloak,
  * the glow), the two components' sync packets and the round-end clear.
  *
  * <p>The harness is that of {@code MaidSakuyaGameTest}: real server players that never join, put into the world and
@@ -129,7 +129,7 @@ import java.util.UUID;
  *
  * 对立双刃的基础部分（所有者 2026-12-08）：注册（12 人起以一个中立名额两人一组发放的中立职业、残月原版
  * 身份色、listRoles 的【联动-残月】分区）、证明其他职业都在其外的纯规则、开局配对（两名发放的对立双刃配成一对；落单者恰好占用一个
- * 普通平民座位，绝不占杀手、警察、特殊或中立座位；找不到这种座位的落单者直接胜出）、每名决斗者得到的东西（护盾 = 开局人数、一把
+ * 普通平民座位，绝不占杀手、警察、特殊或中立座位；找不到这种座位的落单者直接胜出）、每名决斗者得到的东西（护盾 = 开局人数的一半、一把
  * 觉醒长刀、披风、发光）、两个组件的同步数据包，以及对局结束时的清空。
  *
  * <p>测试支架沿用 {@code MaidSakuyaGameTest}：从未加入的真实服务端玩家，被放入世界并在测试期间列为在线；每个测试一个服务器任务，
@@ -225,8 +225,8 @@ public final class RivalBladesGameTest implements FabricGameTest {
                 && RivalBladesRules.dodgeIFrameTicks(5) == 9 && RivalBladesRules.dodgeCooldownTicks(4) == 80
                 && RivalBladesRules.attackSpeedBonus(1) == 0.0 && RivalBladesRules.attackSpeedBonus(5) == 0.5,
                 "tier perks");
-        check(RivalBladesRules.startingShields(14) == 14 && RivalBladesRules.startingShields(40) == 40,
-                "shields = the starting player count, no cap");
+        check(RivalBladesRules.startingShields(15) == 7 && RivalBladesRules.startingShields(40) == 20,
+                "shields = half the starting count, no cap");
         check(!RivalBladesRules.drainsNow(2399, 600) && RivalBladesRules.drainsNow(2400, 600)
                 && !RivalBladesRules.drainsNow(2400, 700) && RivalBladesRules.drainsNow(2400, 800)
                 && RivalBladesRules.drainWarningNow(2400, 400), "the drain after 30 s, then every 10 s");
@@ -248,9 +248,9 @@ public final class RivalBladesGameTest implements FabricGameTest {
     // ---- Pairing / 配对 ----
 
     /**
-     * Two dealt Rival Blades pair up as 红刃 and 蓝刃; no other seat changes; each gets the starting player count of
+     * Two dealt Rival Blades pair up as 红刃 and 蓝刃; no other seat changes; each gets half the starting count in
      * shields, one awakened longblade, the cloak and the glow.
-     * 两名发放的对立双刃配成红刃与蓝刃；其他座位都不变；每人得到等于开局人数的护盾、一把觉醒长刀、披风与发光。
+     * 两名发放的对立双刃配成红刃与蓝刃；其他座位都不变；每人得到开局人数一半的护盾、一把觉醒长刀、披风与发光。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void twoDealtRivalBladesPairUpAndAreArmed(TestContext context) {
@@ -455,6 +455,7 @@ public final class RivalBladesGameTest implements FabricGameTest {
             ServerPlayerEntity first = stage.join("rb_of_a", SparkDlcRoles.rivalBlades(), -2.0, 0.0, null);
             ServerPlayerEntity second = stage.join("rb_of_b", SparkDlcRoles.rivalBlades(), 2.0, 0.0, null);
             RivalDuelService.pairRound(stage.world, stage.game);
+            RivalBladesPlayerComponent.KEY.get(second).setShields(2);
             int start = RivalBladesPlayerComponent.KEY.get(second).shields();
             BodyHit hit = BodyHit.of(second, stage.world.getDamageSources().playerAttack(first), first,
                     SparkDlcDeathReasons.RIVAL_LONGBLADE).unarmored(EnumSet.of(BodyPart.HEAD), 360).build();
@@ -562,6 +563,7 @@ public final class RivalBladesGameTest implements FabricGameTest {
                     || first.getInventory().contains(new ItemStack(SparkDlcItems.incendiaryGrenade())),
                     "20 s of combat grant a slime or incendiary grenade");
 
+            state.setShields(RivalBladesRules.DRAIN_SHIELDS);
             int shields = state.shields();
             state.setDuelElapsedTicks(RivalBladesRules.DRAIN_GRACE_TICKS - 1);
             state.setLastCombatTick(0L);
@@ -1247,10 +1249,10 @@ public final class RivalBladesGameTest implements FabricGameTest {
                 "each other's rival");
         check(a.side() != b.side() && (a.side() == RivalBladesRules.SIDE_CRIMSON || b.side() == RivalBladesRules.SIDE_CRIMSON),
                 "红刃 and 蓝刃: " + a.side() + " " + b.side());
-        int starting = stage.game.getAllPlayers().size();
+        int starting = stage.game.getAllPlayers().size() / 2;
         for (ServerPlayerEntity player : List.of(first, second)) {
             check(RivalBladesPlayerComponent.KEY.get(player).shields() == starting,
-                    "shields = the starting player count " + starting + ": "
+                    "shields = half the starting count " + starting + ": "
                             + RivalBladesPlayerComponent.KEY.get(player).shields());
             List<ItemStack> blades = longblades(player);
             check(blades.size() == 1 && RivalLongbladeItem.form(blades.getFirst()) == RivalLongbladeForm.AWAKENED,

@@ -149,6 +149,7 @@ def killHooks = [
         "mixin/role/neutral/cat/GameFunctionsSchrodingersCatMixin"             : ["death-saver", "Schrödinger's Cat takes over any committed death as its spectre"],
         "mixin/role/neutral/dualfaced/DancerDeathCommitMixin"                  : ["death-saver", "the Dancer's commit: her weapon's kill or its wound's bleed-out becomes a feign"],
         "mixin/role/killer/sackghost/GameFunctionsSackGhostEscapeMixin"        : ["death-saver", "the Sack Ghost's substitute death: a committed death becomes a 12 s shade (recharging)"],
+        "mixin/role/neutral/newyearpig/NewYearPigDeathCommitMixin"             : ["death-saver", "the New Year Pig NPC spends a spare life instead of dying on its first two lethal hits"],
         "role/neutral/rivalblades/RivalDuelShields"                            : ["death-saver", "Rival Blades: a duellist dies only to its rival, a shield each; a winner's shields; train-fall rescue"],
         "role/neutral/fiend/FiendPushRescueService"                            : ["death-saver", "the Fiend's push immunity: a credited train fall before any moment sends it back to its room spawn"],
         "mixin/trait/LastEscapeTerminalMixin"                                  : ["death-saver", "Last Escape activates on any non-terminal death"],
@@ -273,6 +274,7 @@ def killHooks = [
         "role/neutral/furandoru/FurandoruEconomyService"                       : ["bookkeeping", "pays the Devil's Sister her 25 coins after a kill whose attacker is a Devil's Sister"],
         "role/killer/sackghost/SackGhostRealmService"                          : ["bookkeeping", "a dead victim's realm mark is dropped (KillPlayer.AFTER)"],
         "role/killer/dio/DioCarnival"                                          : ["bookkeeping", "a dead Dio's Final Carnival (end tick, the speed modifier) and feed channel are cleared"],
+        "role/neutral/newyearpig/NewYearPigLives"                              : ["bookkeeping", "the New Year Pig NPC leaves a grill on its final death (KillPlayer.AFTER)"],
         "role/neutral/pathogen/PathogenFeatureService"                         : ["bookkeeping", "ends the dead's Pathogen virus carrying"],
         "role/neutral/shadowjester/ShadowJesterShowdownService"                : ["bookkeeping", "starts or clears the Shadow Jester showdown as killers and jesters die"],
         "role/neutral/taotie/TaotieHeadFeatureService"                         : ["bookkeeping", "clears the dead's Taotie head daze"],
@@ -340,7 +342,7 @@ def directKills = [
         "role/killer/silencer/SilencerKnifeService"                            : "the Silencer's quiet stab kill passed into Attacks.strike (WatheKnife.stab)",
         "role/killer/specter/SpecterPeachwoodService"                          : "each Peachwood Sword cut's kill passed into Attacks.strike",
         "role/killer/witchmaiden/wither/MiniWitherSkullEntity"                 : "the wither skull's kill passed into Attacks.strike",
-        "role/neutral/lonewalker/OutlawGunItem"                                : "the Outlaw Gun shot's kill passed into Attacks.strike (GunBodyShot.along)",
+        "role/neutral/lonewalker/OutlawGunItem"                                : "the Outlaw Gun shot's kill passed into Attacks.strike (GunBodyShot.shot, lag-compensated ray)",
         "role/neutral/lonewalker/OutlawKnifeItem"                              : "the Outlaw Knife dash's kill passed into Attacks.strike (WatheKnife.stabFrom)",
         "role/neutral/pathogen/PathogenMomentService"                          : "the Pathogen Moment's virus detonation: the kill passed into Attacks.strike (outright in both modes: it carries no pool damage)",
         "role/neutral/murderouswitch/deathray/MurderousWitchDeathRayService"   : "the death ray's kill passed into Attacks.strike",
@@ -377,7 +379,7 @@ def directKills = [
 
         // A role rule forcing a death. / 职业规则强制的死亡。
         "role/civilian/emma/EmmaTerminalService"                               : "a role rule: Emma's backlash curse kills Emma",
-        "role/civilian/knight/duel/KnightDuelService"                          : "role rules: challenging a good player kills the Knight; the duel timeout kills both",
+        "role/civilian/knight/duel/KnightDuelService"                          : "role rules: challenging a good player kills the Knight; the duel timeout kills only the Knight",
         "role/civilian/xiake/XiaKeInquest"                                     : "a role rule: the Inquest executes a correctly named killer (forced, no killer)",
         "role/killer/bellringer/BellTollService"                               : "a role rule: the bell's toll kills every sub-zero-sanity target (forced, terminal)",
         "role/killer/catkiller/CatKillerExpiryService"                         : "a role rule: a Cat Killer's psycho mode runs out (forced, terminal)",

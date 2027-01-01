@@ -480,6 +480,7 @@ def verifyScripts = [
         "upstream-selectors": ["verifyUpstreamMixinSelectors", "verifyNoellesRolesLambdaSelectors"],
         "layering"          : ["verifyLayering", "verifyNoLookupByName"],
         "contracts"         : ["verifyContractFiles", "verifySourceContracts"],
+        "code-style"        : ["verifyJavaFormat", "verifyJavaConventions", "verifyJavaChanges"],
         "payload-policy"    : ["verifyPayloadPolicy"],
         "black-raven"       : ["verifyBlackRavenSeams"],
         "entity-render"     : ["verifyEntityRenderProtocol"],

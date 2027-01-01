@@ -14,11 +14,14 @@ import dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopRules;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRewind;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFeignService;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelVictory;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.voice.WatheVoiceGroups;
 import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -525,8 +528,16 @@ public final class LoneWalkerMomentManager {
         // The Sack Ghost's state is cleared before the role and the snapshot are put back, and its cooldowns are never
         // shortened by the rewind (SackGhostRewind). / 布袋鬼的状态在放回身份与快照之前清空，其冷却绝不因回溯而缩短。
         SackGhostRewind.beforeRestore(player);
-        restoreRole(game, player, stats.role());
+        // Only the killer pick changes the actual role. Other factions read the world duel row directly.
+        // 只有选杀手会真正换身份，其他阵营直接读世界里的决斗记录。
+        var duel = RivalDuelWorldComponent.entry(player);
+        boolean choseKiller = RivalBladesRules.isRivalBlades(stats.role()) && duel != null
+                && duel.chosen() == RivalDuelWorldComponent.Choice.KILLER;
+        restoreRole(game, player, choseKiller ? WatheRoles.KILLER : stats.role());
         stats.restore(player);
+        if (stats.dueling() || choseKiller) {
+            RivalDuelVictory.reconcileAfterRewind(player, stats.dueling(), choseKiller);
+        }
         SackGhostRewind.afterRestore(player);
         if (wasDead) {
             discardBodies(world, player.getUuid(), since);

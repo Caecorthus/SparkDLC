@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.compat.mapcontent.task;
 
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
+import dev.caecorthus.sparkdlc.role.neutral.newyearpig.NewYearPigTasks;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -15,7 +16,7 @@ public final class MapTaskRewards {
         return MapTaskConfiguration.TaskType.valueOf(task.name());
     }
     public static boolean nativeEnabled(ServerPlayerEntity player, PlayerMoodComponent.Task task) {
-        return MapTaskService.taskEnabled(player.getServerWorld(), nativeType(task));
+        return NewYearPigTasks.canDo(player, task) && MapTaskService.taskEnabled(player.getServerWorld(), nativeType(task));
     }
     public static float nativeSanity(ServerPlayerEntity player, PlayerMoodComponent.Task task, float original) {
         var reward = MapTaskConfiguration.reward(MapTaskService.configuration(player.getServerWorld()), nativeType(task));

@@ -7,6 +7,8 @@ import dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopAbilityComponent
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
 import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerLoadoutService;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -30,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * One living player's state at the instant the Lone Walker came back, ported from StarRailExpress'
@@ -62,26 +65,29 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
                                        float mood, float health, int foodLevel, List<StatusEffectInstance> effects,
                                        @Nullable Role role, List<Identifier> activeTraits,
                                        List<Identifier> revealedTraits,
-                                       SparkTraitsApi.LastStandSnapshot lastStand,
+                                       SparkTraitsApi.LastStandSnapshot lastStand, Consumer<ServerPlayerEntity> depression,
                                        Map<ComponentKey<?>, NbtCompound> components, int fisherDryCasts,
-                                       int corruptCopTasks) {
+                                       int corruptCopTasks, boolean dueling) {
 
     /**
-     * Whether a player component is rewound by replaying its NBT. Two are left out on purpose:
+     * Whether a player component is rewound by replaying its NBT. Left out on purpose:
      * <ul>
      *     <li>the trait list: its NBT resets the traits' runtime flags, so the traits are put back through
      *     {@code SparkTraitsApi.restoreActiveTraitsForRuntime} instead (see {@link SparkTraitsApi#isTraitPlayerComponent});</li>
+     *     <li>Rival Blades: reading empty NBT clears live shields and clocks while the world duel keeps running;</li>
      *     <li>the Black Raven's crow form: it is bound to a crow entity the rewind does not bring back, so a form that
      *     started or ended during the Moment keeps its current, consistent state.</li>
      * </ul>
-     * 玩家组件是否通过回放 NBT 回溯。有意排除两个：
+     * 玩家组件是否通过回放 NBT 回溯。有意排除：
      * <ul>
      *     <li>词条列表：其 NBT 会重置词条的运行时标记，因此改为经 {@code SparkTraitsApi.restoreActiveTraitsForRuntime} 恢复；</li>
+     *     <li>对立双刃：世界里的决斗仍在继续，读取空存档却会清掉护盾和计时；</li>
      *     <li>黑羽鸦的鸦形态：它绑定一只回溯不会带回的乌鸦实体，因此时刻中开始或结束的形态保持当前一致的状态。</li>
      * </ul>
      */
     static boolean isRewound(ComponentKey<?> key) {
-        return !SparkTraitsApi.isTraitPlayerComponent(key) && key != BlackRavenCrowPlayerComponent.KEY;
+        return !SparkTraitsApi.isTraitPlayerComponent(key) && key != BlackRavenCrowPlayerComponent.KEY
+                && key != RivalBladesPlayerComponent.KEY;
     }
 
     /**
@@ -91,7 +97,7 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
      */
     public PlayerStatsBeforeRefugee standingAt(Vec3d pos, float yaw, float pitch) {
         return new PlayerStatsBeforeRefugee(pos, yaw, pitch, inventory, money, mood, health, foodLevel, effects, role,
-                activeTraits, revealedTraits, lastStand, components, fisherDryCasts, corruptCopTasks);
+                activeTraits, revealedTraits, lastStand, depression, components, fisherDryCasts, corruptCopTasks, dueling);
     }
 
     /** Capture one living player. / 拍下一名存活玩家的状态。 */
@@ -137,9 +143,11 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
                 List.copyOf(SparkTraitsApi.getActiveTraitIds(player)),
                 List.copyOf(SparkTraitsApi.getRevealedTraitIds(player)),
                 SparkTraitsApi.captureLastStand(player),
+                SparkTraitsApi.captureDepression(player),
                 components,
                 FisherCatchPity.dryCasts(player.getUuid()),
-                CorruptCopAbilityComponent.KEY.get(player).completedTasks());
+                CorruptCopAbilityComponent.KEY.get(player).completedTasks(),
+                RivalDuelWorldComponent.isDueling(player));
     }
 
     /**
@@ -150,6 +158,7 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
      * 全部写完后才同步每个组件，客户端不会看到回溯到一半的玩家。
      */
     public void restore(ServerPlayerEntity player) {
+        depression.accept(player);
         RegistryWrapper.WrapperLookup lookup = player.getRegistryManager();
         List<ComponentKey<?>> restored = new ArrayList<>();
         for (Map.Entry<ComponentKey<?>, NbtCompound> entry : components.entrySet()) {

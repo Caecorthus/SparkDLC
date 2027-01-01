@@ -31,6 +31,7 @@ import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeMischiefPencilEntity;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeShopRules;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostEffigyEntity;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
+import dev.caecorthus.sparkdlc.role.neutral.newyearpig.NewYearPigGrillEntity;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnGroup;
@@ -295,6 +296,7 @@ public final class SparkDlcEntities {
     public static final Identifier BARBARIAN_SMOKE_ID = SparkDLC.id("barbarian_smoke");
     /** A thrown Tomato (2026-12-09). / 投出的西红柿（2026-12-09）。 */
     public static final Identifier TOMATO_ID = SparkDLC.id("tomato");
+    public static final Identifier NEW_YEAR_PIG_GRILL_ID = SparkDLC.id("new_year_pig_grill");
 
     private static EntityType<NinjaShurikenEntity> ninjaShuriken;
     private static EntityType<MagicianPlaybackEntity> magicianPlayback;
@@ -314,6 +316,7 @@ public final class SparkDlcEntities {
     private static EntityType<TomatoProjectileEntity> tomatoProjectile;
     private static EntityType<SeekerScannerEntity> reconScanner;
     private static EntityType<SeekerScannerEntity> detectionDevice;
+    private static EntityType<NewYearPigGrillEntity> newYearPigGrill;
     private static boolean roleEntitiesRegistered;
 
     public static synchronized void registerRoleEntities() {
@@ -590,6 +593,18 @@ public final class SparkDlcEntities {
                         .disableSummon()
                         .build(SeekerRules.DETECTION_DEVICE_ID.toString())
         );
+        newYearPigGrill = Registry.register(
+                Registries.ENTITY_TYPE,
+                NEW_YEAR_PIG_GRILL_ID,
+                EntityType.Builder.<NewYearPigGrillEntity>create(NewYearPigGrillEntity::new, SpawnGroup.MISC)
+                        .dimensions(1.75F, 1.625F)
+                        .maxTrackingRange(8)
+                        .trackingTickInterval(20)
+                        .disableSaving()
+                        .disableSummon()
+                        .makeFireImmune()
+                        .build(NEW_YEAR_PIG_GRILL_ID.toString())
+        );
         roleEntitiesRegistered = true;
     }
 
@@ -716,5 +731,12 @@ public final class SparkDlcEntities {
             throw new IllegalStateException("SparkDLC role entities are not registered yet");
         }
         return detectionDevice;
+    }
+
+    public static EntityType<NewYearPigGrillEntity> newYearPigGrill() {
+        if (newYearPigGrill == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return newYearPigGrill;
     }
 }

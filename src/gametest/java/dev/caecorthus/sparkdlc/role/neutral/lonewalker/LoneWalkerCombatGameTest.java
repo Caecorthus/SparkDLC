@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.RoleSpeech;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithState;
 import dev.doctor4t.wathe.api.Role;
@@ -26,6 +27,9 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -34,6 +38,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.message.MessageType;
+import net.minecraft.network.message.SignedMessage;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket;
@@ -232,6 +238,46 @@ public final class LoneWalkerCombatGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /** A moving target is still on the shooter's screen, but a wall cuts even the rewound shot.
+     * 移动目标仍在射手画面里，回溯命中也不能穿墙。 */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void gunRewindsTheMovingTargetButNotTheWall(TestContext context) {
+        for (boolean health : new boolean[]{false, true}) {
+            try (Table table = new Table(context, "moving_" + health)) {
+                ServerPlayerEntity shooter = table.join("shooter", WatheRoles.KILLER, new BlockPos(1, 2, 1), EAST, 0);
+                ServerPlayerEntity victim = table.join("victim", WatheRoles.CIVILIAN, new BlockPos(6, 2, 1), 90, 0);
+                table.begin(health);
+                var server = table.world.getServer();
+                server.getPlayerManager().getPlayerList().add(victim);
+                try {
+                    ServerTickEvents.END_SERVER_TICK.invoker().onEndTick(server);
+                } finally {
+                    server.getPlayerManager().getPlayerList().remove(victim);
+                }
+                victim.setPosition(victim.getPos().add(0, 0, 0.8));
+                BlockPos wall = context.getAbsolutePos(new BlockPos(3, 3, 1));
+                BlockState previous = table.world.getBlockState(wall);
+                ItemStack gun = new ItemStack(SparkDlcItems.outlawGun());
+                shooter.setStackInHand(Hand.MAIN_HAND, gun);
+                try {
+                    table.world.setBlockState(wall, Blocks.STONE.getDefaultState());
+                    check(OutlawGunItem.fire(shooter, gun) == null, "a wall stops a shot at the old position");
+                } finally {
+                    table.world.setBlockState(wall, previous);
+                }
+                ServerPlayerEntity ghost = table.join("ghost", WatheRoles.CIVILIAN, new BlockPos(2, 2, 1), 0, 0);
+                ghost.changeGameMode(GameMode.ADVENTURE);
+                table.game.markPlayerDead(ghost.getUuid());
+                WraithPlayerComponent.KEY.get(ghost).activate(WraithState.Alignment.GOOD);
+                gun.use(table.world, shooter, Hand.MAIN_HAND);
+                check(table.game.isPlayerDead(victim.getUuid()),
+                        health + ": the shot passes the Wraith and hits the drawn head");
+                checkCause(victim, GameConstants.DeathReasons.GUN, shooter, "the rewound gunshot");
+            }
+        }
+        context.complete();
+    }
+
     /**
      * The beam slows every other living player within 1.35 blocks of its 20 blocks, nobody farther aside, nobody past
      * its end, and not the shooter; a shot that meets nobody kills nobody.
@@ -330,6 +376,25 @@ public final class LoneWalkerCombatGameTest implements FabricGameTest {
             }
         }
         context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void onlyTheLivingLoneWalkerIsMuted(TestContext context) {
+        try (Table table = new Table(context, "mute")) {
+            ServerPlayerEntity walker = table.join("walker", WatheRoles.CIVILIAN, new BlockPos(1, 2, 1), EAST, 0.0F);
+            table.begin(false);
+            check(canChat(walker), "a civilian can speak before promotion");
+            LoneWalkerService.promote(table.world, table.game, walker);
+            check(!canChat(walker) && RoleSpeech.isMuted(walker), "a living Lone Walker cannot speak");
+            table.game.markPlayerDead(walker.getUuid());
+            check(canChat(walker), "the role mute ends on death");
+        }
+        context.complete();
+    }
+
+    private static boolean canChat(ServerPlayerEntity player) {
+        return ServerMessageEvents.ALLOW_CHAT_MESSAGE.invoker().allowChatMessage(
+                SignedMessage.ofUnsigned(player.getUuid(), "hello"), player, MessageType.params(MessageType.CHAT, player));
     }
 
     /**

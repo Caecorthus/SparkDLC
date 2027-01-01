@@ -1,12 +1,16 @@
 package dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher;
 
+import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionGunnerInventoryRules;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.NbtComponent;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.network.ServerPlayerEntity;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -32,6 +36,48 @@ public final class PotionLauncherLoad {
 
     public static boolean isLoaded(ItemStack launcher) {
         return loaded(launcher).isPresent();
+    }
+
+    /**
+     * Only a TR actually spent from the opening stock stays spent on rewind. Count before the blast can strip a
+     * dead shooter; purchases during the Moment roll back with the wallet and must not cost an extra spare.
+     * 回溯只扣除开场时已有且确实用掉的 TR 弹。在爆炸可能清空射手背包前计数；时刻内新买的弹随钱包一起回溯，不多扣备用弹。
+     */
+    public static void spendFiredTr(List<ItemStack> openingInventory, ServerPlayerEntity shooter) {
+        int remaining = trCount(shooter.currentScreenHandler.getCursorStack());
+        for (int slot = 0; slot < shooter.getInventory().size(); slot++) {
+            remaining += trCount(shooter.getInventory().getStack(slot));
+        }
+        int opening = 0;
+        ItemStack spent = ItemStack.EMPTY;
+        int selected = shooter.getInventory().selectedSlot;
+        for (int slot = 0; slot < openingInventory.size(); slot++) {
+            ItemStack stack = openingInventory.get(slot);
+            int count = trCount(stack);
+            if (count == 0) {
+                continue;
+            }
+            opening += count;
+            if (spent.isEmpty() || PotionGunnerInventoryRules.isLauncher(stack)
+                    && (slot == selected || !PotionGunnerInventoryRules.isLauncher(spent))) {
+                spent = stack;
+            }
+        }
+        if (opening <= remaining) {
+            return;
+        }
+        if (PotionGunnerInventoryRules.isLauncher(spent)) {
+            setLoaded(spent, null);
+        } else {
+            spent.decrement(1);
+        }
+    }
+
+    private static int trCount(ItemStack stack) {
+        if (stack.isOf(SparkDlcItems.trShell())) {
+            return stack.getCount();
+        }
+        return PotionGunnerInventoryRules.isLauncher(stack) && loaded(stack).orElse(null) == PotionShellType.TR ? 1 : 0;
     }
 
     public static void setLoaded(ItemStack launcher, @Nullable PotionShellType type) {

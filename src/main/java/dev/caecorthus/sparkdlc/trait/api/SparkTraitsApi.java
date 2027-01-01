@@ -1042,6 +1042,11 @@ public final class SparkTraitsApi {
         return SparkRoleApi.isWraithActive(player);
     }
 
+    /** Run before restoring Wathe's inventory and psycho timer. / 在恢复 Wathe 背包与疯魔计时前执行。 */
+    public static Consumer<ServerPlayerEntity> captureDepression(ServerPlayerEntity player) {
+        return DepressionTraitService.captureForRewind(player);
+    }
+
     /** Per-player Last Stand data outside the normal component snapshot. / 玩家组件快照以外的背水状态。 */
     @FunctionalInterface
     public interface LastStandSnapshot {

@@ -280,12 +280,12 @@ public final class LoneWalkerService {
 
     /**
      * The Lone Walker's win (StarRailExpress): a living Lone Walker who is the only settlement-counted living player
-     * wins alone; while one is alive with anybody else counted, every other win is blocked (the round clock running
-     * out still ends the round: {@code TIME} is let through). A dead Lone Walker blocks nothing. Counted: playing and
-     * alive, not spectating, not excluded from settlement ({@code SettlementExclusions}), not a dormant Fiend, as the
-     * Murderous Witch's last-one-standing win counts.
+     * wins alone; while one is alive with anybody else counted, later wins are blocked except {@code TIME}.
+     * The earlier Refugee phase decides completed Survival and blocks settlement while a rewind is due.
+     * Counted: playing and alive, not spectating, not excluded from settlement ({@code SettlementExclusions}),
+     * not a dormant Fiend, as the Murderous Witch's last-one-standing win counts.
      * 孤行者的胜利（StarRailExpress）：存活的孤行者若是唯一计入结算的存活玩家，即独自获胜；只要有孤行者存活且还有其他计入的人，
-     * 其他一切胜利都被阻断（回合计时耗尽仍会结束本局：放行 {@code TIME}）。死去的孤行者什么都不阻断。计入的条件：在局中存活、
+     * 阻断后续胜利（放行 {@code TIME}）。更早的难民阶段判定生存时刻完成，并在等待回溯时拦住结算。计入的条件：在局中存活、
      * 不是旁观者、未被结算排除（{@code SettlementExclusions}）、不是休眠魔人，与杀意魔女“最后一人”胜利的计数一致。
      */
     static CheckWinCondition.@Nullable WinResult checkWin(ServerWorld world, GameWorldComponent game,

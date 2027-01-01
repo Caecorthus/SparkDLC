@@ -95,17 +95,7 @@ public final class RivalDuelVictory {
         state.setShields(RivalBladesRules.WINNER_SHIELDS);
         state.sync();
         RivalDuelClock.clearAttackSpeed(winner);
-        winner.getInventory().clear();
-        RivalDuelService.giveLongblade(winner, RivalLongbladeItem.createBlank());
-        // The tablet is not the duel's gear: it survives the clear, so the winner has one from the win on
-        // (owner 2026-12-12, "胜出后没有平板电脑"), not only after the pick.
-        // 平板不是决斗装备：清空后补回，胜者从胜出起就有平板（所有者 2026-12-12，“胜出后没有平板电脑”），而不只在选定阵营之后。
-        restoreTablet(winner);
-        winner.removeStatusEffect(StatusEffects.GLOWING);
-        winner.extinguish();
-        // What he threw at his rival must not go on to touch anyone else. / 他投向宿敌的东西不能继续影响其他人。
-        AreaGrenadeAreas.closeAreasOf(world, winner.getUuid());
-        BodyHealthComponent.KEY.get(winner).restoreAll();
+        equipWinner(winner);
 
         // The title itself is the client's victory overlay (RivalBladesPresentation.victory): no MomentTitle on top.
         // 标题本身由客户端的胜利画面显示（RivalBladesPresentation.victory）：不再叠加 MomentTitle。
@@ -119,6 +109,20 @@ public final class RivalDuelVictory {
         // Particles, sounds, the victory cue to everyone and the winner's fireworks. / 粒子、音效、向所有人的胜利提示与胜者礼花。
         RivalBladesPresentation.victory(world, winner, loserPos, RivalBladesRules.sideColor(row.side(), false));
         sendFactionScreen(winner, true);
+    }
+
+    private static void equipWinner(ServerPlayerEntity winner) {
+        winner.getInventory().clear();
+        RivalDuelService.giveLongblade(winner, RivalLongbladeItem.createBlank());
+        // The tablet is not the duel's gear: it survives the clear, so the winner has one from the win on
+        // (owner 2026-12-12, "胜出后没有平板电脑"), not only after the pick.
+        // 平板不是决斗装备：清空后补回，胜者从胜出起就有平板（所有者 2026-12-12，“胜出后没有平板电脑”），而不只在选定阵营之后。
+        restoreTablet(winner);
+        winner.removeStatusEffect(StatusEffects.GLOWING);
+        winner.extinguish();
+        // What he threw at his rival must not go on to touch anyone else. / 他投向宿敌的东西不能继续影响其他人。
+        AreaGrenadeAreas.closeAreasOf(winner.getServerWorld(), winner.getUuid());
+        BodyHealthComponent.KEY.get(winner).restoreAll();
     }
 
     /**
@@ -200,6 +204,12 @@ public final class RivalDuelVictory {
             SparkDLC.LOGGER.error("Rival Blades killer choice committed but a role-assignment listener failed for {}",
                     player.getUuid(), exception);
         }
+        equipKiller(player, game);
+        WraithRoleAnnouncementService.announceCurrentRole(player);
+        return true;
+    }
+
+    private static void equipKiller(ServerPlayerEntity player, GameWorldComponent game) {
         PlayerShopComponent shop = PlayerShopComponent.KEY.get(player);
         shop.setBalance(RivalBladesRules.KILLER_CHOICE_COINS);
         shop.initializeShop(ShopUtils.getShopEntriesForPlayer(player));
@@ -208,8 +218,18 @@ public final class RivalDuelVictory {
         SparkTraitsApi.replaceTraitsIneligibleForCurrentRole(player, (lost, gained) -> {
         });
         StaticRopeService.grantStarterAscender(player, game);
-        WraithRoleAnnouncementService.announceCurrentRole(player);
-        return true;
+    }
+
+    /** The world keeps the result. Do not replay the victory, refill shields or renew the escape window.
+     * 决斗结果保留在世界里。回溯时不重复宣告胜利、补盾或刷新脱险时间。 */
+    public static void reconcileAfterRewind(ServerPlayerEntity player, boolean wasDueling, boolean choseKiller) {
+        Duellist row = RivalDuelWorldComponent.entry(player);
+        if (wasDueling && row != null && !row.dueling()) {
+            equipWinner(player);
+        }
+        if (choseKiller) {
+            equipKiller(player, GameWorldComponent.KEY.get(player.getWorld()));
+        }
     }
 
     /**

@@ -245,25 +245,20 @@ public final class MoodleRules {
         return byTier != 0 ? byTier : Integer.compare(leftRawId, rightRawId);
     }
 
-    public record Origin(int x, int y) {
+    /** Top of the HUD row's badges. / HUD 效果行徽章的顶边。 */
+    public static int rowY(int screenHeight) {
+        return screenHeight - BOTTOM - BADGE;
     }
 
-    /**
-     * Keep two places (pinned instinct and overflow). If they won't fit beside the mic, go above it instead.
-     * 保留两个位置（置顶本能与溢出圆圈）。麦克风旁边放不下时，整行改放在它上方。
-     */
-    public static Origin origin(int screenWidth, int screenHeight, @Nullable VoiceGroupHudArea.Area mic) {
-        int y = screenHeight - BOTTOM - BADGE;
-        if (mic == null || mic.x() >= rowRight(screenWidth) + WIGGLE_AMPLITUDE
-                || mic.x() + mic.width() <= LEFT - WIGGLE_AMPLITUDE
+    /** Only slide sideways, keeping room for at least one badge. / 只横向避让，至少留出一个徽章的位置。 */
+    public static int rowLeft(int screenWidth, int screenHeight, @Nullable VoiceGroupHudArea.Area mic) {
+        int y = rowY(screenHeight);
+        int right = rowRight(screenWidth);
+        if (mic == null || mic.x() >= right + WIGGLE_AMPLITUDE || mic.x() + mic.width() <= LEFT - WIGGLE_AMPLITUDE
                 || mic.y() >= y + BADGE || mic.y() + mic.height() <= y) {
-            return new Origin(LEFT, y);
+            return LEFT;
         }
-        int left = mic.x() + mic.width() + LEFT;
-        if (fit(screenWidth, left) >= 2) {
-            return new Origin(left, y);
-        }
-        return new Origin(LEFT, mic.y() - BOTTOM - BADGE);
+        return Math.min(mic.x() + mic.width() + LEFT, right - BADGE);
     }
 
     /** Right edge nothing of the row may pass: short of the hotbar. / 效果行任何部分都不得越过的右边界：快捷栏之前。 */
@@ -303,8 +298,12 @@ public final class MoodleRules {
      * 标签显示在自己徽章的右边）。最多 {@link #MAX_SHOWN} 个位置，且不越过 {@link #rowRight}：徽章放不下时，最后一个位置是“+N”圆圈；
      * 标签把效果行推得过远时，其显示期间末尾的徽章并入圆圈。
      */
-    public static Row hudRow(int count, int screenWidth, int left, int[] extras) {
+    public static Row hudRow(int count, int screenWidth, int left, int[] extras, boolean pinned) {
         int places = Math.min(MAX_SHOWN, fit(screenWidth, left));
+        // With only one place, instinct takes priority over the overflow circle. / 只剩一格时，本能优先于溢出圆圈。
+        if (places == 1 && pinned) {
+            count = 1;
+        }
         int right = rowRight(screenWidth);
         int shown = count <= places ? count : places - 1;
         while (true) {

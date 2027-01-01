@@ -744,9 +744,9 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
             event.cancel();
             return;
         }
-        if (dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerSpeech.isMuted(speaker)) {
-            // A living Cat Killer cannot speak (owner 2026-12-12): muted but still hears.
-            // 存活的猫娘杀手不能说话（所有者 2026-12-12）：被静音但仍能听见。
+        if (dev.caecorthus.sparkdlc.role.RoleSpeech.isMuted(speaker)) {
+            // Living Cat Killers and Lone Walkers can hear but not speak.
+            // 存活的猫娘杀手和孤行者只能听，不能说话。
             event.cancel();
             return;
         }

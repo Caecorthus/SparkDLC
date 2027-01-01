@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherSkullEntity;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
@@ -55,6 +56,9 @@ public final class BarbarianProtection {
         }
         ServerPlayerEntity attacker = attack.killer();
         Identifier reason = attack.deathReason();
+        if (attacker == null && SparkDlcDeathReasons.CRIMSON_WITHER_SKULL.equals(reason)) {
+            attacker = MiniWitherSkullEntity.crimsonShooter(victim.getServerWorld());
+        }
         if (!stops(game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
                 GameFunctions.isPlayerPlayingAndAlive(victim),
                 attacker != null && attacker != victim

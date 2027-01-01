@@ -1075,6 +1075,8 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 替身草人诡物的诱饵：带主人皮肤的玩家模型。
         EntityRendererRegistry.register(SparkDlcEntities.sackGhostEffigy(),
                 dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostEffigyEntityRenderer::new);
+        EntityRendererRegistry.register(SparkDlcEntities.newYearPigGrill(),
+                dev.caecorthus.sparkdlc.client.role.neutral.newyearpig.NewYearPigGrillRenderer::new);
     }
 
     private static void registerGrandWitchCeremonialSwordBgm() {

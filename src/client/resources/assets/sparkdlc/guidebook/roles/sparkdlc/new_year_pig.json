@@ -1,0 +1,53 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:new_year_pig",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.new_year_pig",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "年猪是中立。它自己上车，玩家不能抽到它，也不能锁定它。它有三条命，活到最后就跟着赢家一起赢。"
+            },
+            {
+              "type": "section",
+              "text": "什么时候上车？",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "平时每局有 10% 的机会见到它。元旦和春节的当周、前一周和后一周，机会升到 75%。"
+            },
+            {
+              "type": "bullet",
+              "text": "它会走去做任务，挨打就跑。它能开门、爬梯子，不会累，也不会挡路。"
+            },
+            {
+              "type": "section",
+              "text": "红包和猪排",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "每隔 30～60 秒，它会从 8 格内背包有空位的人里挑一个，送出【红包】。右键拆开，能拿到 15～100 金币。"
+            },
+            {
+              "type": "bullet",
+              "text": "年猪用完三条命后，原地会出现烤架。靠近后右键领取【熟猪排】，每人每局一块。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#F69BAE",
+      "order": 675
+    }
+  ]
+}

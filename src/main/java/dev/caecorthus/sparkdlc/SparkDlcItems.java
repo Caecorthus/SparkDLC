@@ -51,6 +51,7 @@ import dev.caecorthus.sparkdlc.item.MorphReagentItem;
 import dev.caecorthus.sparkdlc.item.PartyBalloonItem;
 import dev.caecorthus.sparkdlc.item.PowerRestorationItem;
 import dev.caecorthus.sparkdlc.item.ProfessorSerumItem;
+import dev.caecorthus.sparkdlc.item.RedEnvelopeItem;
 import dev.caecorthus.sparkdlc.item.SerialPistolItem;
 import dev.caecorthus.sparkdlc.item.SkateboardItem;
 import dev.caecorthus.sparkdlc.item.TVirusItem;
@@ -1099,6 +1100,7 @@ public final class SparkDlcItems {
      * 手铐（所有者 2026-12-16）：右键 3 格内的玩家锁住其双手；在嘉豪阵营与警职的商店出售，不属于任何职业的物品。
      */
     public static final Identifier HANDCUFFS_ID = SparkDLC.id("handcuffs");
+    public static final Identifier RED_ENVELOPE_ID = SparkDLC.id("red_envelope");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1232,6 +1234,7 @@ public final class SparkDlcItems {
     private static Item reconScanner;
     private static Item detectionDevice;
     private static Item handcuffs;
+    private static Item redEnvelope;
 
     private static boolean roleItemsRegistered;
 
@@ -1991,6 +1994,8 @@ public final class SparkDlcItems {
                 HANDCUFFS_ID,
                 new HandcuffsItem(new Item.Settings().maxCount(1))
         );
+        redEnvelope = Registry.register(Registries.ITEM, RED_ENVELOPE_ID,
+                new RedEnvelopeItem(new Item.Settings().maxCount(1)));
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -2231,6 +2236,13 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return handcuffs;
+    }
+
+    public static Item redEnvelope() {
+        if (redEnvelope == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return redEnvelope;
     }
 
     public static Item saviorPistol() {

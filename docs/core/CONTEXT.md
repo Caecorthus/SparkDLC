@@ -124,6 +124,15 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   check. Shared lobby writes, voting switches, imports, repairs and source maintenance still require admin access.
   Templates use only `.sparkmap` v2 (2 MiB Zstd frames, dense index, container SHA-256 and entry CRC32).
   Anvil input is captured directly; old container readers and automatic migrations have been removed. Map positions are absolute.
+  - **Random structures** (`mapedit.MapStructures`, `slime.MapStructureAssembly`): only a map carrying
+    `MapConfiguration.sparkdlc_structures.slots` draws during PREPARING, once per fresh match copy. Each slot
+    has a name, target minimum `x/y/z`, size `sx/sy/sz` and weighted `variants` (name, workshop minimum `x/y/z`,
+    `weight` 0–10000). Targets are disjoint and inside the play area. Source volumes are outside it, in the same
+    archived terrain; placing a task block or binding a door there uses the ordinary editing tools. The editor
+    navigates by server-resolved indices and merges weights only. A confirmed preview replaces the reserved
+    destinations in the editing copy, never the workshop. Store each room's landings in its source variants and
+    give it an explicit per-draw capacity. Only drawn points translate to match coordinates. Wathe receives the
+    resolved room list before boarding. Ordinary maps have no pools and keep absolute arena spawns.
   - **Random tick speed**: vanilla `/gamerule` reads the overworld, but each copy ticks with its own rules.
     `NativeSlimeWorld` applies `MapConfiguration.sparkdlc_rules.random_tick_speed` on match activation and during
     editor simulation. Zero disables random ticks; clearing the field restores the template's original speed.
@@ -187,6 +196,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   - The auto-start hold of the lobby is synced (`LobbyMapResetComponent#isAutoStartHeld`) because clients tick their
     own copy of Wathe's countdown. Wathe's join-time inventory wipe no longer runs; what followed it registers with
     `round.mapreset.api.SlimeRuntimeAccess.onJoinInventoryWipe` (the headset slot does).
+- **Fog Zone**: `LinkedMapScenes` tracks loaded `noellesroles:fog_zone` blocks outside editor copies. `SceneClimate`
+  combines them with imported markers so that adjoining zones share their timers. In a world without imported
+  metadata the same `SceneZones` rules run during active rounds only.
 - **Map environment**: a map's scenery, visibility, fog, ambience and wind/snow presentation, carried by its
   saved draft and published version. Each match keeps the environment of the version it opened.
 - **Environment preview**: an administrator's local presentation of an editing copy's map environment,
@@ -199,6 +211,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   and the previous observation position kept for returning.
 - **Editing tools**: the authorized map workbench, compact HUD, picking and previews. Folding with F7
   preserves this mode; explicit tool shutdown completes after the draft save and session exit are acknowledged.
+  The editor's lobby HUD previews the map draft's game mode or its inherited lobby value (`MapEditClientState.hudMode`).
+  It leaves the live player threshold and the mode seen by everyone else alone.
 - **Old rounds** (`round.mapcontrol.LegacyMapMode`, `/sparkdlc slimeMap legacy on|off`, saved in
   `MapControlComponent`): with the switch on, the shared lobby, the Slime arenas and the map editor are off and a
   round starts in the map's own dimension through the legacy reset below; Wathe's vote, start and teleport run

@@ -441,8 +441,6 @@
     "role.civilian.hanna.HannaInstinctVetoMixin",
     "role.civilian.hanna.HannaPresenceFootstepsVolumeMixin",
     "role.jiahao.sphinxhao.SphinxHaoInstinctVetoMixin",
-    "role.jiahao.sphinxhao.SphinxHaoDanceLeanMixin",
-    "role.jiahao.sphinxhao.SphinxHaoDancePoseMixin",
     "role.civilian.noa.NoaMoodRendererMixin",
     "role.killer.dominator.DominatorForcedShotInventoryMixin",
     "role.civilian.accountant.AccountantAirSwingMixin",
@@ -600,7 +598,11 @@
     "hud.rolecard.BoardingSoundMixin",
     "hud.rolecard.BoardingWorldMixin",
     "role.neutral.lonewalker.LoneWalkerWatcherHudMixin",
-    "role.neutral.lonewalker.LoneWalkerWatcherMenuMixin"
+    "role.neutral.lonewalker.LoneWalkerWatcherMenuMixin",
+    "role.neutral.lonewalker.LoneWalkerChatMixin",
+    "voice.VoiceStatusIconMixin",
+    "role.jiahao.sphinxhao.SphinxHaoDanceLeanMixin",
+    "role.jiahao.sphinxhao.SphinxHaoDancePoseMixin"
   ],
   "injectors": {
     "defaultRequire": 1

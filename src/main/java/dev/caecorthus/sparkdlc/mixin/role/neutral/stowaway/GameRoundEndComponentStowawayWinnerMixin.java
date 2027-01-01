@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.mixin.role.neutral.stowaway;
 
-import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayRules;
 import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawaySettlement;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -64,7 +63,7 @@ public abstract class GameRoundEndComponentStowawayWinnerMixin {
         }
         for (GameRoundEndComponent.RoundEndData row : players) {
             if (row.player().getId().equals(uuid)) {
-                if (StowawayRules.ROLE_ID.equals(row.role())) {
+                if (StowawaySettlement.isSurvivor(row.role())) {
                     cir.setReturnValue(row.isWinner());
                 }
                 return;

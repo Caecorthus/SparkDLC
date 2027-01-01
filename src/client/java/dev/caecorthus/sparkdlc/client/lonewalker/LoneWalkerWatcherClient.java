@@ -2,7 +2,10 @@ package dev.caecorthus.sparkdlc.client.lonewalker;
 
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent;
 import dev.doctor4t.wathe.api.event.CanTargetBody;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.ChatScreen;
+import net.minecraft.client.gui.screen.Screen;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
@@ -30,10 +33,23 @@ public final class LoneWalkerWatcherClient {
     }
 
     public static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (blocksChat(client.currentScreen)) {
+                client.setScreen(null);
+            }
+        });
         // Wathe and the trait HUD raycast separately from rendering. Leave the integrated server's checks alone.
         // Wathe 和词条 HUD 会单独投射射线检查尸体。内置服务端的判定不变。
         CanTargetBody.EVENT.register((viewer, body) ->
                 !body.getWorld().isClient || !hidesSkinAndBody(body.getPlayerUuid()));
+    }
+
+    public static boolean blocksChat(@Nullable Screen screen) {
+        if (!(screen instanceof ChatScreen)) {
+            return false;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        return client.world != null && (isLocalWatcher() || RefugeeComponent.get(client.world).blocksLocalChat());
     }
 
     /** Whether the local player is a watcher of a running Moment. / 本地玩家是否是当前时刻的观看者。 */

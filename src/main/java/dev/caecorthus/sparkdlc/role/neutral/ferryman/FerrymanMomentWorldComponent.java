@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.ferryman;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.doctor4t.wathe.api.Role;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.world.World;
@@ -82,6 +83,12 @@ public final class FerrymanMomentWorldComponent implements Component {
 
     public boolean isSoul(UUID player) {
         return active && souls.contains(player);
+    }
+
+    /** A role change can leave a former teammate on the roster. / 玩家换职业后仍可能留在亡魂时刻的名册上。 */
+    public boolean isCurrentMember(UUID player, @Nullable Role role) {
+        return (owns(player) && FerrymanRules.isFerryman(role))
+                || (isSoul(player) && FerrymanRules.isLostSoul(role));
     }
 
     /**

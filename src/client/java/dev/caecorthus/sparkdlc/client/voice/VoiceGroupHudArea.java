@@ -1,6 +1,10 @@
 package dev.caecorthus.sparkdlc.client.voice;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.compat.OptionalModProbe;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -36,6 +40,8 @@ public final class VoiceGroupHudArea {
     private static final int DEFAULT_POS = 4;
     private static final double DEFAULT_SCALE = 2.0;
 
+    private static final boolean OBSERVE_STATUS_ICON = canObserveStatusIcon();
+    private static boolean statusIconDrawn;
     private static boolean resolved;
     private static @Nullable Field configField;
     private static @Nullable Method entryGet;
@@ -54,21 +60,34 @@ public final class VoiceGroupHudArea {
         }
     }
 
-    /**
-     * Reserve the shared mic/mute/disconnect slot even between words so the effect row stays still.
-     * 开麦、静音和断线图标共用一个位置；说话间歇也保留，避免效果行来回跳动。
-     */
-    public static @Nullable Area microphone(int screenWidth, int screenHeight) {
+    private static boolean canObserveStatusIcon() {
         if (!FabricLoader.getInstance().isModLoaded(MOD_ID)) {
+            return false;
+        }
+        String descriptor = "(" + DrawContext.class.descriptorString() + Identifier.class.descriptorString() + ")V";
+        String missing = OptionalModProbe.firstMissing(VoiceGroupHudArea.class.getClassLoader(), List.of(
+                OptionalModProbe.Need.method("de.maxhenkel.voicechat.voice.client.RenderEvents", "renderIcon", descriptor)));
+        if (missing != null) {
+            SparkDLC.LOGGER.warn("Simple Voice Chat is missing {}; microphone avoidance is off.", missing);
+        }
+        return missing == null;
+    }
+
+    /** Called only after SVC draws a status icon. / 仅在 SVC 画出状态图标后调用。 */
+    public static void markStatusIcon() {
+        statusIconDrawn = OBSERVE_STATUS_ICON;
+    }
+
+    /** Consume before any early return in the effect layer. / 在效果层提前返回前取走本帧标记。 */
+    public static @Nullable Area takeStatusIcon(int screenWidth, int screenHeight) {
+        if (!statusIconDrawn) {
             return null;
         }
+        statusIconDrawn = false;
         try {
             resolve();
             Object config = configField == null ? null : configField.get(null);
             if (config != null && entryGet != null) {
-                if (iconsHidden(config)) {
-                    return null;
-                }
                 int posX = ((Number) setting(config, "hudIconPosX")).intValue();
                 int posY = ((Number) setting(config, "hudIconPosY")).intValue();
                 float scale = ((Number) setting(config, "hudIconScale")).floatValue();

@@ -76,6 +76,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
+import dev.doctor4t.wathe.cca.PlayerStaminaComponent;
 import dev.doctor4t.wathe.cca.ScoreboardRoleSelectorComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -460,6 +461,34 @@ public final class RoleTuningGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void onlyTheKnightDiesWhenTheDuelTimesOut(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            var knight = round.add(SparkDlcRoles.knight(), 0);
+            var target = round.add(WatheRoles.KILLER, 1);
+            var duel = KnightDuelWorldComponent.KEY.get(round.world);
+            var board = round.world.getScoreboard();
+            Set<Team> savedTeams = Set.copyOf(board.getTeams());
+            try {
+                PlayerShopComponent.KEY.get(knight).setBalance(KnightDuelRules.COST);
+                KnightDuelService.requestDuel(knight, target.getUuid());
+                round.advance(KnightDuelRules.DUEL_TICKS);
+                duel.serverTick();
+                test.assertTrue(!duel.active() && round.dead(knight) && !round.dead(target), "only the Knight loses on timeout");
+            } finally {
+                if (duel.active()) {
+                    KnightDuelService.endForTakenOverDeath(knight);
+                }
+                for (Team team : List.copyOf(board.getTeams())) {
+                    if (!savedTeams.contains(team)) {
+                        board.removeTeam(team);
+                    }
+                }
+            }
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void knightDuelRestoresEachSideOnceOnTakenOverDeath(TestContext test) throws ReflectiveOperationException {
         try (Round round = new Round(test)) {
             ServerPlayerEntity knight = round.add(SparkDlcRoles.knight(), 0);
@@ -477,8 +506,15 @@ public final class RoleTuningGameTest implements FabricGameTest {
                 target.setStackInHand(Hand.MAIN_HAND, WatheItems.REVOLVER.getDefaultStack());
                 knight.getItemCooldownManager().set(WatheItems.REVOLVER, 2 * 20);
 
+                var stamina = PlayerStaminaComponent.KEY.get(knight);
+                stamina.setMaxSprintTime(100);
+                stamina.setSprintingTicks(0);
+                stamina.setExhausted(true);
+                PlayerStaminaComponent.KEY.get(target).setMaxSprintTime(100);
                 KnightDuelService.requestDuel(knight, target.getUuid());
                 test.assertTrue(duel.isKnight(knight.getUuid()) && duel.isTarget(target.getUuid()), "duel started");
+                test.assertTrue(stamina.isInfiniteStamina() && !stamina.isExhausted() && stamina.getSprintingTicks() > 0
+                        && !PlayerStaminaComponent.KEY.get(target).isInfiniteStamina(), "only the Knight can sprint freely");
                 // Fabric's FakePlayer.getScoreboardTeam always returns null. / Fabric 假玩家的队伍查询总是返回 null。
                 Team knightTeam = board.getScoreHolderTeam(knight.getNameForScoreboard());
                 Team targetTeam = board.getScoreHolderTeam(target.getNameForScoreboard());
@@ -494,6 +530,7 @@ public final class RoleTuningGameTest implements FabricGameTest {
                 round.advance(1);
                 KnightDuelService.endForTakenOverDeath(target);
                 test.assertFalse(duel.active(), "a takeover ends the duel without a kill event");
+                test.assertFalse(stamina.isInfiniteStamina(), "the Knight's normal stamina limit resumes");
                 test.assertTrue(board.getScoreHolderTeam(knight.getNameForScoreboard()) == original
                         && board.getScoreHolderTeam(target.getNameForScoreboard()) == null,
                         "only the Knight had a team");

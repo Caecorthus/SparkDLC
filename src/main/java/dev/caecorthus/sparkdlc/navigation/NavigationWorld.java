@@ -25,7 +25,6 @@ import net.minecraft.block.BedBlock;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.LecternBlock;
 import net.minecraft.block.NoteBlock;
-import net.minecraft.block.ShapeContext;
 import net.minecraft.block.enums.BedPart;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.EntityDimensions;
@@ -37,8 +36,6 @@ import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.registry.tag.FluidTags;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.ChunkPos;
@@ -46,10 +43,9 @@ import net.minecraft.util.math.ChunkSectionPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.world.RaycastContext;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkSection;
-import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.WorldChunk;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
@@ -65,11 +61,11 @@ import java.util.UUID;
  * The server-side world slice of task navigation: one shared index of the task points inside the play area, plus the
  * walking geometry players share, with every door decision made per player at query time. Created when the feature is
  * first used and kept for the round; all world access happens on the server thread, chunks are only ever read when
- * already loaded ({@code getChunk(cx, cz, ChunkStatus.FULL, false)}), and every public method bounds its work so a
+ * already loaded ({@code getWorldChunk(cx, cz)}), and every public method bounds its work so a
  * round-robin budget can serve many players from one instance.
  * 任务导航的服务端世界切片：游玩区内任务点的共享索引，以及玩家共享的步行几何；所有门判定在查询时按玩家独立完成。
  * 功能首次启用时创建并保留整局；所有世界访问都在服务端线程，已加载的区块才会被读取
- * （{@code getChunk(cx, cz, ChunkStatus.FULL, false)}），每个公开方法的工作量都有界，便于全局轮转预算让一个实例
+ * （{@code getWorldChunk(cx, cz)}），每个公开方法的工作量都有界，便于全局轮转预算让一个实例
  * 服务多名玩家。
  *
  * <p>Movement rules are the ordinary walk the product allows: flat ground, slabs and stairs through the body's own
@@ -160,8 +156,6 @@ public final class NavigationWorld {
     private static final int SECTIONS_PER_BATCH = 6;
     /** Local task-point rescans per prepare() batch. / 每个 prepare() 批次的局部任务点重扫数。 */
     private static final int BLOCK_UPDATES_PER_BATCH = 48;
-    /** Interaction reach left after conservative slack, eye to target centre (vanilla block reach is 4.5). / 保留保守余量后的交互距离，眼睛到目标中心（原版方块触及距离为 4.5）。 */
-    private static final double REACH = 4.0;
     /**
      * How close (eye to the nearest block of a task point) a player must be to see its live state: who lies in a bed,
      * what a plate holds right now. Beyond it navigation uses only the point's kind and stock and the player's own
@@ -290,8 +284,7 @@ public final class NavigationWorld {
         int sections = SECTIONS_PER_BATCH;
         while (sections > 0 && !scanQueue.isEmpty()) {
             long packed = scanQueue.removeFirst();
-            Chunk chunk = world.getChunk(ChunkPos.getPackedX(packed), ChunkPos.getPackedZ(packed),
-                    ChunkStatus.FULL, false);
+            Chunk chunk = world.getChunkManager().getWorldChunk(ChunkPos.getPackedX(packed), ChunkPos.getPackedZ(packed));
             if (chunk != null) {
                 sections -= scanChunk(chunk);
             }
@@ -306,8 +299,7 @@ public final class NavigationWorld {
         }
         while (!chunkUpdates.isEmpty() && sections > 0) {
             long packed = chunkUpdates.removeFirstLong();
-            Chunk chunk = world.getChunk(ChunkPos.getPackedX(packed), ChunkPos.getPackedZ(packed),
-                    ChunkStatus.FULL, false);
+            Chunk chunk = world.getChunkManager().getWorldChunk(ChunkPos.getPackedX(packed), ChunkPos.getPackedZ(packed));
             if (chunk != null) {
                 sections -= scanChunk(chunk);
             }
@@ -486,7 +478,7 @@ public final class NavigationWorld {
             BlockPos foot = state.get(BedBlock.PART) == BedPart.HEAD
                     ? pos.offset(facing.getOpposite()) : pos.toImmutable();
             long key = head.asLong();
-            if (!points.containsKey(key)) {
+            if (!points.containsKey(key) && loadedChunk(head) != null) {
                 addPoint(new TaskPoint(PointKind.BED, head, List.of(head, foot),
                         contentSignature(PointKind.BED, head), stockOf(PointKind.BED, head)));
             }
@@ -582,7 +574,7 @@ public final class NavigationWorld {
                         BlockPos head = state.get(BedBlock.PART) == BedPart.HEAD
                                 ? immutable : immutable.offset(facing);
                         long key = head.asLong();
-                        if (!found.containsKey(key)) {
+                        if (!found.containsKey(key) && loadedChunk(head) != null) {
                             BlockPos foot = state.get(BedBlock.PART) == BedPart.HEAD
                                     ? immutable.offset(facing.getOpposite()) : immutable;
                             found.put(key, new TaskPoint(PointKind.BED, head, List.of(head, foot), 0L, 0));
@@ -788,7 +780,7 @@ public final class NavigationWorld {
      * 仅检查搜索走到的格子，不为全图的水和地板建索引。 */
     private boolean standingSpot(PlayerMoodComponent.Task task, Profile profile, Vec3d standing) {
         BlockPos feet = BlockPos.ofFloored(standing);
-        if (!world.isChunkLoaded(feet)) {
+        if (loadedChunk(feet) == null) {
             return false;
         }
         if (task == PlayerMoodComponent.Task.OUTSIDE) {
@@ -816,9 +808,12 @@ public final class NavigationWorld {
         return stack.get(DataComponentTypes.FOOD) != null;
     }
 
+    private @Nullable WorldChunk loadedChunk(BlockPos pos) {
+        return world.getChunkManager().getWorldChunk(pos.getX() >> 4, pos.getZ() >> 4);
+    }
+
     private boolean isColumnLoaded(int x, int z) {
-        return world.getChunkManager().isChunkLoaded(ChunkSectionPos.getSectionCoord(x),
-                ChunkSectionPos.getSectionCoord(z));
+        return world.getChunkManager().getWorldChunk(x >> 4, z >> 4) != null;
     }
 
     // ------------------------------------------------------------------ players and tasks
@@ -951,14 +946,14 @@ public final class NavigationWorld {
         }
         Long key = footprintIndex.get(goal.point().asLong());
         TaskPoint point = key == null ? null : points.get(key);
-        if (point == null || !usableFor(point, goal.task(), player)) {
+        if (point == null || loadedChunk(point.pos()) == null || !usableFor(point, goal.task(), player)) {
             return false;
         }
         if (!standableNear(grid, goal.standing()) || !mountReach(point, goal.standing())) {
             return false;
         }
         Vec3d eye = new Vec3d(goal.standing().x, goal.standing().y + profile.eyeHeight(), goal.standing().z);
-        return interactionClear(player, eye, point);
+        return interactionRay(player, eye, point) == NavigationRay.Result.CLEAR;
     }
 
     /**
@@ -979,10 +974,11 @@ public final class NavigationWorld {
         }
         Long key = footprintIndex.get(goal.point().asLong());
         TaskPoint point = key == null ? null : points.get(key);
-        if (point == null || !usableFor(point, goal.task(), player) || !mountReach(point, player.getPos())) {
+        if (point == null || loadedChunk(point.pos()) == null || !usableFor(point, goal.task(), player)
+                || !mountReach(point, player.getPos())) {
             return false;
         }
-        return interactionClear(player, player.getEyePos(), point);
+        return interactionRay(player, player.getEyePos(), point) == NavigationRay.Result.CLEAR;
     }
 
     /**
@@ -1278,25 +1274,8 @@ public final class NavigationWorld {
      * point's own blocks or nothing at all. / 眼睛位置到任务点的交互射线是否畅通：在触及距离内，命中任务点自身的方块
      * 或什么都没有命中。
      */
-    private boolean interactionClear(ServerPlayerEntity player, Vec3d eye, TaskPoint point) {
-        Vec3d target = Vec3d.ofCenter(point.pos());
-        if (eye.distanceTo(target) > REACH) {
-            return false;
-        }
-        BlockHitResult hit = world.raycast(new RaycastContext(eye, target,
-                RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, ShapeContext.of(player)));
-        if (hit.getType() == HitResult.Type.MISS) {
-            return true;
-        }
-        if (hit.getType() != HitResult.Type.BLOCK) {
-            return false;
-        }
-        for (BlockPos footprint : point.footprint()) {
-            if (footprint.equals(hit.getBlockPos())) {
-                return true;
-            }
-        }
-        return false;
+    private NavigationRay.Result interactionRay(ServerPlayerEntity player, Vec3d eye, TaskPoint point) {
+        return new NavigationRay(world, this::loadedChunk).cast(player, eye, point.pos(), point.footprint());
     }
 
     /**
@@ -1405,6 +1384,9 @@ public final class NavigationWorld {
         private long nextNodeId = 1L;
         private final long start;
         private Goal matched;
+        // isGoal and expand run in the same search step. Only expand can report incomplete terrain.
+        // isGoal 和 expand 在同一个搜索步内执行，只有 expand 能报告地形不完整。
+        private boolean missingAtGoal;
 
         Query(ServerPlayerEntity player, EnumSet<PlayerMoodComponent.Task> tasks, @Nullable Goal preferred) {
             this.player = player;
@@ -1456,14 +1438,14 @@ public final class NavigationWorld {
          * a usable fixture within reach or a task done by standing here. / 同一格的各资源状态共用结果：触手可及的设施或
          * 在此站立即可进行的任务。每个格子只在搜索真正走到时检查一次。
          */
-        private @Nullable Goal goalAt(long cell) {
+        private @Nullable Goal goalAt(long cell, Vec3d standing) {
             if (goalCache.containsKey(cell)) {
                 return goalCache.get(cell);
             }
             Goal found = null;
             if (!wanted.isEmpty()) {
                 for (TaskPoint point : pointsNear(cell)) {
-                    found = resolvePointGoal(point, cell);
+                    found = resolvePointGoal(point, standing);
                     if (found != null) {
                         break;
                     }
@@ -1472,7 +1454,6 @@ public final class NavigationWorld {
             if (found == null && !standingTasks.isEmpty()) {
                 BlockPos pos = new BlockPos(TrainNavGrid.x(cell), TrainNavGrid.y(cell), TrainNavGrid.z(cell));
                 if (preferredPoint == null || preferredPoint.equals(pos)) {
-                    Vec3d standing = positionOfCell(cell);
                     for (PlayerMoodComponent.Task task : standingTasks) {
                         if (standingSpot(task, profile, standing)) {
                             found = new Goal(task, pos, standing);
@@ -1481,7 +1462,9 @@ public final class NavigationWorld {
                     }
                 }
             }
-            goalCache.put(cell, found);
+            if (!missingAtGoal || found != null) {
+                goalCache.put(cell, found);
+            }
             return found;
         }
 
@@ -1554,10 +1537,16 @@ public final class NavigationWorld {
          * 判定绝不会击穿 tick 预算。纯距离测试最先执行：空间桶聚集的大多数点都在本格触及范围之外，拒绝它们不应各自
          * 付出一次方块实体读取与一次背包扫描。
          */
-        private @Nullable Goal resolvePointGoal(TaskPoint point, long cell) {
-            Vec3d standing = positionOfCell(cell);
+        private @Nullable Goal resolvePointGoal(TaskPoint point, Vec3d standing) {
             Vec3d eye = new Vec3d(standing.x, standing.y + profile.eyeHeight(), standing.z);
-            if (eye.squaredDistanceTo(Vec3d.ofCenter(point.pos())) > REACH * REACH || !mountReach(point, standing)) {
+            if (!NavigationRay.inReach(eye, Vec3d.ofCenter(point.pos()))) {
+                return null;
+            }
+            if (loadedChunk(point.pos()) == null) {
+                missingAtGoal = true;
+                return null;
+            }
+            if (!mountReach(point, standing)) {
                 return null;
             }
             PlayerMoodComponent.Task task;
@@ -1573,7 +1562,9 @@ public final class NavigationWorld {
             if (task == null || !usableFor(point, task, player)) {
                 return null;
             }
-            if (!interactionClear(player, eye, point)) {
+            NavigationRay.Result ray = interactionRay(player, eye, point);
+            if (ray != NavigationRay.Result.CLEAR) {
+                missingAtGoal |= ray == NavigationRay.Result.MISSING;
                 return null;
             }
             return new Goal(task, point.pos(), standing);
@@ -1673,24 +1664,30 @@ public final class NavigationWorld {
             return matched;
         }
 
-        /** The standing position of the cell a node stands in: centre at real foot height. / 节点所在格的站立位置：中心点、真实脚高。 */
-        public Vec3d position(long node) {
+        /** Null if the queued cell lost its floor or chunk. / 已入队的格子失去支撑或区块卸载时返回 null。 */
+        public @Nullable Vec3d position(long node) {
             NodeState state = stateOf(node);
             return positionOfCell(state == null ? node : state.cell());
         }
 
-        /** The standing position of a physical cell. / 物理格的站立位置。 */
-        private Vec3d positionOfCell(long cell) {
-            return new Vec3d(TrainNavGrid.x(cell) + 0.5, grid.floor(cell), TrainNavGrid.z(cell) + 0.5);
+        private @Nullable Vec3d positionOfCell(long cell) {
+            int x = TrainNavGrid.x(cell);
+            int z = TrainNavGrid.z(cell);
+            if (!isColumnLoaded(x, z)) {
+                return null;
+            }
+            double floor = grid.floor(cell);
+            return Double.isFinite(floor) ? new Vec3d(x + 0.5, floor, z + 0.5) : null;
         }
 
         @Override
         public boolean isGoal(long node) {
             NodeState state = stateOf(node);
-            if (state == null) {
-                return false;
-            }
-            matched = goalAt(state.cell());
+            // A queued cell can lose its floor between ticks, even if it already has a cached goal.
+            // 排队中的格子即使已有缓存目标，也可能在两刻之间失去支撑。
+            Vec3d standing = state == null ? null : positionOfCell(state.cell());
+            missingAtGoal = standing == null;
+            matched = standing == null ? null : goalAt(state.cell(), standing);
             return matched != null;
         }
 
@@ -1755,6 +1752,9 @@ public final class NavigationWorld {
                 return true;
             }
             long cell = state.cell();
+            if (missingAtGoal) {
+                return false;
+            }
             boolean complete = aroundLoadedInArea(cell);
 
             grid.neighbors(cell, (destination, cost) -> {
@@ -2073,16 +2073,12 @@ public final class NavigationWorld {
          * from the real collision shapes below the straight line (never a flat interpolation cutting through stairs),
          * with linear interpolation as the fallback wherever no honest ground fits the step rule. Bounded per query:
          * sampled once per edge and memoized, so publishing a route never turns into per-frame world queries.
+         * An empty result means an endpoint was lost and the route needs a fresh search.
          * 供发布路线使用的、沿一次移动的贴地采样：端点精确，中间高度读取直线下方真实碰撞形状的地面（绝不用穿进阶梯的
          * 平直插值），凡是没有符合台阶规则的诚实地面处退回线性插值。每个查询有界：每条边只采样一次并缓存，发布路线
-         * 绝不会变成逐帧世界查询。
+         * 绝不会变成逐帧世界查询。空结果表示端点失效，需要重新寻路。
          */
         public List<Vec3d> segment(long fromNode, long toNode) {
-            long packed = nodeEdgeKey(fromNode, toNode);
-            List<Vec3d> memo = segmentMemo.get(packed);
-            if (memo != null) {
-                return memo;
-            }
             NodeState fromState = stateOf(fromNode);
             NodeState toState = stateOf(toNode);
             if (fromState == null || toState == null) {
@@ -2092,6 +2088,14 @@ public final class NavigationWorld {
             long to = toState.cell();
             Vec3d a = positionOfCell(from);
             Vec3d b = positionOfCell(to);
+            if (a == null || b == null) {
+                return List.of();
+            }
+            long packed = nodeEdgeKey(fromNode, toNode);
+            List<Vec3d> memo = segmentMemo.get(packed);
+            if (memo != null) {
+                return memo;
+            }
             List<Vec3d> points = new ArrayList<>();
             points.add(a);
             double horizontal = Math.hypot(b.x - a.x, b.z - a.z);

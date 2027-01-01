@@ -8,9 +8,12 @@ package dev.caecorthus.sparkdlc.compat.mapcontent.scene;
 
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -46,7 +49,7 @@ final class SceneZones {
 
     private final ServerWorld world;
     private final List<BlockPos> poison;
-    private final List<BlockPos> fog;
+    final Set<BlockPos> fog;
     private final Map<UUID, Integer> poisonDwell = new HashMap<>();
     private final Map<UUID, Long> poisonSeen = new HashMap<>();
     private final Map<UUID, Long> fogSince = new HashMap<>();
@@ -56,7 +59,7 @@ final class SceneZones {
     SceneZones(ServerWorld world, List<BlockPos> poison, List<BlockPos> fog) {
         this.world = world;
         this.poison = List.copyOf(poison);
-        this.fog = List.copyOf(fog);
+        this.fog = new LinkedHashSet<>(fog);
     }
 
     boolean empty() {
@@ -74,7 +77,7 @@ final class SceneZones {
                 && point.z >= pos.getZ() - 1 && point.z < pos.getZ() + 3;
     }
 
-    private boolean inAny(Vec3d point, List<BlockPos> positions) {
+    private boolean inAny(Vec3d point, Collection<BlockPos> positions) {
         for (BlockPos pos : positions) {
             if (inside(point, pos)) return true;
         }
@@ -196,8 +199,8 @@ final class SceneZones {
         }
     }
 
-    private BlockPos nearest(List<BlockPos> positions, Vec3d point) {
-        BlockPos best = positions.get(0);
+    private BlockPos nearest(Collection<BlockPos> positions, Vec3d point) {
+        BlockPos best = positions.iterator().next();
         double bestDistance = Double.MAX_VALUE;
         for (BlockPos pos : positions) {
             double distance = pos.getSquaredDistance(point.x, point.y, point.z);
@@ -213,7 +216,7 @@ final class SceneZones {
     // Particles / 粒子
     // ------------------------------------------------------------------------------------------------------------
 
-    private void scatter(List<BlockPos> positions, net.minecraft.particle.ParticleEffect effect, int count) {
+    private void scatter(Collection<BlockPos> positions, net.minecraft.particle.ParticleEffect effect, int count) {
         var random = world.random;
         for (BlockPos pos : positions) {
             double x = pos.getX() - 1 + random.nextDouble() * 4.0;

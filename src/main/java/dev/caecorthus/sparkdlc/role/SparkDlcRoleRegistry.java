@@ -73,6 +73,7 @@ import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderRules;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.JiahaoThirdFactionLineup;
 import dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperRules;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
+import dev.caecorthus.sparkdlc.role.neutral.newyearpig.NewYearPigRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
@@ -168,6 +169,7 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier DECREE_MAGE_ID = DecreeMageRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
+    public static final Identifier NEW_YEAR_PIG_ID = NewYearPigRules.ROLE_ID;
     public static final Identifier LONE_WALKER_ID =
             dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules.ROLE_ID;
     public static final Identifier RECRUIT_ID = RecruitRules.ROLE_ID;
@@ -251,6 +253,7 @@ public final class SparkDlcRoleRegistry {
     private static Role ferryman;
     private static Role loneWalker;
     private static Role lostSoul;
+    private static Role newYearPig;
     private static Role recruit;
     private static Role athlete;
     private static Role discoverer;
@@ -350,6 +353,12 @@ public final class SparkDlcRoleRegistry {
         registerCharonConditionalSettlementExclusion();
         WatheRoles.SPECIAL_ROLES.add(WraithRole.ROLE);
         wraith = WatheRoles.registerRole(WraithRole.ROLE);
+        // NPC only: the appearance rule stops Wathe's draw; special status also bars forceRole and selection.
+        // 年猪只给 NPC：出现条件阻止 Wathe 抽取，特殊职业标记还会禁止锁定和选角。
+        newYearPig = SparkFactionApi.registerRole(neutral(NEW_YEAR_PIG_ID, 0xF69BAE)
+                .appearanceCondition(context -> false)
+                .build());
+        WatheRoles.SPECIAL_ROLES.add(newYearPig);
 
         AssassinGuessOrder.appendToTail(assassinGuessRolesInOrder());
     }
@@ -671,6 +680,11 @@ public final class SparkDlcRoleRegistry {
     public static Role lostSoul() {
         ensureRegistered();
         return lostSoul;
+    }
+
+    public static Role newYearPig() {
+        ensureRegistered();
+        return newYearPig;
     }
 
     public static Role recruit() {

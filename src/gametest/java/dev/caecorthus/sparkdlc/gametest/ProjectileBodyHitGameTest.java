@@ -21,6 +21,8 @@ import dev.caecorthus.sparkdlc.item.bat.WatheBat;
 import dev.caecorthus.sparkdlc.item.throwingaxe.ThrowingAxeRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.net.FireDeathRayC2SPacket;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianBerserkService;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeWorldComponent;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowEndReason;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowEntity;
@@ -48,6 +50,7 @@ import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -303,6 +306,31 @@ public final class ProjectileBodyHitGameTest implements FabricGameTest {
             round.checkKilled(victim, null, SparkDlcDeathReasons.CRIMSON_WITHER_SKULL);
         } finally {
             round.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aWitchMaidenSkullTriggersTheBarbarianGuard(TestContext context) {
+        for (boolean health : new boolean[]{false, true}) {
+            Round round = new Round(context, "skull_guard_" + health);
+            try {
+                var owner = round.enlist("owner", SparkDlcRoles.witchMaiden(), ALOFT);
+                var victim = round.enlist("victim", SparkDlcRoles.barbarian(), new BlockPos(1, 2, 1));
+                round.begin(health);
+                PlayerShopComponent.KEY.get(victim).setBalance(BarbarianRules.BERSERK_COINS);
+                try {
+                    var shot = skull(round.world, owner, victim.getPos().add(0.0, HEAD_HEIGHT, 2.0));
+                    owner.remove(Entity.RemovalReason.DISCARDED);
+                    fly(shot);
+                    check(GameFunctions.isPlayerPlayingAndAlive(victim) && BarbarianBerserkService.inForm(victim),
+                            "losing the shooter in flight must not bypass the guard, health=" + health);
+                } finally {
+                    BarbarianBerserkService.clear(victim);
+                }
+            } finally {
+                round.restore();
+            }
         }
         context.complete();
     }

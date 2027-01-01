@@ -24,9 +24,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(LivingEntityRenderer.class)
 public abstract class SphinxHaoDancePoseMixin {
+    private static final String RENDER = "render(Lnet/minecraft/entity/LivingEntity;FF"
+            + "Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V";
+
     @Inject(
-            method = "render(Lnet/minecraft/entity/LivingEntity;FFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/entity/model/EntityModel;setAngles(Lnet/minecraft/entity/Entity;FFFFF)V", shift = At.Shift.AFTER)
+            method = RENDER,
+            at = @At(value = "INVOKE", shift = At.Shift.AFTER,
+                    target = "Lnet/minecraft/client/render/entity/model/EntityModel;"
+                            + "setAngles(Lnet/minecraft/entity/Entity;FFFFF)V")
     )
     private void sparkdlc$poseDance(LivingEntity entity, float yaw, float tickDelta, MatrixStack matrices,
                                      VertexConsumerProvider consumers, int light, CallbackInfo ci,
@@ -37,8 +42,11 @@ public abstract class SphinxHaoDancePoseMixin {
     }
 
     @WrapWithCondition(
-            method = "render(Lnet/minecraft/entity/LivingEntity;FFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/entity/feature/FeatureRenderer;render(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/entity/Entity;FFFFFF)V")
+            method = RENDER,
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/render/entity/feature/FeatureRenderer;"
+                            + "render(Lnet/minecraft/client/util/math/MatrixStack;"
+                            + "Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/entity/Entity;FFFFFF)V")
     )
     private boolean sparkdlc$skipDanceCape(FeatureRenderer<?, ?> layer, MatrixStack matrices,
                                             VertexConsumerProvider consumers, int light, Entity entity,
@@ -48,7 +56,7 @@ public abstract class SphinxHaoDancePoseMixin {
     }
 
     @Inject(
-            method = "render(Lnet/minecraft/entity/LivingEntity;FFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
+            method = RENDER,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/math/MatrixStack;pop()V")
     )
     private void sparkdlc$restoreDance(CallbackInfo ci, @Share("danceRestore") LocalRef<Runnable> restore) {

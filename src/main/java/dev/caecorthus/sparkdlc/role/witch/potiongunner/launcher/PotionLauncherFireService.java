@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.net.FirePotionLauncherC2SPacket;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionGunnerReplay;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionGunnerRules;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
@@ -86,6 +87,9 @@ public final class PotionLauncherFireService {
         world.playSound(null, player.getX(), player.getEyeY(), player.getZ(),
                 SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 0.7F, 1.6F);
         if (!presentation) {
+            if (type == PotionShellType.TR) {
+                RefugeeComponent.get(world).onTrFired(player);
+            }
             GameRecordManager.recordItemUse(player, PotionGunnerRules.FIRE_REPLAY_ID, null,
                     PotionGunnerReplay.fireData(type));
         }

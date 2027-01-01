@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.mapedit;
 import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
 import dev.caecorthus.sparkdlc.mapedit.MapEditSelection;
 import dev.caecorthus.sparkdlc.mapedit.MapEditSpawnPoint;
+import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditApplyC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditCloseC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditClosedS2CPacket;
@@ -20,6 +21,7 @@ import dev.caecorthus.sparkdlc.mapedit.net.MapEditSimulationC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditStateS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditWorkspaceActionC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditWorkspaceS2CPacket;
+import dev.doctor4t.wathe.api.GameMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -822,6 +824,16 @@ public final class MapEditClientState {
         MapEditScreen.clearView();
         MapEditWorldRenderer.clearCache();
     }
+
+    /** Folding keeps the local draft visible, but it must not follow a world transfer.
+     * 收起抽屉后仍预览本地草稿，切换世界时不能把它带到别处。 */
+    public static GameMode hudMode(RegistryKey<World> world, GameMode original) {
+        if (!toolsActive || (hasSession() ? !inSessionWorld(world) : world != World.OVERWORLD)) {
+            return original;
+        }
+        return MapRules.editorMode(working, lobbyDraft, original);
+    }
+
     public static boolean toolsActive() { return toolsActive; }
     public static boolean drawerWanted() { return drawerWanted; }
     public static void setDrawerWanted(boolean wanted) { drawerWanted = wanted; }
@@ -1107,6 +1119,17 @@ public final class MapEditClientState {
         }
         if (kind < 0 || kind == NAVIGATE_ROOM && (roomIndex < 0 || spawnIndex < 0)) return;
         ClientPlayNetworking.send(new MapEditNavigateC2SPacket(sessionMap, revision, kind, roomIndex, spawnIndex));
+    }
+
+    /** The server resolves both indices; variant -1 visits the slot itself instead of a template.
+     * 服务端按下标查坐标；模板下标为 -1 时前往目标位置。 */
+    static void sendStructureNavigate(int slot, int variant) {
+        if (sessionMap == null || busy() || !canSend()) {
+            return;
+        }
+        disarmPick();
+        ClientPlayNetworking.send(new MapEditNavigateC2SPacket(sessionMap, revision,
+                MapEditNavigateC2SPacket.STRUCTURE, slot, variant));
     }
 
     // ------------------------------------------------------------- maintenance (scan / inspect / retirement)

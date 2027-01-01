@@ -83,7 +83,7 @@ public class MiniWitherSkullEntity extends ThrownEntity {
 
     /** Server only, set at launch. / 仅服务端，发射时写入。 */
     @Nullable
-    private UUID ownerUuid;
+    private ServerPlayerEntity shooter;
     private MiniWitherRules.Mode mode = MiniWitherRules.Mode.HOSTILE;
     private boolean impacted;
     /** Server only: the velocity a Rift Gate left the skull with this tick. / 仅服务端：本刻裂隙门留下的速度。 */
@@ -111,7 +111,7 @@ public class MiniWitherSkullEntity extends ThrownEntity {
         double speed = kind == Kind.CRIMSON ? MiniWitherRules.CRIMSON_SPEED : MiniWitherRules.SKULL_SPEED;
         MiniWitherSkullEntity skull = new MiniWitherSkullEntity(MiniWitherEntities.skull(), world);
         skull.setOwner(owner);
-        skull.ownerUuid = owner.getUuid();
+        skull.shooter = owner;
         skull.mode = mode == null ? MiniWitherRules.Mode.HOSTILE : mode;
         skull.getDataTracker().set(KIND, (byte) kind.ordinal());
         skull.refreshPositionAndAngles(from.x, from.y, from.z, 0.0F, 0.0F);
@@ -206,7 +206,7 @@ public class MiniWitherSkullEntity extends ThrownEntity {
         if (!GameFunctions.isPlayerAliveAndSurvival(player) || !GameFunctions.isPlayerPlayingAndAlive(player)) {
             return false;
         }
-        boolean self = player.getUuid().equals(ownerUuid) || player == getOwner();
+        boolean self = player.getUuid().equals(ownerUuid()) || player == getOwner();
         if (getWorld().isClient()) {
             return !self;
         }
@@ -371,7 +371,7 @@ public class MiniWitherSkullEntity extends ThrownEntity {
         ServerPlayerEntity hit = null;
         double hitEntry = Double.POSITIVE_INFINITY;
         for (ServerPlayerEntity candidate : world.getPlayers()) {
-            if (candidate == owner || candidate.getUuid().equals(ownerUuid)) {
+            if (candidate == owner || candidate.getUuid().equals(ownerUuid())) {
                 continue;
             }
             // A start inside the real box counts only once the skull has moved. / 起点位于真实箱体内只在头颅移动过后才算。
@@ -441,7 +441,17 @@ public class MiniWitherSkullEntity extends ThrownEntity {
     /** Server only. / 仅服务端。 */
     @Nullable
     UUID ownerUuid() {
-        return ownerUuid;
+        return shooter == null ? null : shooter.getUuid();
+    }
+
+    /**
+     * The wild guard needs the shooter's faction even after disconnect. Only a live owner gets kill credit.
+     * 野性抵挡在发射者离线后仍需判断其阵营。击杀归属仍只认在线主人。
+     */
+    public static @Nullable ServerPlayerEntity crimsonShooter(ServerWorld world) {
+        return RangedOriginScope.currentSource() instanceof UUID id
+                && world.getEntity(id) instanceof MiniWitherSkullEntity skull && skull.kind() == Kind.CRIMSON
+                ? skull.shooter : null;
     }
 
     MiniWitherRules.Mode mode() {

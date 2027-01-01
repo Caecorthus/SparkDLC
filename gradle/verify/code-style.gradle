@@ -1,0 +1,159 @@
+// Public checks must cover a fresh clone and untracked Java sources, but not the private JUnit tree.
+// 共享检查覆盖全新克隆和未跟踪的 Java 源码，不依赖本地 JUnit 测试树。
+def roots = ["src/main/java", "src/client/java", "src/gametest/java"]
+def javaFiles = files(roots.collect { root -> fileTree(root) { include "**/*.java" } })
+def checkSources = { Closure check ->
+    def problems = []
+    def seen = [] as Set
+    javaFiles.each { source ->
+        def path = project.relativePath(source).replace(File.separatorChar, '/' as char)
+        def root = roots.find { path.startsWith(it + "/") }
+        seen.add(root)
+        try {
+            check(path, root, java.nio.file.Files.readString(source.toPath()), problems)
+        } catch (java.nio.charset.CharacterCodingException e) {
+            problems << "${path}: save as UTF-8 (${e.message})"
+        }
+    }
+    if (seen.size() != roots.size()) {
+        throw new GradleException("No Java files in ${roots - seen}; refusing an empty scan")
+    }
+    if (problems) {
+        throw new GradleException("Java style:\n" + problems.unique().sort().join("\n"))
+    }
+}
+
+tasks.register("verifyJavaFormat") {
+    group = "verification"
+    description = "Checks Java sources for UTF-8 without BOM, spaces, LF and exactly one final newline."
+    inputs.files(javaFiles)
+    doLast {
+        checkSources { path, root, source, problems ->
+            if (source.startsWith("\uFEFF")) {
+                problems << "${path}:1: save as UTF-8 without BOM"
+            }
+            def whitespace = source =~ /[\r\t]| +(?=\n)/
+            if (whitespace.find()) {
+                def line = source.substring(0, whitespace.start()).count("\n") + 1
+                problems << "${path}:${line}: use LF and spaces, without tabs or trailing whitespace"
+            }
+            if (!source.endsWith("\n") || source.endsWith("\n\n")) {
+                problems << "${path}: end with exactly one LF"
+            }
+        }
+    }
+}
+
+// Do not treat examples in comments or string literals as code, or a player-facing string as a work note.
+// 注释和字符串里的示例不是代码，玩家可见的字符串也不是待办注释。
+def commentsAndLiterals = ~/(?s)\/\/[^\n]*|\/\*.*?\*\/|""".*?"""|"(?:[^"\\]++|\\.)*+"|'(?:[^'\\]++|\\.)*+'/
+
+tasks.register("verifyJavaConventions") {
+    group = "verification"
+    description = "Checks package paths, client separation, imports, unfinished comments and debug output."
+    inputs.files(javaFiles)
+    doLast {
+        checkSources { path, root, source, problems ->
+            def code = source.replaceAll(commentsAndLiterals) { token ->
+                if (token.startsWith("/") && token =~ /\b(?:TODO|FIXME)\b/) {
+                    problems << "${path}: report unfinished work instead of leaving TODO or FIXME comments"
+                }
+                " "
+            }
+            def directory = path.substring(root.length() + 1, path.lastIndexOf('/') + 1)
+            def expected = directory.replace('/', '.')
+            def declaration = code =~ /\bpackage\s+([\w.]+)\s*;/
+            if (!directory.startsWith(verifySupport.rootPath) || !declaration.find() ||
+                    declaration.group(1) + "." != expected) {
+                problems << "${path}: declare a package under ${verifySupport.rootPackage} matching the directory"
+            }
+            def client = expected.startsWith(verifySupport.rootPackage + ".client.")
+            if (root != "src/gametest/java" && client != (root == "src/client/java")) {
+                problems << "${path}: client packages belong in src/client/java, common packages in src/main/java"
+            }
+            def imports = [] as Set
+            (code =~ /\bimport\s+(static\s+)?([\w.*]+)\s*;/).each { statement, isStatic, name ->
+                if (!imports.add([isStatic != null, name])) {
+                    problems << "${path}: duplicate import ${name}"
+                }
+                if (name.endsWith(".Nullable") && name != "org.jetbrains.annotations.Nullable") {
+                    problems << "${path}: use org.jetbrains.annotations.Nullable instead of ${name}"
+                }
+                if (root == "src/main/java" && (name.startsWith(verifySupport.rootPackage + ".client.") ||
+                        name.startsWith("net.minecraft.client."))) {
+                    problems << "${path}: common code cannot import ${name}"
+                }
+            }
+            if (root != "src/gametest/java" && code =~ /\bSystem\s*\.\s*(out|err)\b|\.\s*printStackTrace\s*\(/) {
+                problems << "${path}: remove debug output; use the mod logger for diagnostics"
+            }
+        }
+    }
+}
+
+// Historical long lines, wildcard imports and redirects must not force unrelated edits. A PR uses the merge
+// commit's first parent; locally compare the working tree (including staged and new files) with HEAD by default.
+// 旧长行、通配符导入和 Redirect 不应引发无关改动。PR 对比合并提交的第一父提交；本地默认对比 HEAD，含暂存和新文件。
+def styleBase = providers.gradleProperty("styleBase").orElse("HEAD")
+def git = { List arguments ->
+    providers.exec { commandLine(["git"] + arguments) }.standardOutput.asText.get()
+}
+
+tasks.register("verifyJavaChanges") {
+    group = "verification"
+    description = "Checks added Java lines against -PstyleBase=<ref> (default HEAD), including untracked files."
+    inputs.files(javaFiles)
+    inputs.property("styleBase", styleBase)
+    doLast {
+        def base = git(["rev-parse", "--verify", "--end-of-options", styleBase.get() + "^{commit}"]).trim()
+        def paths = roots.collect { "${it}/**.java".toString() }
+        def added = [:].withDefault { [] as Set }
+        def path
+        int number = 0
+        git(["-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
+                "--diff-filter=d", "--dst-prefix=b/", "--unified=0", base, "--"] + paths).eachLine { line ->
+            def hunk = line =~ /^@@ -[\d,]+ \+(\d+)/
+            if (line.startsWith("diff --git ")) {
+                path = null
+            } else if (path == null && line.startsWith("+++ b/")) {
+                path = line.substring(6).trim()
+            } else if (hunk.find()) {
+                if (path == null) {
+                    throw new GradleException("Cannot identify Java path in git diff for ${line}")
+                }
+                number = hunk.group(1) as int
+            } else if (line.startsWith("+")) {
+                added[path].add(number++)
+            } else if (line.startsWith(" ")) {
+                number++
+            }
+        }
+        def untracked = git(["ls-files", "--others", "--exclude-standard", "-z", "--"] + paths)
+                .split("\\x00").findAll { it } as Set
+        def problems = []
+        // A block comment or text block can start outside the diff. Preserve the original line numbers.
+        // 块注释和文本块可能从差异范围外开始，去除时保留原始行号。
+        (added.keySet() + untracked).each { relative ->
+            def source = file(relative).getText("UTF-8")
+            def code = source.replaceAll(commentsAndLiterals) { token -> " " + "\n" * token.count("\n") }.readLines()
+            source.eachLine(1) { line, index ->
+                if (!untracked.contains(relative) && !added[relative].contains(index)) {
+                    return
+                }
+                if (line.codePointCount(0, line.length()) > 140) {
+                    problems << "${relative}:${index}: wrap the line at 140 characters or fewer"
+                }
+                if (code[index - 1] =~ /\bimport\s+[^;]*\.\s*\*\s*;/) {
+                    problems << "${relative}:${index}: import explicit names, not wildcards"
+                }
+                if (code[index - 1] =~ /@(?:org\.spongepowered\.asm\.mixin\.injection\.)?Redirect\b/) {
+                    problems << "${relative}:${index}: use a composable hook instead of @Redirect"
+                }
+            }
+        }
+        if (problems) {
+            throw new GradleException("Added Java lines since ${styleBase.get()}:\n" +
+                    problems.join("\n"))
+        }
+    }
+}

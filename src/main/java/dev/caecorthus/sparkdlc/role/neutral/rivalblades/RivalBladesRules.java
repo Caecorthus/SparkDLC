@@ -255,12 +255,9 @@ public final class RivalBladesRules {
         return role != null && ROLE_ID.equals(role.identifier());
     }
 
-    /**
-     * Starting shields: the round's starting player count, no cap (owner decision 5; StarRailExpress used a curve
-     * clamped to 10). / 开局护盾：本局开局人数，无上限（所有者决定 5；StarRailExpress 用一条曲线并限制为 10）。
-     */
+    /** One shield per two starting players, uncapped. / 开局每两人一层护盾，不设上限。 */
     public static int startingShields(int startingPlayers) {
-        return Math.max(0, startingPlayers);
+        return Math.max(0, startingPlayers / 2);
     }
 
     /** Side of the i-th duellist in pairing order. / 配对顺序中第 i 名决斗者的阵营方。 */

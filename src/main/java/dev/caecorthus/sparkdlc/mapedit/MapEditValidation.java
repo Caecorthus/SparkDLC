@@ -12,11 +12,11 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  * <li>the play area is mandatory and must have real volume on every axis — the round kills players below its floor
  * and sweeps spectators outside it, so a degenerate box is never deliberate;</li>
- * <li>every spawn position must be finite in coordinates and orientation and, when a play area exists, inside it —
- * an absolute position outside the arena is always a mistake in this coordinate system, and a NaN yaw or pitch
+ * <li>every match spawn must be finite in coordinates and orientation and, when a play area exists, inside it —
+ * workshop positions are translated into the arena before boarding. A NaN yaw or pitch
  * corrupts the rotation packet of the teleport;</li>
  * <li>a map with rooms validates every room: at least one spawn point, a positive capacity, every spawn point
- * finite and inside the play area;</li>
+ * finite and inside the play area or its source template, with a landing for every active variant;</li>
  * <li>a map without rooms needs an explicit spawn position — there is no room spawn to fall back to;</li>
  * <li>the spectator spawn is mandatory, since a round always produces spectators.</li>
  * </ul>
@@ -25,9 +25,9 @@ import org.jetbrains.annotations.Nullable;
  * 对一份地图编辑配置树的校验，编辑界面（把每个问题显示在对应行旁）与服务端（存在任何问题时拒绝发布）共用。规则即重设计的约定：
  * <ul>
  * <li>游玩区必须有且在每条轴上有真实体积——对局会处死低于其底面的玩家、清扫其外的旁观者，退化盒绝不可能是刻意配置；</li>
- * <li>每个出生点的坐标与朝向必须有限，且在游玩区存在时位于其中——这套绝对坐标系里，落在赛场外的位置一定是错误，
- * 而 NaN 的朝向会损坏传送时的旋转数据包；</li>
- * <li>有房间的地图校验每个房间：至少一个落点、正容量、每个落点坐标有限且位于游玩区内；</li>
+ * <li>每个实际出生点的坐标与朝向必须有限，且在游玩区存在时位于其中。模板坐标在登车前平移到赛场。
+ * NaN 朝向会破坏传送包的旋转数据；</li>
+ * <li>有房间的地图逐间校验：容量为正，落点有限，在游玩区或对应模板内，每个可抽取的版本都要有落点；</li>
  * <li>没有房间的地图要求显式比赛出生点——没有房间落点可以回退；</li>
  * <li>旁观出生点必须配置，因为对局总会产生旁观者。</li>
  * </ul>
@@ -64,6 +64,10 @@ public final class MapEditValidation {
             problems.add(Problem.field("missing_play_area", "playArea"));
             playArea = null;
         }
+        List<MapStructures.Slot> slots = MapStructures.slots(config);
+        if (MapStructures.configured(config) && (playArea == null || !MapStructures.validLayout(slots, playArea))) {
+            problems.add(Problem.of("invalid_structures"));
+        }
         List<MapEditConfig.Room> rooms = MapEditConfig.rooms(config);
         if (rooms.isEmpty()) {
             MapEditConfig.OrientedPos spawn = MapEditConfig.spawnPos(config);
@@ -89,10 +93,13 @@ public final class MapEditValidation {
             if (room.maxPlayers() <= 0) {
                 problems.add(Problem.room("room_no_capacity", index));
             }
+            if (!slots.isEmpty() && !MapStructures.coversRoom(slots, room)) {
+                problems.add(Problem.room("invalid_structures", index));
+            }
             for (int spawnIndex = 0; spawnIndex < room.spawnPoints().size(); spawnIndex++) {
                 MapEditSpawnPoint point = room.spawnPoints().get(spawnIndex);
                 checkPoint(problems, null, index, spawnIndex, point.x(), point.y(), point.z(),
-                        point.yaw(), point.pitch(), playArea);
+                        point.yaw(), point.pitch(), MapStructures.inWorkshop(slots, point) ? null : playArea);
             }
         }
         // Environment problems join the same list as field problems: the leaf path carries the row,

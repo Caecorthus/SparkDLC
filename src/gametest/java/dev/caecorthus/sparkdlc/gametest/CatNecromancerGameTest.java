@@ -12,10 +12,10 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.RoleSpeech;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerExpiryService;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerProtection;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
-import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerSpeech;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerReviveService;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
@@ -490,26 +490,26 @@ public final class CatNecromancerGameTest implements FabricGameTest {
             ServerPlayerEntity killer = stage.join("cm_killer", WatheRoles.KILLER, 2.0, 0.0, null);
             List<String> civilianHeard = new ArrayList<>();
             ServerPlayerEntity civilian = stage.join("cm_civilian", WatheRoles.CIVILIAN, 0.0, 2.0, civilianHeard);
-            check(CatKillerSpeech.isMuted(cat), "a living Cat Killer is muted");
-            check(!CatKillerSpeech.isMuted(killer) && !CatKillerSpeech.isMuted(civilian) && !CatKillerSpeech.isMuted(null),
+            check(RoleSpeech.isMuted(cat), "a living Cat Killer is muted");
+            check(!RoleSpeech.isMuted(killer) && !RoleSpeech.isMuted(civilian) && !RoleSpeech.isMuted(null),
                     "nobody else is");
             boolean allowed = ServerMessageEvents.ALLOW_CHAT_MESSAGE.invoker().allowChatMessage(
                     SignedMessage.ofUnsigned(cat.getUuid(), "meow"), cat, MessageType.params(MessageType.CHAT, cat));
-            check(!allowed && heard.contains(CatKillerSpeech.MUTED_KEY), "its chat line is refused, and it is told: "
+            check(!allowed && heard.contains(RoleSpeech.CAT_KILLER_MUTED_KEY), "its chat line is refused, and it is told: "
                     + heard);
             // /msg, /tell, /w and /teammsg, /tm end in these two vanilla bodies. / 私聊与队伍消息都终于这两个原版方法体。
             heard.clear();
             whisper(cat, civilian);
-            check(!civilianHeard.contains(CHAT_LINE) && heard.contains(CatKillerSpeech.MUTED_KEY),
+            check(!civilianHeard.contains(CHAT_LINE) && heard.contains(RoleSpeech.CAT_KILLER_MUTED_KEY),
                     "its whisper never arrives, and it is told: " + civilianHeard + " / " + heard);
             heard.clear();
             teamMessage(cat, civilian);
-            check(!civilianHeard.contains(CHAT_LINE) && heard.contains(CatKillerSpeech.MUTED_KEY),
+            check(!civilianHeard.contains(CHAT_LINE) && heard.contains(RoleSpeech.CAT_KILLER_MUTED_KEY),
                     "nor does its team message: " + civilianHeard + " / " + heard);
             whisper(killer, civilian);
             check(civilianHeard.contains(CHAT_LINE), "a killer's whisper still arrives: " + civilianHeard);
             GameFunctions.killPlayer(cat, true, null, GameConstants.DeathReasons.GUN);
-            check(!CatKillerSpeech.isMuted(cat), "a dead Cat Killer is a spectator like any other");
+            check(!RoleSpeech.isMuted(cat), "a dead Cat Killer is a spectator like any other");
         } finally {
             stage.restore();
         }

@@ -124,6 +124,15 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   check. Shared lobby writes, voting switches, imports, repairs and source maintenance still require admin access.
   Templates use only `.sparkmap` v2 (2 MiB Zstd frames, dense index, container SHA-256 and entry CRC32).
   Anvil input is captured directly; old container readers and automatic migrations have been removed. Map positions are absolute.
+  - **Random structures** (`mapedit.MapStructures`, `slime.MapStructureAssembly`): only a map carrying
+    `MapConfiguration.sparkdlc_structures.slots` draws during PREPARING, once per fresh match copy. Each slot
+    has a name, target minimum `x/y/z`, size `sx/sy/sz` and weighted `variants` (name, workshop minimum `x/y/z`,
+    `weight` 0–10000). Targets are disjoint and inside the play area. Source volumes are outside it, in the same
+    archived terrain; placing a task block or binding a door there uses the ordinary editing tools. The editor
+    navigates by server-resolved indices and merges weights only. A confirmed preview replaces the reserved
+    destinations in the editing copy, never the workshop. Store each room's landings in its source variants and
+    give it an explicit per-draw capacity. Only drawn points translate to match coordinates. Wathe receives the
+    resolved room list before boarding. Ordinary maps have no pools and keep absolute arena spawns.
   - **Random tick speed**: vanilla `/gamerule` reads the overworld, but each copy ticks with its own rules.
     `NativeSlimeWorld` applies `MapConfiguration.sparkdlc_rules.random_tick_speed` on match activation and during
     editor simulation. Zero disables random ticks; clearing the field restores the template's original speed.

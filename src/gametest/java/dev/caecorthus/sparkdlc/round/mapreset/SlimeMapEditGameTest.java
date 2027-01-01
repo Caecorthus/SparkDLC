@@ -1,6 +1,10 @@
 package dev.caecorthus.sparkdlc.round.mapreset;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
+import dev.caecorthus.sparkdlc.mapedit.MapEditValidation;
+import dev.caecorthus.sparkdlc.mapedit.MapStructures;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.MapStructureAssembly;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.MapBundleAssets;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo;
@@ -183,6 +187,89 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
     // ---------------------------------------------------------------------------------------------
     // The full edit/publish/recover round trip
     // ---------------------------------------------------------------------------------------------
+
+    private static NbtCompound structureMap() throws Exception {
+        return net.minecraft.nbt.StringNbtReader.parse("""
+                {MapVariables:{playAreaMinX:0d,playAreaMinY:64d,playAreaMinZ:0d,playAreaMaxX:4d,playAreaMaxY:69d,
+                playAreaMaxZ:4d,spectatorSpawnPosX:2d,spectatorSpawnPosY:68d,spectatorSpawnPosZ:2d},
+                MapConfiguration:{sparkdlc_structures:{slots:[{name:'cabin',x:0,y:64,z:0,sx:2,sy:3,sz:2,variants:[
+                {name:'a',x:0,y:64,z:8,weight:1},{name:'b',x:4,y:64,z:8,weight:1}]}]},
+                rooms:[{name:'Room 101',max_players:1,spawn_points:[
+                {x:0.5d,y:65d,z:8.5d,yaw:0f,pitch:0f},{x:5.5d,y:65d,z:8.5d,yaw:90f,pitch:0f}]}]}}
+                """);
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_structure_rules")
+    public void everyActiveVariantNeedsARoomLanding(TestContext context) throws Exception {
+        NbtCompound config = structureMap();
+        MapEditConfig.Room room = MapEditConfig.rooms(config).getFirst();
+        MapEditConfig.writeRooms(config, List.of(new MapEditConfig.Room(room.spawnPoints().subList(1, 2), 1, room.name())));
+        context.assertTrue(MapEditValidation.hasProblems(config), "one roll would strand a guest");
+        NbtCompound change = config.copy();
+        MapStructures.setWeight(change, 0, 0, 0);
+        context.assertTrue(!MapStructures.setWeight(change, 0, 1, 0), "the last active variant cannot be disabled");
+        NbtCompound merged = MapEditConfig.mergeFields(config, config, change);
+        context.assertTrue(!MapEditValidation.hasProblems(merged), "disabled room layout still required a landing");
+        MapEditConfig.configuration(merged).remove("sparkdlc_structures");
+        context.assertTrue(MapEditValidation.hasProblems(merged), "ordinary maps accepted a spawn outside the arena");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_structure_copy", tickLimit = 4000)
+    public void previewAndMatchUseSeparateDraws(TestContext context) throws Exception {
+        ServerWorld source = context.getWorld();
+        MinecraftServer server = source.getServer();
+        Identifier id = source.getRegistryKey().getValue();
+        Editor editor = Editor.create(source, "layout-editor");
+        AtomicReference<SlimeMapEdits.Session> session = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Boolean>> preview = new AtomicReference<>();
+        AtomicReference<NativeSlimeWorld> match = new AtomicReference<>();
+        AtomicReference<MapStructureAssembly> job = new AtomicReference<>();
+        BlockPos floor = new BlockPos(1, 64, 0);
+        poll(context, List.of(resetStep(server, "structure-start"), new Step("structure-fixture", ctx -> {
+            removeStoredMap(server, id.toString());
+            NbtCompound metadata = structureMap();
+            MapStructures.setWeight(metadata, 0, 0, 0);
+            metadata.putString("MapId", id.toString());
+            metadata.putInt("DataVersion", SharedConstants.getGameVersion().getSaveVersion().getId());
+            metadata.put("DimensionOptions", dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapConfiguration.dimensionOptions(source));
+            try (SlimeTemplateStore.Writer writer = realStore(server).begin(id.toString())) {
+                writer.put("metadata.nbt", SlimeNbt.encode(metadata));
+                writer.publish();
+            }
+            session.set(SlimeMapEdits.open(source, editor));
+            return true;
+        }, 30), new Step("structure-preview", ctx -> {
+            if (!session.get().ready()) return false;
+            ServerWorld copy = session.get().world();
+            copy.setBlockState(floor.south(8), Blocks.GOLD_BLOCK.getDefaultState());
+            preview.set(SlimeMapEdits.previewStructures(id, editor.getUuid(), true));
+            return true;
+        }, 1000), new Step("structure-roll", ctx -> {
+            if (!preview.get().isDone()) return false;
+            ctx.assertTrue(preview.get().join() && session.get().world().getBlockState(floor).isOf(Blocks.GOLD_BLOCK),
+                    "first-template preview missed the workshop edit");
+            NativeSlimeWorld arena = NativeSlimeWorld.create(server, source.getRegistryKey(), realStore(server).open(id.toString()));
+            match.set(arena);
+            arena.world().setBlockState(floor.add(4, 0, 8), Blocks.EMERALD_BLOCK.getDefaultState());
+            job.set(new MapStructureAssembly(arena, false));
+            return true;
+        }, 1000), new Step("structure-landing", ctx -> {
+            if (!job.get().advance()) return false;
+            try (MapStructureAssembly assembly = job.get()) {
+                ctx.assertTrue(match.get().world().getBlockState(floor).isOf(Blocks.EMERALD_BLOCK), "wrong room variant");
+                var points = MapEditConfig.rooms(match.get().configDocument()).getFirst().spawnPoints();
+                ctx.assertTrue(points.size() == 1 && points.getFirst().pos().equals(floor.up().toBottomCenterPos())
+                        && points.getFirst().yaw() == 90, "wrong room landing: " + points);
+                ctx.assertTrue(MapEditConfig.rooms(SlimeMapEdits.draftConfig(id)).getFirst().spawnPoints().size() == 2,
+                        "the match rewrote the workshop");
+            } finally {
+                match.get().close();
+                SlimeMapEdits.close(editor);
+            }
+            return true;
+        }, 1000), resetStep(server, "structure-end")), 0, 0);
+    }
 
     /** Bounded regression for shared edits, publication pins, rebasing and draft restart recovery. */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_edit_suite", tickLimit = 8000)

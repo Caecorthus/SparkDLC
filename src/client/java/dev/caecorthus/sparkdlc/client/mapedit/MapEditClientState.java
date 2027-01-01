@@ -1109,6 +1109,17 @@ public final class MapEditClientState {
         ClientPlayNetworking.send(new MapEditNavigateC2SPacket(sessionMap, revision, kind, roomIndex, spawnIndex));
     }
 
+    /** The server resolves both indices; variant -1 visits the slot itself instead of a template.
+     * 服务端按下标查坐标；模板下标为 -1 时前往目标位置。 */
+    static void sendStructureNavigate(int slot, int variant) {
+        if (sessionMap == null || busy() || !canSend()) {
+            return;
+        }
+        disarmPick();
+        ClientPlayNetworking.send(new MapEditNavigateC2SPacket(sessionMap, revision,
+                MapEditNavigateC2SPacket.STRUCTURE, slot, variant));
+    }
+
     // ------------------------------------------------------------- maintenance (scan / inspect / retirement)
 
     /** Maintenance actions of the fixed wire contract. / 固定线路契约的维护动作。 */

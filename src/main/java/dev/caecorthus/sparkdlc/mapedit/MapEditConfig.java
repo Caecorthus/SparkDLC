@@ -312,6 +312,7 @@ public final class MapEditConfig {
             }
         }
         writeRooms(merged, mergeRooms(rooms(base), rooms(theirs), rooms(mine)));
+        MapStructures.mergeWeights(base, merged, mine);
         stripRetiredKeys(variables(merged));
         // Environment leaves merge one at a time over the same base/mine comparison; everything the
         // environment module does not own already rides along inside the server's copy. The merge returns

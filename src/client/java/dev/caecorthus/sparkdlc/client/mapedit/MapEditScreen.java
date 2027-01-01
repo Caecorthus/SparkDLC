@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.mapedit.MapEditSpawnPoint;
 import dev.caecorthus.sparkdlc.mapedit.MapEditValidation;
 import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
 import dev.caecorthus.sparkdlc.mapedit.MapRules;
+import dev.caecorthus.sparkdlc.mapedit.MapStructures;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditWorkspaceActionC2SPacket;
 import java.text.SimpleDateFormat;
@@ -119,6 +120,7 @@ public final class MapEditScreen extends Screen {
         record FieldSel(MapEditPickTarget target) implements Selection { }
         record EnvironmentSel() implements Selection { }
         record ScenerySel(@Nullable String clipId) implements Selection { }
+        record StructureSel(int slot, int variant) implements Selection { }
         record TasksSel() implements Selection { }
         /** The role/trait availability lists — per-map inside a session, shared global in the lobby scope. / 身份/词条可用性清单——会话内按图，大厅范围共享全局。 */
         record SelectionSel(boolean lobby) implements Selection { }
@@ -263,6 +265,8 @@ public final class MapEditScreen extends Screen {
     private final List<Control> controls = new ArrayList<>();
     private final List<Input> numbers = new ArrayList<>();
     private @Nullable Input roomName, capacity, sceneryName;
+    private List<MapStructures.Slot> structureSlots = List.of();
+    private @Nullable Input structureWeight;
     private final Map<String, Input> sceneryInputs = new HashMap<>();
     private final Map<MapEditEnvironment.NumberField, Input> environmentNumbers = new java.util.EnumMap<>(MapEditEnvironment.NumberField.class);
     private final Map<MapEditEnvironment.SoundField, Input> environmentSounds = new java.util.EnumMap<>(MapEditEnvironment.SoundField.class);
@@ -326,6 +330,9 @@ public final class MapEditScreen extends Screen {
         if (selection instanceof Selection.SelectionSel sel) return map + "|selection:" + sel.lobby();
         if (selection instanceof Selection.LobbyRulesSel) return map + "|lobbyRules";
         if (selection instanceof Selection.ScenerySel scenery) return map + "|scenery:" + scenery.clipId();
+        if (selection instanceof Selection.StructureSel selected) {
+            return map + "|structure:" + selected.slot() + ":" + selected.variant();
+        }
         return map + "|browser";
     }
     // Dialogs: confirmation, recovery and the typed retirement confirmation. / 弹层：确认、恢复提示与输入确认的退役。
@@ -632,6 +639,7 @@ public final class MapEditScreen extends Screen {
         effectFields.clear(); effectFilter = null;
         rewardInputs.clear();
         sceneryInputs.clear(); sceneryName = null;
+        structureWeight = null;
         libraryRows.clear();
         roomName = capacity = null;
         retireInput = null;
@@ -645,6 +653,7 @@ public final class MapEditScreen extends Screen {
         }
         NbtCompound config = MapEditClientState.working();
         problems = config == null ? List.of() : MapEditValidation.validate(config);
+        structureSlots = config == null ? List.of() : MapStructures.slots(config);
         validateSelection(config);
         if (!autoOpened && MapEditClientState.hasSession() && !MapEditClientState.busy()) {
             autoOpened = true;
@@ -695,6 +704,11 @@ public final class MapEditScreen extends Screen {
         } else if (selection instanceof Selection.FieldSel field) {
             if (field.target().scope() == MapEditPickTarget.Scope.MAP && config == null) selection = null;
             else if (field.target().scope() == MapEditPickTarget.Scope.LOBBY && MapEditClientState.lobby() == null) selection = null;
+        } else if (selection instanceof Selection.StructureSel selected) {
+            if (selected.slot() >= structureSlots.size()
+                    || selected.variant() >= structureSlots.get(selected.slot()).variants().size()) {
+                selection = null;
+            }
         } else if (selection instanceof Selection.EnvironmentSel && config == null) selection = null;
         else if (selection instanceof Selection.TasksSel && config == null) selection = null;
         else if (selection instanceof Selection.SelectionSel sel) {
@@ -882,6 +896,8 @@ public final class MapEditScreen extends Screen {
             if (room != null) y = buildRoomInspector(selected.room(), room, y);
         } else if (selection instanceof Selection.ScenerySel scenery && config != null) {
             y = buildSceneryInspector(config, scenery.clipId(), y);
+        } else if (selection instanceof Selection.StructureSel selected) {
+            y = buildStructureInspector(selected, y);
         } else if (selection instanceof Selection.EnvironmentSel && config != null) {
             y = buildEnvironmentInspector(config, y);
         } else if (selection instanceof Selection.TasksSel && config != null) {
@@ -1620,6 +1636,12 @@ public final class MapEditScreen extends Screen {
                         .withIcon(area ? MapEditIcons.Icon.AREA : MapEditIcons.Icon.PIN, tr("field." + field)));
                 y += ROW_H;
             }
+            if (!structureSlots.isEmpty()) {
+                treeRows.add(new Row(y, ROW_H, tr("structures.title"), null, "select:structures",
+                        selection instanceof Selection.StructureSel, left, w)
+                        .withIcon(MapEditIcons.Icon.CUBE, tr("structures.title")));
+                y += ROW_H;
+            }
             treeRows.add(new Row(y, ROW_H, tr("scenery.title"), null, "select:scenery",
                     selection instanceof Selection.ScenerySel current && current.clipId() == null, left, w).withIcon(MapEditIcons.Icon.LOOP, tr("scenery.title")));
             y += ROW_H;
@@ -1834,6 +1856,112 @@ public final class MapEditScreen extends Screen {
             y += ROW_H + 4;
         }
         return y;
+    }
+
+    private int buildStructureInspector(Selection.StructureSel selected, int y) {
+        MapStructures.Slot slot = structureSlots.get(selected.slot());
+        MapStructures.Variant variant = slot.variants().get(selected.variant());
+        int start = y;
+        y = structurePicker(y, "slot", selected.slot(), structureSlots.size(), slot.name());
+        y = panelCaptionBlock(y, tr("structures.target", slot.target().toShortString()).getString(), MUTED);
+        y = panelCaptionBlock(y, tr("structures.size", slot.size().getX(), slot.size().getY(), slot.size().getZ()).getString(), MUTED);
+        y = sectionEnd(start, y, MODULE_POSE);
+
+        start = y;
+        y = structurePicker(y, "variant", selected.variant(), slot.variants().size(), variant.name());
+        y = panelCaptionBlock(y, tr("structures.source", variant.source().toShortString()).getString(), MUTED);
+        Text weight = tr("structures.weight");
+        int fieldWidth = 48;
+        caption(y + 6, weight, TEXT, panelLeft(), panelWidth() - fieldWidth - 4);
+        structureWeight = input(panelRight() - fieldWidth, y, fieldWidth, Integer.toString(variant.weight()), weight);
+        y = panelCaptionBlock(y + ROW_H + 4, tr("structures.odds").getString(), MUTED);
+        int half = (panelWidth() - 4) / 2;
+        rows.add(new Row(y, ROW_H, tr("structures.visit"), null, canNavigate() ? "structure:visit" : "noop",
+                false, panelLeft(), half));
+        rows.add(new Row(y, ROW_H, tr("structures.return"), null, canNavigate() ? "structure:return" : "noop",
+                false, panelRight() - half, half));
+        y = panelCaptionBlock(y + ROW_H + 4, tr("structures.edit").getString(), MUTED);
+        y = sectionEnd(start, y, MODULE_ROOM);
+
+        start = y;
+        y = sectionStart(y, tr("structures.preview"));
+        y = panelCaptionBlock(y, tr("structures.warning").getString(), WARN);
+        boolean ready = canPreviewStructures();
+        rows.add(new Row(y, ROW_H, tr("structures.roll"), null, ready ? "structure:roll" : "noop",
+                false, panelLeft(), half));
+        rows.add(new Row(y, ROW_H, tr("structures.reset"), null, ready ? "structure:reset" : "noop",
+                false, panelRight() - half, half));
+        y += ROW_H;
+        if (!ready) {
+            y = panelCaptionBlock(y + 4, Text.translatable("commands.sparkdlc.mapedit.structures_busy").getString(), MUTED);
+        }
+        return sectionEnd(start, y, MODULE_ACTIONS);
+    }
+
+    private int structurePicker(int y, String key, int index, int count, String name) {
+        y = sectionStartBare(y);
+        caption(y + 6, tr("structures." + key, index + 1, count), TEXT, panelLeft(), panelWidth() - 48);
+        rows.add(new Row(y, ROW_H, Text.literal("<"), null, count > 1 ? "structure:" + key + "Prev" : "noop",
+                false, panelRight() - 44, 20));
+        rows.add(new Row(y, ROW_H, Text.literal(">"), null, count > 1 ? "structure:" + key + "Next" : "noop",
+                false, panelRight() - 20, 20));
+        return panelCaptionBlock(y + ROW_H + 3, name, ACCENT);
+    }
+
+    private boolean flushStructureWeight(NbtCompound config, Selection.StructureSel selected) {
+        if (structureWeight == null || structureWeight.getText().equals(structureWeight.appliedValue)) {
+            return true;
+        }
+        int weight = Integer.parseInt(structureWeight.getText().trim());
+        if (!MapStructures.setWeight(config, selected.slot(), selected.variant(), weight)) {
+            inputError = tr("structures.invalid_weight").getString();
+            return false;
+        }
+        MapEditClientState.markDirty();
+        return true;
+    }
+
+    private boolean canPreviewStructures() {
+        return canNavigate() && MapEditClientState.canSave() && !MapEditClientState.simulating()
+                && !MapEditClientState.simulationPending() && MapEditClientState.editors().size() <= 1;
+    }
+
+    private void structureAction(String action) {
+        if (!(selection instanceof Selection.StructureSel selected) || !flushForm()) {
+            rebuildPreservingInputs();
+            return;
+        }
+        int step = action.endsWith("Prev") ? -1 : 1;
+        switch (action) {
+            case "slotPrev", "slotNext" -> selection = new Selection.StructureSel(
+                    Math.floorMod(selected.slot() + step, structureSlots.size()), 0);
+            case "variantPrev", "variantNext" -> selection = new Selection.StructureSel(selected.slot(),
+                    Math.floorMod(selected.variant() + step, structureSlots.get(selected.slot()).variants().size()));
+            case "visit" -> MapEditClientState.sendStructureNavigate(selected.slot(), selected.variant());
+            case "return" -> MapEditClientState.sendStructureNavigate(selected.slot(), -1);
+            case "roll", "reset" -> {
+                int request = action.equals("roll") ? MapEditWorkspaceActionC2SPacket.ROLL_STRUCTURES
+                        : MapEditWorkspaceActionC2SPacket.RESET_STRUCTURES;
+                confirm(tr("structures.confirm", tr("structures." + action)), () -> previewStructures(request), 2);
+                return;
+            }
+        }
+        remember();
+        rebuildPreservingInputs();
+    }
+
+    private void previewStructures(int request) {
+        if (!canPreviewStructures()) {
+            return;
+        }
+        // A newly typed weight may still be waiting for the next staged write. Never draw from an older pool.
+        // 刚输入的签数可能还没暂存到服务端，不能按旧签数抽取。
+        if (MapEditClientState.dirty()) {
+            MapEditClientState.sendSave();
+            MapEditClientState.setSaveContinuation(() -> MapEditClientState.sendWorkspaceAction(request));
+        } else {
+            MapEditClientState.sendWorkspaceAction(request);
+        }
     }
 
     private static @Nullable MapSceneryConfig.Clip sceneryClip(NbtCompound config, @Nullable String id) {
@@ -2937,6 +3065,9 @@ public final class MapEditScreen extends Screen {
             int max = capacity == null ? 0 : Integer.parseInt(capacity.getText().trim());
             if (capacity != null && max < 0) throw new NumberFormatException();
             NbtCompound config = MapEditClientState.working();
+            if (selection instanceof Selection.StructureSel selected && config != null && !flushStructureWeight(config, selected)) {
+                return false;
+            }
             if (selection instanceof Selection.EnvironmentSel && config != null && !flushEnvironment(config)) return false;
             if (selection instanceof Selection.TasksSel && config != null && !flushTasks(config)) return false;
             if (selection == null && config != null && !flushPlayerSettings(config)) return false;
@@ -5270,6 +5401,9 @@ public final class MapEditScreen extends Screen {
             return room != null && room.name() != null && !room.name().isBlank() ? Text.literal(room.name()) : tr("panel.object.room", roomSel.room() + 1);
         }
         if (selection instanceof Selection.FieldSel field) return tr("field." + field.target().fieldKey());
+        if (selection instanceof Selection.StructureSel) {
+            return tr("structures.title");
+        }
         if (selection instanceof Selection.EnvironmentSel) return tr("environment.title");
         if (selection instanceof Selection.TasksSel) return tr("tasks.title");
         if (selection instanceof Selection.SelectionSel sel) return tr(sel.lobby() ? "selection.title_lobby" : "selection.title");
@@ -6425,6 +6559,10 @@ public final class MapEditScreen extends Screen {
         if (action.startsWith("taskSection:")) { tasksAction("section:" + action.substring("taskSection:".length())); return; }
         if (action.startsWith("taskReward:")) { tasksAction("rewardPick:" + action.substring("taskReward:".length())); return; }
         if (action.startsWith("task:")) { tasksAction(action.substring(5)); return; }
+        if (action.startsWith("structure:")) {
+            structureAction(action.substring("structure:".length()));
+            return;
+        }
         if (action.startsWith("scenery:")) { sceneryAction(action.substring(8)); return; }
         if (action.startsWith("voteToggle:")) { overlayAction(hit); return; }
         if (action.equals("repairCapacities")) {
@@ -6506,6 +6644,12 @@ public final class MapEditScreen extends Screen {
             selection = wasExpanded ? new Selection.RoomSel(roomIndex) : new Selection.SpawnSel(roomIndex, pointIndex);
             revealSelection = !wasExpanded;
             folds().expand(roomIndex);
+        } else if (action.equals("select:structures")) {
+            flushForm();
+            selection = new Selection.StructureSel(0, 0);
+            panelOpen = true;
+            navOpen = false;
+            scroll = 0;
         } else if (action.equals("select:scenery")) {
             flushForm(); selection = new Selection.ScenerySel(null); scroll = 0;
             MapEditClientState.setVisualizing(true);
@@ -6656,6 +6800,8 @@ public final class MapEditScreen extends Screen {
             selection = new Selection.ScenerySel(null);
         } else if (issue.key().startsWith("env_")) {
             selection = new Selection.EnvironmentSel();
+        } else if (issue.key().equals("invalid_structures")) {
+            selection = structureSlots.isEmpty() ? null : new Selection.StructureSel(0, 0);
         } else if (issue.key().equals("invalid_tasks")) {
             selection = new Selection.TasksSel();
         } else if (issue.key().equals("invalid_player_settings") || issue.key().equals("invalid_rules")) {
@@ -6951,6 +7097,11 @@ public final class MapEditScreen extends Screen {
     }
 
 
+    private static String problemKey(MapEditValidation.Problem problem) {
+        return problem.key().equals("invalid_structures") && problem.roomIndex() >= 0
+                ? "structure_room" : problem.key();
+    }
+
     private int problemGuidance(int y, MapEditValidation.Problem problem, int x, int width) {
         List<Text> text = new ArrayList<>();
         if (problem.key().equals("room_no_capacity")) {
@@ -6958,7 +7109,7 @@ public final class MapEditScreen extends Screen {
                     : MapEditConfig.room(MapEditClientState.working(), problem.roomIndex());
             if (room != null) text.add(tr("repair.capacity_value", room.maxPlayers(), room.spawnPoints().size()));
         }
-        text.add(tr("repair." + (problem.key().startsWith("env_") ? "environment" : problem.key())));
+        text.add(tr("repair." + (problem.key().startsWith("env_") ? "environment" : problemKey(problem))));
         for (Text paragraph : text) {
             String remaining = paragraph.getString();
             while (!remaining.isEmpty()) {
@@ -6980,7 +7131,10 @@ public final class MapEditScreen extends Screen {
      * 的序号，然后是本地化的问题本身——绝不暴露内部零基下标与 # 符号，也绝不裸露翻译键。
      */
     private String describeProblem(MapEditValidation.Problem problem) {
-        String reason = tr("problem." + problem.key()).getString();
+        String reason = tr("problem." + problemKey(problem)).getString();
+        if (problem.key().equals("invalid_structures") && problem.roomIndex() < 0) {
+            return tr("problem.describe", tr("structures.title"), reason).getString();
+        }
         if (problem.key().equals("invalid_tasks")) return tr("problem.describe", tr("tasks.title").getString(), reason).getString();
         if (problem.key().equals("invalid_player_settings")) return tr("problem.describe", tr("player.title").getString(), reason).getString();
         if (problem.key().equals("invalid_rules")) return tr("problem.describe", tr("rules.round").getString(), reason).getString();

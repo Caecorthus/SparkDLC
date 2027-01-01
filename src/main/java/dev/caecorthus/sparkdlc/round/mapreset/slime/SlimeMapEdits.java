@@ -437,6 +437,7 @@ public final class SlimeMapEdits {
             // 重置中途加入会编辑一个事务即将摧毁的世界；加入等待结果，而不是静默丢失工作。
             throw new IOException("The editing session of " + mapId + " is resetting onto the published template; retry in a moment");
         }
+        if (state.preview != null) throw new IOException("Wait for the structure preview to finish");
         Session session = new Session(state, editor.getUuid());
         state.members.put(editor.getUuid(), session);
         // Rejoining before the copy is recycled cancels the pending teardown: the world survives.
@@ -463,6 +464,7 @@ public final class SlimeMapEdits {
         session.closeSaveCancelled = true;
         state.members.remove(editor.getUuid());
         session.closed = true;
+        finishPreview(state, false);
         if (!state.members.isEmpty() || state.phase == Phase.CLOSED) return;
         MinecraftServer server = owner;
         if (server == null || !server.isOnThread()) return;
@@ -587,6 +589,48 @@ public final class SlimeMapEdits {
         if (session != null) session.closeSaveCancelled = true;
     }
 
+    /** Preview rewrites only the reserved play volumes. Keep the source room points in the shared draft.
+     * 预览只覆盖预留的游玩区槽位。共享草稿始终保留模板原位的客房落点。
+     */
+    public static @Nullable CompletableFuture<Boolean> previewStructures(Identifier mapId, UUID actor, boolean first) {
+        MapState state = requireReady(mapId);
+        if (state.world == null || state.members.size() != 1 || !state.members.containsKey(actor)
+                || state.preview != null || state.publishing != null || state.resetting != null || state.simulating
+                || state.recoveryDocument != null || state.saving != null && !state.saving.isDone()
+                || state.rollbackUnresolved || tickCount < state.nextPreview) {
+            return null;
+        }
+        state.nextPreview = tickCount + 2 * 20;
+        try {
+            state.preview = new MapStructureAssembly(state.world, first);
+            state.previewResult = new CompletableFuture<>();
+            return state.previewResult;
+        } catch (RuntimeException error) {
+            return CompletableFuture.failedFuture(error);
+        }
+    }
+
+    private static void advancePreview(MapState state) {
+        if (state.preview == null) return;
+        try {
+            if (!state.preview.advance()) return;
+            markWorldChanged(state.world.world());
+            finishPreview(state, true);
+        } catch (RuntimeException error) {
+            SparkDLC.LOGGER.warn("Structure preview failed for {}", state.mapId, error);
+            finishPreview(state, false);
+        }
+    }
+
+    private static void finishPreview(MapState state, boolean success) {
+        if (state.preview == null) return;
+        state.preview.close();
+        state.preview = null;
+        CompletableFuture<Boolean> result = state.previewResult;
+        state.previewResult = null;
+        result.complete(success);
+    }
+
     /** The shared copy's full-simulation switch; false for a map without an editing session. */
     public static boolean simulating(Identifier mapId) {
         MapState state = MAPS.get(mapId.toString());
@@ -601,7 +645,7 @@ public final class SlimeMapEdits {
         MinecraftServer server = owner;
         if (server != null) requireServerThread(server);
         MapState state = requireReadyOrLoading(mapId);
-        if (state.resetting != null) return state.simulating;
+        if (state.resetting != null || state.preview != null) return state.simulating;
         state.simulating = value;
         if (state.world != null) state.world.setSimulating(value);
         return value;
@@ -1047,6 +1091,9 @@ public final class SlimeMapEdits {
         if (state.world == null) {
             return CompletableFuture.failedFuture(new IOException("The editing copy of " + mapId + " is not ready"));
         }
+        if (state.preview != null) {
+            return CompletableFuture.failedFuture(new IOException("Wait for the structure preview to finish"));
+        }
         if (state.publishing != null) {
             return CompletableFuture.failedFuture(new IOException("A publication is already in flight for " + mapId));
         }
@@ -1346,6 +1393,7 @@ public final class SlimeMapEdits {
             return failReset(state, new IOException("Finish the repair operation before resetting this map"));
         if (state.world == null) return failReset(state, new IOException("The editing copy is not ready"));
         if (state.rollbackUnresolved) return failReset(state, new IOException("An unfinished rollback still owns the draft files of " + mapId));
+        if (state.preview != null) return failReset(state, new IOException("Wait for the structure preview to finish"));
         if (state.publishing != null) return failReset(state, new IOException("A publication is in flight for " + mapId));
         if (state.members.size() != 1 || !state.members.containsKey(editor))
             return failReset(state, new IllegalStateException("Resetting to the published template requires a single-editor session; "
@@ -2086,6 +2134,7 @@ public final class SlimeMapEdits {
             finishLoad(state, server);
             finishPublication(state);
             finishReset(state, server);
+            advancePreview(state);
             evaluateIdle(state);
             if (state.members.isEmpty() && state.world == null && state.publishing == null
                     && state.resetting == null && state.phase != Phase.LOADING) {
@@ -2484,6 +2533,7 @@ public final class SlimeMapEdits {
     // =============================================================================================
 
     private static void disposeWorld(MapState state) {
+        finishPreview(state, false);
         NativeSlimeWorld world = state.world;
         if (world == null) return;
         try {
@@ -2635,6 +2685,9 @@ public final class SlimeMapEdits {
         long configRevision;
         @Nullable NbtCompound propertiesOverride;
         @Nullable NativeSlimeWorld world;
+        @Nullable MapStructureAssembly preview;
+        @Nullable CompletableFuture<Boolean> previewResult;
+        long nextPreview;
         boolean closePending;
         boolean dirty;
         @Nullable NbtCompound stats;

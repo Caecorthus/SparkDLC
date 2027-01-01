@@ -7,7 +7,9 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditApplyC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditLobbyS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket;
+import dev.caecorthus.sparkdlc.mapedit.net.MapEditNavigateC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditRoomDoorC2SPacket;
+import dev.caecorthus.sparkdlc.mapedit.net.MapEditWorkspaceActionC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditStateS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.OpenMapEditorS2CPacket;
 import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
@@ -659,7 +661,14 @@ public final class MapEditService {
         MapEditConfig.OrientedPos point;
         if (request.kind() == 0) point = MapEditConfig.spawnPos(config);
         else if (request.kind() == 1) point = MapEditConfig.spectatorSpawnPos(config);
-        else {
+        else if (request.kind() == MapEditNavigateC2SPacket.STRUCTURE) {
+            List<MapStructures.Slot> slots = MapStructures.slots(config);
+            if (request.roomIndex() < 0 || request.roomIndex() >= slots.size()) return;
+            MapStructures.Slot slot = slots.get(request.roomIndex());
+            if (request.spawnIndex() >= slot.variants().size()) return;
+            Box box = slot.bounds(request.spawnIndex() < 0 ? slot.target() : slot.variants().get(request.spawnIndex()).source());
+            point = new MapEditConfig.OrientedPos(box.getCenter().x, box.getCenter().y + 1, box.minZ - 2, 0, 12);
+        } else {
             var rooms = MapEditConfig.rooms(config);
             if (request.roomIndex() < 0 || request.roomIndex() >= rooms.size()) return;
             var points = rooms.get(request.roomIndex()).spawnPoints();
@@ -718,6 +727,21 @@ public final class MapEditService {
         if (editor == null || !editor.mapId().equals(mapId) || session == null || !session.ready()
                 || session.world() != player.getServerWorld()) return;
         switch (action) {
+            case MapEditWorkspaceActionC2SPacket.ROLL_STRUCTURES, MapEditWorkspaceActionC2SPacket.RESET_STRUCTURES -> {
+                if (session.closed() || !session.mapId().equals(mapId) || isClosing(player) || !player.isCreative()) return;
+                var result = SlimeMapEdits.previewStructures(mapId, player.getUuid(),
+                        action == MapEditWorkspaceActionC2SPacket.RESET_STRUCTURES);
+                if (result == null) {
+                    player.sendMessage(Text.translatable(KEY_PREFIX + "structures_busy"), true);
+                    return;
+                }
+                result.whenComplete((done, error) -> {
+                    if (session.closed() || player.getServerWorld() != session.world()) return;
+                    boolean success = error == null && Boolean.TRUE.equals(done);
+                    player.sendMessage(Text.translatable(KEY_PREFIX + (success ? "structures_done" : "structures_failed")), true);
+                    sendWorkspace(player, mapId);
+                });
+            }
             case dev.caecorthus.sparkdlc.mapedit.net.MapEditWorkspaceActionC2SPacket.STATS -> {
                 var server = player.getServer();
                 if (server == null) return;

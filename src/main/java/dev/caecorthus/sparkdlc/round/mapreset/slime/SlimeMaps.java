@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
 import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
 import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
+import dev.caecorthus.sparkdlc.mapedit.MapStructures;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameFunctionsAccessor;
 import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
@@ -888,6 +889,7 @@ public final class SlimeMaps {
             }
             if (slot.phase == Phase.FAILED && slot.runtime != null && slot.runtime.world().getPlayers().isEmpty()) dispose(slot);
             if (slot.loading != null && slot.loading.isDone()) finishPrepare(server, slot);
+            if (slot.assembly != null && slot.phase == Phase.PREPARING) advanceAssembly(slot);
         }
         Slot chosen = selected == null ? null : MAPS.get(selected);
         // No retirement-maintenance gate here: preparation reads template memory exclusively, so
@@ -1238,17 +1240,19 @@ public final class SlimeMaps {
             // The same validation the editor publishes under, on what the copy really uses. A template captured
             // before this check existed is found out here, when it is selected, and not at round start.
             // 与编辑器发布时相同的校验，对象是副本实际使用的配置。早于这项检查捕获的模板在被选中时就在这里查出，而不是等到开局。
-            List<String> problems = LegacyMapMigration.problems(LegacyMapMigration.migrated(slot.runtime.metadata()));
+            NbtCompound metadata = LegacyMapMigration.migrated(slot.runtime.metadata());
+            List<String> problems = LegacyMapMigration.problems(metadata);
             if (!problems.isEmpty()) {
                 dispose(slot);
                 if (slot.runtime == null) slot.phase = Phase.IDLE;
                 needsConfiguration(slot, problems);
                 return;
             }
-            slot.loadDurationMillis = Math.max(0, (System.nanoTime() - slot.prepareStartedNanos) / 1_000_000);
-            slot.phase = Phase.READY;
-            completeTicks = LobbyMapResetRules.COMPLETE_DISPLAY_TICKS;
-            SparkDLC.LOGGER.info("Slime map instance prepared for {}", id(slot.key));
+            if (MapStructures.configured(metadata)) {
+                slot.assembly = new MapStructureAssembly(slot.runtime, false);
+            } else {
+                markPrepared(slot);
+            }
         } catch (IOException | RuntimeException | LinkageError error) {
             // LinkageError: the zstd native library of a third-party jar that cannot load on this machine surfaces
             // on the first frame read, on this thread. It must fail the map, not the server tick.
@@ -1261,6 +1265,25 @@ public final class SlimeMaps {
         }
     }
 
+    private static void advanceAssembly(Slot slot) {
+        try {
+            if (!slot.assembly.advance()) return;
+            slot.assembly.close();
+            slot.assembly = null;
+            markPrepared(slot);
+        } catch (RuntimeException | LinkageError error) {
+            dispose(slot);
+            fail(slot, error);
+        }
+    }
+
+    private static void markPrepared(Slot slot) {
+        slot.loadDurationMillis = Math.max(0, (System.nanoTime() - slot.prepareStartedNanos) / 1_000_000);
+        slot.phase = Phase.READY;
+        completeTicks = LobbyMapResetRules.COMPLETE_DISPLAY_TICKS;
+        SparkDLC.LOGGER.info("Slime map instance prepared for {}", id(slot.key));
+    }
+
     private static void discardLoading(Slot slot) {
         var pending = slot.loading;
         slot.loading = null;
@@ -1270,6 +1293,10 @@ public final class SlimeMaps {
     }
 
     private static void dispose(Slot slot) {
+        if (slot.assembly != null) {
+            slot.assembly.close();
+            slot.assembly = null;
+        }
         if (slot.runtime == null) return;
         try {
             slot.runtime.close();
@@ -1588,6 +1615,7 @@ public final class SlimeMaps {
         boolean sourceClean;
         /** The converted source dimension is still to be unloaded. / 已转换的源维度尚待卸载。 */
         boolean unloadSource;
+        @Nullable MapStructureAssembly assembly;
         @Nullable NativeSlimeWorld runtime;
         @Nullable Set<UUID> startPlayers;
         volatile @Nullable CompletableFuture<SlimeTemplateStore.Archive> loading;

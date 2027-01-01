@@ -14,6 +14,7 @@ import dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules.Verdict;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.DoorInteraction;
+import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.block.SmallDoorBlock;
 import dev.doctor4t.wathe.block_entity.SmallDoorBlockEntity;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
@@ -162,6 +163,25 @@ public final class ConductorDoorControlGameTest implements FabricGameTest {
         check(ConductorRules.isConductor(Noellesroles.CONDUCTOR) && !ConductorRules.isConductor(WatheRoles.CIVILIAN)
                 && !ConductorRules.isConductor(null), "the raw NoellesRoles Conductor only");
         context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH + "opening")
+    public void assigningTheConductorDelaysBothDoorKeys(TestContext context) {
+        Round round = new Round(context);
+        Actor conductor = round.add("cd_opening", Noellesroles.CONDUCTOR, 0.0, 0.0);
+        round.finish(0, () -> {
+            long now = round.world.getTime();
+            RoleAssigned.EVENT.invoker().assignRole(conductor, Noellesroles.CONDUCTOR);
+            ConductorDoorControlService.tryUse(conductor, true);
+            ConductorDoorControlService.tryUse(conductor, false);
+            check(!round.control().isActive() && conductor.heard.contains(COOLDOWN_KEY),
+                    "neither opening nor closing can start during the opening cooldown");
+            long ready = now + 30 * 20;
+            check(cooldown(conductor, ready - 1) == 1 && cooldown(conductor, ready) == 0,
+                    "both keys become ready 30 seconds after assignment");
+            RoleAssigned.EVENT.invoker().assignRole(conductor, WatheRoles.CIVILIAN);
+            check(cooldown(conductor, now) == 0, "another role does not inherit door control's cooldown");
+        });
     }
 
     // ---- Force open / 强行打开 ----

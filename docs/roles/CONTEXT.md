@@ -5829,8 +5829,8 @@ Current build baseline:
     `ApprenticeWandGameTest` (the 【联动-残月】 order).
 - `role/civilian/conductor/`: the mod's addition to the NoellesRoles Conductor (`noellesroles:conductor`, 列车长; owner
   2026-12-09, "列车长 加强"): the door control, one key-bound skill with two variants. Rules and numbers in
-  `ConductorRules`: 20 s (`DOOR_CONTROL_TICKS`), 120 s cooldown counted from the cast and shared by both variants, no
-  opening cooldown, the raw role only (neither the Black Raven's disguise nor the Coroner's casts it).
+  `ConductorRules`: 20 s (`DOOR_CONTROL_TICKS`), 30 s from assignment to first use, then 120 s from each cast,
+  shared by both variants. The raw role only (neither the Black Raven's disguise nor the Coroner's casts it).
     - Request: `ConductorDoorControlC2SPacket(open)` (`sparkdlc:conductor_door_control`, one row in
       `config/payload-policy/actions.tsv`), `open = true` from the shared ability key (the `PrimaryAbilityController` dispatcher
       branch, the last role branch; NoellesRoles gives its Conductor no use of that key), `false` from Role Skill 2
@@ -11029,7 +11029,7 @@ and stores 3, 4 and 7 use their own predicates without a round gate. The per-sto
    admin `clearCooldown` does not reach it.
 50. `sparkdlc:conductor_door_control` (`RoleForcedCooldowns#conductorDoorControl`, 2026-12-09, appended after
    Dio's time stop): the Conductor's door control, for the raw role in an ACTIVE round. Remaining time
-   counts to the absolute ready tick in `ConductorComponent`; there is no opening cooldown, and the nominal is
+   counts to the absolute ready tick in `ConductorComponent`; assignment starts a 30 s cooldown, and the nominal is
    `ConductorRules.DOOR_CONTROL_COOLDOWN_TICKS` (2400). Every write only moves the ready tick later through the
    syncing `setReadyTick`. No item, so the admin `clearCooldown` does not reach it.
 51. `sparkdlc:decree_mage_cast` (`RoleForcedCooldowns#decreeMageCast`, 2026-12-09, appended after the

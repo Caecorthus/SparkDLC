@@ -9,11 +9,13 @@ import org.ladysnake.cca.api.v3.component.ComponentRegistry;
 /**
  * Stable CCA contract {@code sparkdlc:conductor_player} (NEVER_COPY): the absolute world tick at which the Conductor's
  * door control is ready again, synced only to its owner (whose HUD counts it down against the client world clock). NBT
- * keeps it across a mid-round relog; role assignment and Wathe's {@code ResetPlayer} clear it. The forced-cooldown
+ * keeps it across a mid-round relog. Assignment starts the opening cooldown for a Conductor; other assignments and
+ * Wathe's {@code ResetPlayer} clear it. The forced-cooldown
  * store {@code sparkdlc:conductor_door_control} only ever raises it. The running control itself is world state
  * ({@link ConductorDoorControlComponent}).
  * 稳定 CCA 契约 {@code sparkdlc:conductor_player}（NEVER_COPY）：列车长车门控制再次就绪的绝对世界刻，只同步给本人（本人 HUD
- * 依据客户端世界时钟倒数）。NBT 使其在局中重新登录后保留；身份分配与 Wathe 的 {@code ResetPlayer} 会清空它。强制冷却存储
+ * 依据客户端世界时钟倒数）。NBT 使其在局中重新登录后保留；分配列车长时设定开局冷却，分配其他身份或 Wathe 的
+ * {@code ResetPlayer} 会清空它。强制冷却存储
  * {@code sparkdlc:conductor_door_control} 只会把它推后。进行中的控制本身是世界状态（{@link ConductorDoorControlComponent}）。
  */
 public final class ConductorComponent extends OwnerReadyTickComponent {

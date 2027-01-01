@@ -395,6 +395,20 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
     // ---------------------------------------------------------------------------------------------
 
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_environment_geometry")
+    public void rotatedDistantClipsMeetAtTheSameEdge(TestContext context) {
+        Box source = new Box(10_000_000, 64, 0, 10_000_030, 72, 20);
+        var scene = new MapSceneryConfig.Scene(true, new MapEditConfig.OrientedPos(0, 64, 0, 30, 0),
+                8, 0, 0, false, List.of(new MapSceneryConfig.Clip("clip", "clip", source)));
+        List<MapSceneryTransform.Placement> copies = MapSceneryTransform.positions(scene, 0, 1);
+        Vec3d camera = new Vec3d(0, 64, 0);
+        Vector3f end = copies.get(1).chunkOffset(camera, source.minX, source.minY, source.minZ)
+                .add((float) source.getLengthX(), 0, 0);
+        Vector3f start = copies.get(2).chunkOffset(camera, source.minX, source.minY, source.minZ);
+        context.assertTrue(end.equals(start, 0.0001F), "a rotated scenery loop split at the seam: " + end + " vs " + start);
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_environment_geometry")
     public void sceneryFogFollowsEachDisplayedCopy(TestContext context) {
         Box source = new Box(-48, 64, 21, -32, 72, 28);
         var camera = new Vec3d(5.5, 71, -3.5);

@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.mapedit;
 
 import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
 import dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment;
+import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEnvironmentS2CPayload;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.WatheConfig;
@@ -208,6 +209,16 @@ public final class MapEnvironmentClient {
     public static boolean hasEntry(Identifier worldId) {
         Entry entry = entries.get(worldId);
         return entry != null && entry.configuration() != null;
+    }
+
+    /** Only the local prediction of landing sounds; damage remains server-side.
+     * 只影响本地预测的摔伤音效，伤害仍由服务端判定。 */
+    public static boolean suppressesFallSounds(ClientPlayerEntity player) {
+        if (player != MinecraftClient.getInstance().player || !SparkDlcServerConnection.isConfirmedServer()) {
+            return false;
+        }
+        Entry entry = entries.get(player.getWorld().getRegistryKey().getValue());
+        return entry != null && !entry.editor() && MapRules.fallDamageDisabled(entry.configuration(), null);
     }
 
     public static boolean editorEntry(Identifier worldId) {

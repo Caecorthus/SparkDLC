@@ -201,7 +201,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   metadata the same `SceneZones` rules run during active rounds only.
 - **Fall damage**: `SlimeMaps` captures `MapRules.fallDamageDisabled` at boarding. The map overrides the lobby;
   absent rules leave normal damage in place. `LivingEntityRoundFallDamageMixin` checks only players in an active
-  match copy, before landing sounds and before direct fall damage is converted to body damage.
+  match copy, before landing sounds and before direct fall damage is converted to body damage. On activation
+  the environment snapshot carries the effective rule to the local sound hook; late joins receive the same rule.
 - **Map environment**: a map's scenery, visibility, fog, ambience and wind/snow presentation, carried by its
   saved draft and published version. Each match keeps the environment of the version it opened. Night fog follows
   the map's day clock. Repeated terrain uses camera-relative chunk offsets for the same fog range as the map.

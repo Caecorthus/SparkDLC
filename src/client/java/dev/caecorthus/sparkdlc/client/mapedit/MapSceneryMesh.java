@@ -131,7 +131,7 @@ public final class MapSceneryMesh implements AutoCloseable {
         // Terrain shaders compute fog distance from Position + ChunkOffset before applying ModelViewMat.
         // 地形着色器在模型视图矩阵之前就用 Position + ChunkOffset 求雾距，平移量必须交给着色器。
         Vector3f offset = placement.chunkOffset(context.camera().getPos(), anchorX, anchorY, anchorZ);
-        Matrix4f rotation = new Matrix4f(placement.matrix()).setTranslation(0, 0, 0);
+        Matrix4f rotation = placement.matrix().setTranslation(0, 0, 0);
         Matrix4f model = new Matrix4f(context.positionMatrix()).mul(rotation);
         client.gameRenderer.getLightmapTextureManager().enable();
         for (LayerMesh mesh : meshes) {

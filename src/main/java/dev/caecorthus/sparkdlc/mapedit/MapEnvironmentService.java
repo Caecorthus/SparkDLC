@@ -116,8 +116,12 @@ public final class MapEnvironmentService {
         if (instance == null) {
             return MapEnvironmentS2CPayload.clearing(worldId, revision);
         }
-        NbtCompound document = instance.configDocument();
-        return new MapEnvironmentS2CPayload(worldId, revision,
-                MapEditEnvironment.snapshot(document), instance.editor());
+        NbtCompound snapshot = MapEditEnvironment.snapshot(instance.configDocument());
+        // Send the resolved match rule, never the draft or a later publication. Older clients ignore this leaf.
+        // 只发送本局确定的规则，不读取草稿或后来发布的版本。旧客户端会忽略此字段。
+        if (instance.fallDamageDisabled()) {
+            MapRules.set(snapshot, MapRules.Field.DISABLE_FALL_DAMAGE, 1);
+        }
+        return new MapEnvironmentS2CPayload(worldId, revision, snapshot, instance.editor());
     }
 }

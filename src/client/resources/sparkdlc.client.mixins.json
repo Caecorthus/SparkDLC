@@ -601,7 +601,8 @@
     "role.neutral.lonewalker.LoneWalkerWatcherMenuMixin",
     "role.neutral.lonewalker.LoneWalkerChatMixin",
     "voice.VoiceStatusIconMixin",
-    "mapedit.MapSceneryFogDistanceMixin"
+    "mapedit.MapSceneryFogDistanceMixin",
+    "round.mapreset.LocalPlayerFallSoundMixin"
   ],
   "injectors": {
     "defaultRequire": 1

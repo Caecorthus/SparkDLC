@@ -338,6 +338,9 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
     }
 
     private static void checkFallDamage(TestContext ctx, ServerPlayerEntity player) throws ReflectiveOperationException {
+        var snapshot = dev.caecorthus.sparkdlc.mapedit.MapEnvironmentService.snapshotFor(player.getServerWorld());
+        ctx.assertTrue(MapRules.fallDamageDisabled(snapshot.configuration(), null),
+                "a joining player would still hear the fall after the map was republished");
         // This actor never ticks or acknowledges dimension transfers. / 测试玩家不会走刻或确认传送。
         var joinProtection = ServerPlayerEntity.class.getDeclaredField("joinInvulnerabilityTicks");
         joinProtection.setAccessible(true);

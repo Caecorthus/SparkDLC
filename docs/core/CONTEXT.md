@@ -830,10 +830,12 @@ nor inside a faction's chat or voice.
   the faction chat below): `SparkDLC.mayUseTextChat` asks `refusesPublicText` after the Decree Mage's 禁止发言, and
   the `/msg` and `/teammsg` mixins ask it last (`docs/roles/CONTEXT.md`, Decree Mage, `SPEECH`). Each refused attempt
   shows `message.sparkdlc.self_select.silent` in the action bar. A player who is no participant is never asked.
-- **Boarding and selection.** Public silence and voice routing start with the board. The first 15 s of CHOOSING
-  are boarding (8 s through separate faction entrances, 7 s on the common platform; `DrawPreview.FACTION_TICKS`).
-  The server refuses faction text, emotes and picks until the sheet opens. At 35 s the draw closes picks;
-  faction text and emotes stay open through READING until the real start at 45 s.
+- **Boarding and selection.** Public silence and voice routing start with the board. By default the first 15 s
+  of CHOOSING are boarding (8 s through separate faction entrances, 7 s on the common platform;
+  `DrawPreview.FACTION_TICKS`). The server refuses faction text, emotes and picks until the sheet opens.
+  `/sparkdlc openingAnimation off` skips only boarding from the next opening, in all three modes. The switch
+  lives on the scoreboard (`MapControlComponent`); worlds without the key keep boarding. From sheet opening,
+  picks last 20 s and faction text and emotes stay open through READING until the real start at 30 s.
 - **Faction chat.** `onChat` (from `SelfSelectChatC2SPayload`) relays a line only from a member of a talk group and
   only to the online members of that group whose client can receive `SelfSelectChatS2CPayload`, the sender
   included. The line is cleaned first (`sanitize`: breaks and tabs to spaces, the characters vanilla chat refuses

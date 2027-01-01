@@ -30,12 +30,15 @@ public final class MapControlComponent implements Component {
 
     private static final String DISABLED_KEY = "Disabled";
     private static final String LEGACY_MAPS_KEY = "LegacyMaps";
+    private static final String OPENING_ANIMATION_KEY = "OpeningAnimation";
 
     // Sorted so the status listing and the saved list keep a stable order.
     // 有序集合，使状态列表与保存的列表顺序稳定。
     private final Set<Identifier> disabled = new TreeSet<>();
     /** Old-style rounds in the current world (no shared lobby, no Slime arenas). / 旧版开局模式（不用公共大厅与 Slime 副本）。 */
     private boolean legacyMaps;
+    /** The round-start faction preview (boarding animation) is played. / 是否播放开局阵容展示过场（登车动画）。 */
+    private boolean openingAnimation = true;
 
     public MapControlComponent(Scoreboard scoreboard) {
     }
@@ -66,6 +69,15 @@ public final class MapControlComponent implements Component {
         this.legacyMaps = legacyMaps;
     }
 
+    /** Whether the round-start faction preview (boarding animation) is played. / 是否播放开局阵容展示过场（登车动画）。 */
+    public boolean openingAnimation() {
+        return openingAnimation;
+    }
+
+    public void setOpeningAnimation(boolean openingAnimation) {
+        this.openingAnimation = openingAnimation;
+    }
+
     @Override
     public void readFromNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
         disabled.clear();
@@ -77,6 +89,7 @@ public final class MapControlComponent implements Component {
             }
         }
         legacyMaps = tag.getBoolean(LEGACY_MAPS_KEY);
+        openingAnimation = !tag.contains(OPENING_ANIMATION_KEY) || tag.getBoolean(OPENING_ANIMATION_KEY);
     }
 
     @Override
@@ -87,5 +100,6 @@ public final class MapControlComponent implements Component {
         }
         tag.put(DISABLED_KEY, list);
         tag.putBoolean(LEGACY_MAPS_KEY, legacyMaps);
+        tag.putBoolean(OPENING_ANIMATION_KEY, openingAnimation);
     }
 }

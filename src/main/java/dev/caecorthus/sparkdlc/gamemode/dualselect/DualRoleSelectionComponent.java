@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
 import dev.caecorthus.sparkdlc.gamemode.OpeningLocks;
+import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.nbt.NbtCompound;
@@ -141,13 +142,20 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
         deal = dealt;
         locks = new OpeningLocks(world, players, dealt.dealt(), dealt.traits());
         boolean choosing = dealt.offers().values().stream().anyMatch(offer -> offer.alternative() != null);
+        worldKey = world.getRegistryKey();
+        lastHoldTick = world.getServer().getTicks();
+        boolean boarding = MapControl.state(world.getServer()).openingAnimation();
+        if (!boarding && !choosing) {
+            // Keep the deal and its locks for this start without sending a faction preview.
+            // 保留本次开局的预抽和锁定，不发送阵营展示。
+            phase = Phase.READY;
+            return;
+        }
         phase = choosing ? Phase.CHOOSING : Phase.BOARDING;
-        ticksLeft = choosing ? TOTAL_TICKS : DrawPreview.FACTION_TICKS;
+        ticksLeft = (boarding ? DrawPreview.FACTION_TICKS : 0) + (choosing ? CHOOSE_TICKS + REVEAL_TICKS : 0);
         for (ServerPlayerEntity player : players) {
             anchors.put(player.getUuid(), player.getPos());
         }
-        worldKey = world.getRegistryKey();
-        lastHoldTick = world.getServer().getTicks();
         sync();
     }
 

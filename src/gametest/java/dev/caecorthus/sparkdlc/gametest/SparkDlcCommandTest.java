@@ -90,11 +90,8 @@ import java.util.function.IntPredicate;
 public final class SparkDlcCommandTest implements FabricGameTest {
     /**
      * Every executable path of the mod's own commands, in registration order: the subcommands of the one
-     * {@code /sparkdlc} root (the order the five mods registered their own roots in before the fusion, with
-     * {@code mapControl} and {@code slimeMap} after the anti-fast-round command, then {@code healthMode} and
-     * {@code mapVoteNames}), and the {@code /replay} root, which shares its node with {@code /sparkdlc replay}.
-     * 本模组自有命令的全部可执行路径，按注册顺序排列：唯一 {@code /sparkdlc} 根节点的子命令（即融合前五个模组注册各自根节点的顺序，
-     * 防速通命令之后是 {@code mapControl} 与 {@code slimeMap}，然后是 {@code healthMode} 与 {@code mapVoteNames}），
+     * {@code /sparkdlc} root, and the {@code /replay} root, which shares its node with {@code /sparkdlc replay}.
+     * 本模组自有命令的全部可执行路径，按注册顺序排列：唯一 {@code /sparkdlc} 根节点的子命令，
      * 以及与 {@code /sparkdlc replay} 共用节点的 {@code /replay} 根节点。
      */
     private static final List<String> CURRENT_COMMANDS = List.of(
@@ -113,6 +110,9 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc antifastround",
             "sparkdlc antifastround <enabled>",
             "sparkdlc antifastround <enabled> <seconds>",
+            "sparkdlc openingAnimation",
+            "sparkdlc openingAnimation on",
+            "sparkdlc openingAnimation off",
             "sparkdlc mapControl",
             "sparkdlc mapControl <map> on",
             "sparkdlc mapControl <map> off",
@@ -242,7 +242,8 @@ public final class SparkDlcCommandTest implements FabricGameTest {
      * Subcommands added after 2.0.1: they were never a colon root, so no old spelling of them may appear.
      * 2.0.1 之后新增的子命令：它们从来不是冒号根节点，因此不得出现它们的旧写法。
      */
-    private static final List<String> COMMANDS_WITHOUT_AN_OLD_NAME = List.of("replay", "slimeMap", "mapVoteNames", "map");
+    private static final List<String> COMMANDS_WITHOUT_AN_OLD_NAME = List.of(
+            "replay", "openingAnimation", "slimeMap", "mapVoteNames", "map");
 
     /**
      * One input per shape of every current {@code /sparkdlc} command. Selectors only have to parse; nothing here is
@@ -256,6 +257,7 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc completeTask outside", "sparkdlc completeTask Breathe_Air @a",
             "sparkdlc setSanity 50", "sparkdlc setSanity -12.5 @a",
             "sparkdlc antifastround", "sparkdlc antifastround true", "sparkdlc antifastround false 30",
+            "sparkdlc openingAnimation", "sparkdlc openingAnimation on", "sparkdlc openingAnimation off",
             "sparkdlc mapControl", "sparkdlc mapControl wathe:some_map on", "sparkdlc mapControl some_map off",
             "sparkdlc emergencyMeetingChances 1",
             "sparkdlc voteTime 60",
@@ -289,7 +291,7 @@ public final class SparkDlcCommandTest implements FabricGameTest {
      */
     private static final Map<String, List<String>> NODE_COMMANDS = Map.of(
             "sparkdlc.command.admin", List.of("clearCooldown", "addTask", "deleteTask",
-                    "completeTask", "setSanity", "antifastround",
+                    "completeTask", "setSanity", "antifastround", "openingAnimation",
                     "mapControl", "slimeMap", "healthMode", "mapVoteNames"),
             "sparkdlc.command.setmana", List.of("setMana"),
             "sparkdlc.command.forceability", List.of("forceAbility"),

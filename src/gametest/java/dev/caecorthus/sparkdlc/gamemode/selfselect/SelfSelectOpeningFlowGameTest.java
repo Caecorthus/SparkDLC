@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest.Table;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameFunctionsAccessor;
 import dev.caecorthus.sparkdlc.mixin.wathe.MurderGameModeAccessor;
+import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.doctor4t.wathe.api.Role;
@@ -102,6 +103,26 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
     private static boolean listening;
     private static boolean watching;
     private static int dealtWhileSilent;
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void skippingBoardingStartsWithTheFullSheetClock(TestContext test) {
+        var state = MapControl.state(test.getWorld().getServer());
+        boolean previous = state.openingAnimation();
+        try (Table table = new Table(test); Stage stage = new Stage(table)) {
+            stage.seat(12);
+            state.setOpeningAnimation(false);
+            require(attempt(table) && table.board.showingSheet()
+                            && table.board.ticksLeft() == SelfSelectComponent.SHEET_TICKS,
+                    "the sheet opens immediately with all selection and reading time left");
+            state.setOpeningAnimation(true);
+            hold(table, SelfSelectComponent.CHOOSE_TICKS);
+            require(table.board.phase() == Phase.READING && table.board.ticksLeft() == SelfSelectComponent.READ_TICKS,
+                    "turning boarding back on does not change this opening");
+        } finally {
+            state.setOpeningAnimation(previous);
+        }
+        test.complete();
+    }
 
     /**
      * From the first held attempt to the running round. While the opening is on, every participant outside a talk

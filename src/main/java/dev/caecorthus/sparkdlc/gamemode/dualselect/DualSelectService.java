@@ -122,7 +122,7 @@ public final class DualSelectService {
             return false;
         }
         pick.begin(world, DualSelectDraw.preview(world, game, players), players);
-        return true;
+        return pick.phase() != DualRoleSelectionComponent.Phase.READY;
     }
 
     /** Replay the preview through pairing before applying compensation. / 先按预抽通过配对，再落实善良补偿。 */

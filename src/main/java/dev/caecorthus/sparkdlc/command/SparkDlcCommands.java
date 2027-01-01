@@ -7,6 +7,7 @@ import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.caecorthus.sparkdlc.command.admin.AntiFastRoundCommand;
 import dev.caecorthus.sparkdlc.command.admin.CooldownCommand;
 import dev.caecorthus.sparkdlc.command.admin.MapControlCommand;
+import dev.caecorthus.sparkdlc.command.admin.OpeningAnimationCommand;
 import dev.caecorthus.sparkdlc.command.admin.SanityCommand;
 import dev.caecorthus.sparkdlc.command.admin.SlimeMapCommand;
 import dev.caecorthus.sparkdlc.command.admin.TaskCommand;
@@ -92,6 +93,7 @@ public final class SparkDlcCommands {
         TaskCommand.register(sparkdlc);
         SanityCommand.register(sparkdlc);
         AntiFastRoundCommand.register(sparkdlc);
+        OpeningAnimationCommand.register(sparkdlc);
         MapControlCommand.register(sparkdlc);
         SlimeMapCommand.register(sparkdlc);
 

@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gamemode.dualselect;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
+import dev.caecorthus.sparkdlc.gamemode.OpeningAnimation;
 import dev.caecorthus.sparkdlc.gamemode.OpeningLocks;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
@@ -142,13 +143,23 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
         locks = new OpeningLocks(world, players, dealt.dealt(), dealt.traits());
         boolean choosing = dealt.offers().values().stream().anyMatch(offer -> offer.alternative() != null);
         phase = choosing ? Phase.CHOOSING : Phase.BOARDING;
-        ticksLeft = choosing ? TOTAL_TICKS : DrawPreview.FACTION_TICKS;
+        // With the opening animation switched off the faction preview segment is skipped: a fixed deal is ready at
+        // once, and a dual-select opening goes straight to the sheet (the pick and reveal clocks stay).
+        // 关掉开场动画时跳过阵容展示那一段：固定发牌直接进入就绪，双选开局直接打开告示页（选择与揭晓的计时保留）。
+        if (OpeningAnimation.enabled(world.getServer())) {
+            ticksLeft = choosing ? TOTAL_TICKS : DrawPreview.FACTION_TICKS;
+        } else {
+            ticksLeft = choosing ? CHOOSE_TICKS + REVEAL_TICKS : 0;
+        }
         for (ServerPlayerEntity player : players) {
             anchors.put(player.getUuid(), player.getPos());
         }
         worldKey = world.getRegistryKey();
         lastHoldTick = world.getServer().getTicks();
         sync();
+        if (!choosing && ticksLeft <= 0) {
+            resolve();
+        }
     }
 
     @Nullable DualSelectDraw.Deal boarding() {

@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gamemode.selfselect;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
+import dev.caecorthus.sparkdlc.gamemode.OpeningAnimation;
 import dev.caecorthus.sparkdlc.gamemode.OpeningLocks;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
@@ -268,7 +269,10 @@ public final class SelfSelectService {
         // The numbered killers are a signal group only: emotes, no text line and no voice.
         // 有编号的杀手只是信号分组：只有表情，没有文字频道，也没有语音。
         SelfSelectComms.open(server, List.copyOf(dealt.seats.keySet()), talkGroups, dealt.killerNumbers);
-        publish(board(server), dealt, Phase.CHOOSING, SelfSelectComponent.TOTAL_TICKS);
+        // Opening animation off: skip the faction reveal segment (and its 15 s hold), keeping the sheet clocks.
+        // 关掉开场动画：跳过阵容展示那一段（及其 15 秒等待），告示页计时保留。
+        publish(board(server), dealt, Phase.CHOOSING,
+                OpeningAnimation.enabled(server) ? SelfSelectComponent.TOTAL_TICKS : SelfSelectComponent.SHEET_TICKS);
     }
 
     /**

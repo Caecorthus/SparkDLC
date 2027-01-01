@@ -657,6 +657,31 @@ def requiredMixins = [
 def clientMixinPlugin = "dev.caecorthus.sparkdlc.client.SparkDlcClientMixinPlugin"
 def scavengerRewrite = "dev/caecorthus/sparkdlc/compat/noellesroles/NoellesScavengerBodyHideRewrite"
 
+// Match the method annotations, not every method in the class: shadows must keep their target names.
+// 按方法注解识别注入器和访问器，不检查类里的所有方法：Shadow 必须保留目标名称。
+def verifyMixinHandlers = { node ->
+    node.methods.each { method ->
+        verifySupport.annotationsOf(method).each { annotation ->
+            def type = annotation.desc
+            if (type == "Lorg/spongepowered/asm/mixin/Overwrite;") {
+                throw new GradleException("${node.name}#${method.name}: replace @Overwrite with a composable hook")
+            }
+            def accessor = type in ["Lorg/spongepowered/asm/mixin/gen/Accessor;",
+                    "Lorg/spongepowered/asm/mixin/gen/Invoker;"]
+            def injector = (type.startsWith("Lorg/spongepowered/asm/mixin/injection/") ||
+                    type.startsWith("Lcom/llamalad7/mixinextras/injector/")) &&
+                    (verifySupport.annotationValue(annotation, "method") != null ||
+                            verifySupport.annotationValue(annotation, "target") != null)
+            if ((accessor || injector) && !(method.name ==~ /sparkdlc\$[a-z][a-zA-Z0-9]*/)) {
+                throw new GradleException("${node.name}#${method.name}: name the mixin handler sparkdlc\$camelCase")
+            }
+            if (injector && (method.access & org.objectweb.asm.Opcodes.ACC_PRIVATE) == 0) {
+                throw new GradleException("${node.name}#${method.name}: mixin injectors must be private")
+            }
+        }
+    }
+}
+
 tasks.register("verifyMixinConfigs") {
     group = "verification"
     description = "Checks the two mixin configs in the remapped jar: identical to their sources, required, one list each, and exactly the mixin classes of their source set (common mixins in the common config, client mixins in the client config)."
@@ -735,6 +760,7 @@ tasks.register("verifyMixinConfigs") {
                     if (!verifySupport.annotationsOf(node).any { it.desc == "Lorg/spongepowered/asm/mixin/Mixin;" }) {
                         throw new GradleException("${expected.name} lists ${mixinName}, which is not a @Mixin class")
                     }
+                    verifyMixinHandlers(node)
                 }
                 def classesInPackage = zipFile.entries().collect { it.name }.findAll {
                     it.startsWith(packagePath) && it.endsWith(".class") && !it.contains("\$")

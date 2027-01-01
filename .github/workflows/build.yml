@@ -23,11 +23,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      # Depth 2 so the whitespace check can diff against the first parent (the base tip on a PR merge ref).
-      # 深度 2，使空白检查能与第一父提交比较（PR 合并引用上即基础分支末端）。
+      # A PR merge commit's first parent is the base tip. A push may include more than one commit.
+      # PR 合并提交的第一父提交是目标分支末端；一次推送可能包含多个提交。
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
+
+      - name: Select the base for Java style and whitespace checks
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=HEAD^1
+          if [[ -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]]; then
+            base="$BEFORE"
+            git rev-parse --quiet --verify "$base^{commit}" >/dev/null || git fetch --no-tags --depth=1 origin "$base"
+          fi
+          echo "STYLE_BASE=$base" >> "$GITHUB_ENV"
+          git diff --check "$base" HEAD
 
       - uses: actions/setup-java@v6
         with:
@@ -40,15 +52,12 @@ jobs:
       # gradle/verify/.
       # `build` 不会运行任何校验任务，因此显式指定 verifyAll：它运行 gradle/verify/ 下的全部校验任务。
       - name: Build and verify
-        run: ./gradlew --no-daemon --console=plain build verifyAll
+        run: ./gradlew --no-daemon --console=plain -PstyleBase="$STYLE_BASE" build verifyAll
 
       # Boots a real headless server with all five modules and force-applies every common mixin.
       # 启动加载全部五个模块的真实无界面服务器，并强制应用所有通用端 mixin。
       - name: Headless boot test
         run: ./gradlew --no-daemon --console=plain runGameTest
-
-      - name: Whitespace check
-        run: git diff --check HEAD^1 HEAD
 
       - uses: actions/upload-artifact@v7
         with:

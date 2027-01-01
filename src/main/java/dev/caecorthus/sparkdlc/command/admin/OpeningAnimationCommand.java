@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.command.admin;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
-import dev.caecorthus.sparkdlc.gamemode.OpeningAnimation;
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
@@ -38,11 +37,11 @@ public final class OpeningAnimationCommand {
     }
 
     private static int showStatus(ServerCommandSource source) {
-        boolean enabled = OpeningAnimation.enabled(source.getServer());
+        boolean enabled = MapControl.state(source.getServer()).openingAnimation();
         source.sendFeedback(() -> Text.translatableWithFallback(
                 KEY_PREFIX + (enabled ? "status.on" : "status.off"),
                 enabled ? "Opening animation is ON: the faction preview plays before each round"
-                        : "Opening animation is OFF: rounds start straight after the deal"), false);
+                        : "Opening animation is OFF: the faction preview is skipped, but players still get time to choose"), false);
         return enabled ? 1 : 0;
     }
 

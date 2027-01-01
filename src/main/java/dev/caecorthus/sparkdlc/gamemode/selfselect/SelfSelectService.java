@@ -3,10 +3,10 @@ package dev.caecorthus.sparkdlc.gamemode.selfselect;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
-import dev.caecorthus.sparkdlc.gamemode.OpeningAnimation;
 import dev.caecorthus.sparkdlc.gamemode.OpeningLocks;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
+import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
 import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
 import dev.caecorthus.sparkdlc.util.RoleDisplayTextRules;
@@ -272,7 +272,7 @@ public final class SelfSelectService {
         // Opening animation off: skip the faction reveal segment (and its 15 s hold), keeping the sheet clocks.
         // 关掉开场动画：跳过阵容展示那一段（及其 15 秒等待），告示页计时保留。
         publish(board(server), dealt, Phase.CHOOSING,
-                OpeningAnimation.enabled(server) ? SelfSelectComponent.TOTAL_TICKS : SelfSelectComponent.SHEET_TICKS);
+                MapControl.state(server).openingAnimation() ? SelfSelectComponent.TOTAL_TICKS : SelfSelectComponent.SHEET_TICKS);
     }
 
     /**

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.gamemode.dualselect;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.faction.api.FactionCategory;
@@ -9,6 +10,7 @@ import dev.caecorthus.sparkdlc.faction.api.PoliceRoles;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
 import dev.caecorthus.sparkdlc.mixin.wathe.MurderGameModeAccessor;
+import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
 import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
@@ -147,6 +149,30 @@ public final class DualSelectGameTest implements FabricGameTest {
                             && table.game.getFade() == 0,
                     "a ready area with space for one player left the roster in the opening");
             require(players.stream().allMatch(player -> at.equals(player.getPos())), "only part of the roster moved");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void skippingBoardingReleasesTheFixedDealImmediately(TestContext test) throws CommandSyntaxException {
+        var server = test.getWorld().getServer();
+        var state = MapControl.state(server);
+        boolean previous = state.openingAnimation();
+        try (Table table = new Table(test)) {
+            var dispatcher = server.getCommandManager().getDispatcher();
+            var admin = server.getCommandSource().withSilent();
+            dispatcher.execute("sparkdlc openingAnimation off", admin);
+            require(dispatcher.execute("sparkdlc openingAnimation", admin) == 0, "the switch reads back as off");
+            table.game.setGameMode(WatheGameModes.MURDER);
+            List<ServerPlayerEntity> players = table.add(5);
+            table.selector.addForcedRole(WatheRoles.KILLER, players.getFirst().getUuid());
+            table.ready();
+            require(!DualSelectService.holdStart(table.world) && table.pick.phase() == DualRoleSelectionComponent.Phase.READY,
+                    "a fixed deal needs no second start attempt");
+            require(table.pick.plannedRole(players.getFirst().getUuid()) == WatheRoles.KILLER,
+                    "skipping the animation keeps the locked role");
+        } finally {
+            state.setOpeningAnimation(previous);
         }
         test.complete();
     }
@@ -632,6 +658,29 @@ public final class DualSelectGameTest implements FabricGameTest {
         }
         require(table.game.getRole(planned).getFaction() == Faction.CIVILIAN,
                 when + ": the planned Jotaro gets a seat of the civilian pass: " + id(table.game.getRole(planned)));
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void skippingBoardingOpensDualPicksImmediately(TestContext test) {
+        var state = MapControl.state(test.getWorld().getServer());
+        boolean previous = state.openingAnimation();
+        try (Table table = new Table(test)) {
+            state.setOpeningAnimation(false);
+            ServerPlayerEntity player = table.fake("ds-skip");
+            Role other = table.firstOrdinarySeat(FactionCategory.CIVILIAN);
+            var offer = new DualRoleSelectionComponent.Offer(WatheRoles.CIVILIAN, other);
+            var deal = new DualSelectDraw.Deal(Map.of(player.getUuid(), offer.dealt()), Map.of(player.getUuid(), offer),
+                    new PlannedRoundTraits(Map.of()), Map.of());
+            table.pick.begin(table.world, deal, List.of(player));
+            table.pick.choose(player.getUuid(), 1);
+            DualRoleSelectionComponent view = viewFor(table, player);
+            require(view.isChoosing() && view.localChoice() == 1
+                            && view.ticksLeft() == DualRoleSelectionComponent.CHOOSE_TICKS + DualRoleSelectionComponent.REVEAL_TICKS,
+                    "the first tick accepts a choice and leaves both sheet clocks intact");
+        } finally {
+            state.setOpeningAnimation(previous);
+        }
+        test.complete();
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)

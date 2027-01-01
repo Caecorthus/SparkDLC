@@ -272,7 +272,7 @@
   "commands.sparkdlc.mapvotenames.log.map": "  %s：%s",
   "commands.sparkdlc.mapvotenames.log.no_ballots": "  无人投票",
   "commands.sparkdlc.openinganimation.status.on": "开场动画已开启：每局开局前播放阵容展示过场",
-  "commands.sparkdlc.openinganimation.status.off": "开场动画已关闭：发牌后直接开局",
+  "commands.sparkdlc.openinganimation.status.off": "开场动画已关闭：跳过阵容展示，选角时间不变",
   "commands.sparkdlc.openinganimation.set.on": "开场动画已开启（从下一局起生效）",
   "commands.sparkdlc.openinganimation.set.off": "开场动画已关闭：从下一局起跳过阵容展示过场及其 15 秒等待",
   "commands.sparkdlc.antifastround.status.enabled": "防速通局已开启：每局开始时有 %s 秒安全时间",

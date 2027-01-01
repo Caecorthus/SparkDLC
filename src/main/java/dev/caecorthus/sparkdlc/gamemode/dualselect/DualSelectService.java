@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.gamemode.dualselect;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
-import dev.caecorthus.sparkdlc.gamemode.OpeningAnimation;
 import dev.caecorthus.sparkdlc.gamemode.OpeningLocks;
 import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
 import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
@@ -123,8 +122,6 @@ public final class DualSelectService {
             return false;
         }
         pick.begin(world, DualSelectDraw.preview(world, game, players), players);
-        // A fixed deal with the opening animation off is already READY: do not hold the start at all.
-        // 关掉开场动画的固定发牌在 begin 里已直接就绪：不放住开局。
         return pick.phase() != DualRoleSelectionComponent.Phase.READY;
     }
 

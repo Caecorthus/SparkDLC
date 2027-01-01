@@ -272,7 +272,7 @@
   "commands.sparkdlc.mapvotenames.log.map": "  %s: %s",
   "commands.sparkdlc.mapvotenames.log.no_ballots": "  nobody voted",
   "commands.sparkdlc.openinganimation.status.on": "Opening animation is ON: the faction preview plays before each round",
-  "commands.sparkdlc.openinganimation.status.off": "Opening animation is OFF: rounds start straight after the deal",
+  "commands.sparkdlc.openinganimation.status.off": "Opening animation is OFF: the faction preview is skipped, but players still get time to choose",
   "commands.sparkdlc.openinganimation.set.on": "Opening animation is ON (applies from the next round)",
   "commands.sparkdlc.openinganimation.set.off": "Opening animation is OFF: the faction preview and its 15 s wait are skipped from the next round",
   "commands.sparkdlc.antifastround.status.enabled": "Anti-fast-round is enabled: %s s of safe time at each round start",

@@ -92,7 +92,6 @@
     "mapedit.MapEnvironmentWatheClientMixin",
     "mapedit.MapSceneryCameraMixin",
     "mapedit.MapSceneryFogColorMixin",
-    "mapedit.MapSceneryFogDistanceMixin",
     "mapedit.MapVotingScreenEditorFilterMixin",
     "role.civilian.spiritualist.SpiritPossessionMouseMixin",
     "role.civilian.spiritualist.SpiritPossessionSpiritCameraMixin",
@@ -601,7 +600,8 @@
     "role.neutral.lonewalker.LoneWalkerWatcherHudMixin",
     "role.neutral.lonewalker.LoneWalkerWatcherMenuMixin",
     "role.neutral.lonewalker.LoneWalkerChatMixin",
-    "voice.VoiceStatusIconMixin"
+    "voice.VoiceStatusIconMixin",
+    "mapedit.MapSceneryFogDistanceMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -199,8 +199,12 @@ This glossary describes the runtime contract vocabulary used by code and tests.
 - **Fog Zone**: `LinkedMapScenes` tracks loaded `noellesroles:fog_zone` blocks outside editor copies. `SceneClimate`
   combines them with imported markers so that adjoining zones share their timers. In a world without imported
   metadata the same `SceneZones` rules run during active rounds only.
+- **Fall damage**: `SlimeMaps` captures `MapRules.fallDamageDisabled` at boarding. The map overrides the lobby;
+  absent rules leave normal damage in place. `LivingEntityRoundFallDamageMixin` checks only players in an active
+  match copy, before landing sounds and before direct fall damage is converted to body damage.
 - **Map environment**: a map's scenery, visibility, fog, ambience and wind/snow presentation, carried by its
-  saved draft and published version. Each match keeps the environment of the version it opened.
+  saved draft and published version. Each match keeps the environment of the version it opened. Night fog follows
+  the map's day clock. Repeated terrain uses camera-relative chunk offsets for the same fog range as the map.
 - **Environment preview**: an administrator's local presentation of an editing copy's map environment,
   with its own playback clock and speed. Preview leaves round status and world simulation unchanged.
 - **Scenery source clip**: a selected volume of original terrain in the current map, with a stable identity and

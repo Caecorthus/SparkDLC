@@ -68,7 +68,6 @@
     "round.mapreset.ServerPlayerInteractionManagerMapEditLedgerMixin",
     "round.mapreset.WorldMapEditLedgerMixin",
     "round.mapreset.TrainWorldComponentRoundClockMixin",
-    "round.mapreset.LivingEntityRoundFallDamageMixin",
     "round.mapreset.ScreenHandlerMapEditMixin",
     "round.mapreset.CommandManagerMapEditLedgerMixin",
     "round.mapreset.ServerPlayNetworkHandlerMapEditMixin",
@@ -772,7 +771,8 @@
     "role.neutral.newyearpig.NewYearPigDeathCommitMixin",
     "role.neutral.newyearpig.NewYearPigPlayerAccessor",
     "role.neutral.newyearpig.NewYearPigPlayerManagerAccessor",
-    "role.neutral.newyearpig.NewYearPigSyncMixin"
+    "role.neutral.newyearpig.NewYearPigSyncMixin",
+    "round.mapreset.LivingEntityRoundFallDamageMixin"
   ],
   "injectors": {
     "defaultRequire": 1

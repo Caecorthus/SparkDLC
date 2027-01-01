@@ -11,6 +11,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
+/**
+ * Apply the match's fall rule before vanilla landing sounds and before either damage mode processes a hit.
+ * 在原版播放落地音效、两种伤害模式处理命中之前，应用比赛副本的摔落规则。
+ */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityRoundFallDamageMixin {
     // Vanilla plays both fall sounds before damage(). Keep fall statistics and passenger handling intact.
@@ -30,7 +34,9 @@ public abstract class LivingEntityRoundFallDamageMixin {
 
     @Unique
     private boolean sparkdlc$blocksRoundFall(DamageSource source) {
-        if (!((Object) this instanceof ServerPlayerEntity player) || !source.isIn(DamageTypeTags.IS_FALL)) return false;
+        if (!((Object) this instanceof ServerPlayerEntity player) || !source.isIn(DamageTypeTags.IS_FALL)) {
+            return false;
+        }
         NativeSlimeWorld runtime = NativeSlimeWorld.find(player.getServerWorld());
         return runtime != null && runtime.fallDamageDisabled();
     }

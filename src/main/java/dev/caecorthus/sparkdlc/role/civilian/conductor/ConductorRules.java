@@ -13,12 +13,13 @@ import org.jetbrains.annotations.Nullable;
  * ability key (G) forces every door of the train open, Role Skill 2 (N) forces them shut, steel train doors ("铁门")
  * included and whatever their lock or jam; a door a crowbar already broke is out of the Conductor's hands. For the
  * 20 s the control lasts nobody can do anything to a door (open, close, lock, jam, pry, repair, chop down). 120 s
- * cooldown, shared by both variants and counted from the cast. Every number and every pure decision is here, so they
+ * cooldown, shared by both variants and counted from the cast; a 30 s opening cooldown is set at role assignment. Every
+ * number and every pure decision is here, so they
  * can be tested without a round. Safe on both sides.
  * 列车长车门控制的规则（所有者 2026-12-09，“列车长 加强”）。列车长是 NoellesRoles 的职业（{@code noellesroles:conductor}），
  * 这个技能是本模组给它加的。一个技能两种用法：共享技能键（G）强行打开全车的门，职业技能 2（N）强行关上，包含钢制车厢门
  * （“铁门”），不管门有没有锁或被卡住；已经被撬棍破坏的门不归列车长管。控制持续的 20 秒里，任何人都不能对门做任何事（开、关、
- * 锁、卡、撬、修、拆）。冷却 120 秒，两种用法共用，自施放起算。全部数值与纯判定都在这里，无需对局即可测试。两端可用。
+ * 锁、卡、撬、修、拆）。冷却 120 秒，两种用法共用，自施放起算；分配职业时带 30 秒开局冷却。全部数值与纯判定都在这里，无需对局即可测试。两端可用。
  */
 public final class ConductorRules {
     /** Forced-cooldown store id and replay skill id. / 强制冷却存储 id 与回放技能 id。 */
@@ -27,6 +28,8 @@ public final class ConductorRules {
     public static final int DOOR_CONTROL_TICKS = 20 * 20;
     /** "冷却120s", counted from the cast. / 自施放起算。 */
     public static final int DOOR_CONTROL_COOLDOWN_TICKS = 120 * 20;
+    /** Opening cooldown set at role assignment: the skill is ready 30 s after the round starts. / 分配职业时设定的开局冷却：开局 30 秒后就绪。 */
+    public static final int OPENING_COOLDOWN_TICKS = 30 * 20;
     /** NoellesRoles' own identity colour of the Conductor (#FFCD54). / NoellesRoles 的列车长身份色。 */
     public static final int ROLE_COLOR = 0xFFCD54;
 

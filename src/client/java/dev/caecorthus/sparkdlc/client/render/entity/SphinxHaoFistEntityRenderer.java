@@ -3,8 +3,10 @@ package dev.caecorthus.sparkdlc.client.render.entity;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.mixin.scope.ScopeGameRendererInvoker;
+import dev.caecorthus.sparkdlc.client.role.jiahao.sphinxhao.SphinxHaoDanceRenderer;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.Frustum;
 import net.minecraft.client.render.LightmapTextureManager;
@@ -28,6 +30,7 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * Draws the Sphinx Hao spring fist: a 3D boxing fist ({@link ProjectileModels}) whose knuckles travel from the gun's
@@ -189,9 +192,9 @@ public final class SphinxHaoFistEntityRenderer extends EntityRenderer<SphinxHaoF
     /**
      * The muzzle of the gun as drawn. First person (the local owner with the camera on them) places it on screen where
      * the held item's muzzle is, scaled for the world FOV; any other view (third person, a remote camera such as the
-     * Seeker's) uses the body's straight-arm hold. A point-blank target pulls it back toward the eye.
+     * Seeker's) uses the dancing hand or the usual straight-arm hold. A point-blank target pulls it back toward the eye.
      * 所绘手枪的枪口。第一人称（本地射手且镜头在其身上）把它放在手持物品枪口所在的屏幕位置，并按世界视场角缩放；其他视角
-     * （第三人称、搜寻者等远程镜头）使用身体的平举持枪姿势。贴脸的终点会把它朝眼睛拉回。
+     * （第三人称、搜寻者等远程镜头）跟随街舞手势或平时的平举持枪姿势。贴脸的终点会把它朝眼睛拉回。
      */
     private Vec3d muzzleAnchor(PlayerEntity owner, Vec3d target, float tickDelta) {
         int side = gunSide(owner);
@@ -211,12 +214,22 @@ public final class SphinxHaoFistEntityRenderer extends EntityRenderer<SphinxHaoF
                     camera.getVerticalPlane(), camera.getDiagonalPlane(), worldFov, side);
         } else {
             eye = owner.getCameraPosVec(tickDelta);
-            offset = SphinxHaoLatticeGeometry.thirdPersonMuzzleOffset(
-                    MathHelper.lerpAngleDegrees(tickDelta, owner.prevBodyYaw, owner.bodyYaw),
-                    MathHelper.lerpAngleDegrees(tickDelta, owner.prevHeadYaw, owner.headYaw),
-                    owner.getPitch(tickDelta),
-                    side,
-                    owner.getScale());
+            float bodyYaw = MathHelper.lerpAngleDegrees(tickDelta, owner.prevBodyYaw, owner.bodyYaw);
+            var hand = owner instanceof AbstractClientPlayerEntity player
+                    ? SphinxHaoDanceRenderer.handTransform(player, tickDelta, bodyYaw, side) : null;
+            if (hand != null) {
+                // The TP offsets already include the vanilla player scale, which the hand matrix also applies.
+                // TP 偏移已包含原版玩家缩放，在舞姿手部矩阵中只应用一次。
+                Vector3f muzzle = new Vector3f((float) (-side * SphinxHaoLatticeGeometry.TP_MUZZLE_SIDE),
+                        (float) SphinxHaoLatticeGeometry.TP_MUZZLE_REACH, (float) -SphinxHaoLatticeGeometry.TP_MUZZLE_LIFT);
+                Vec3d feet = owner.getLerpedPos(tickDelta);
+                offset = new Vector3d(hand.transformPosition(muzzle.div(0.9375F)))
+                        .add(feet.x - eye.x, feet.y - eye.y, feet.z - eye.z);
+            } else {
+                offset = SphinxHaoLatticeGeometry.thirdPersonMuzzleOffset(bodyYaw,
+                        MathHelper.lerpAngleDegrees(tickDelta, owner.prevHeadYaw, owner.headYaw),
+                        owner.getPitch(tickDelta), side, owner.getScale());
+            }
         }
         double pull = SphinxHaoLatticeGeometry.anchorPull(offset.length(), eye.distanceTo(target));
         return eye.add(offset.x * pull, offset.y * pull, offset.z * pull);

@@ -600,7 +600,10 @@
     "role.neutral.lonewalker.LoneWalkerWatcherHudMixin",
     "role.neutral.lonewalker.LoneWalkerWatcherMenuMixin",
     "role.neutral.lonewalker.LoneWalkerChatMixin",
-    "voice.VoiceStatusIconMixin"
+    "voice.VoiceStatusIconMixin",
+    "role.jiahao.sphinxhao.SphinxHaoDanceLeanMixin",
+    "role.jiahao.sphinxhao.SphinxHaoDancePoseMixin",
+    "role.jiahao.sphinxhao.SphinxHaoDanceSpyglassMixin"
   ],
   "injectors": {
     "defaultRequire": 1

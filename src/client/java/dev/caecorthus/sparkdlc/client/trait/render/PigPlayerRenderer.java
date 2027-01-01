@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.client.trait.render;
 
 import dev.caecorthus.sparkdlc.client.mixin.trait.ArmorFeatureRendererInvoker;
+import dev.caecorthus.sparkdlc.client.role.jiahao.sphinxhao.SphinxHaoDanceRenderer;
+import dev.caecorthus.sparkdlc.client.role.jiahao.sphinxhao.SphinxHaoPigDance;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -29,7 +31,7 @@ import net.minecraft.util.math.RotationAxis;
 public final class PigPlayerRenderer {
     private static final Identifier PIG_TEXTURE = Identifier.ofVanilla("textures/entity/pig/pig.png");
     private static PigEntityModel<AbstractClientPlayerEntity> pigModel;
-    private static ModelPart pigHead;
+    private static ModelPart pigRoot;
     private static PlayerEntityModel<AbstractClientPlayerEntity> defaultHeadModel;
     private static PlayerEntityModel<AbstractClientPlayerEntity> slimHeadModel;
     private static ArmorEntityModel<AbstractClientPlayerEntity> defaultOuterArmorModel;
@@ -68,32 +70,27 @@ public final class PigPlayerRenderer {
         matrices.scale(-1.0f, -1.0f, 1.0f);
         matrices.translate(0.0f, -1.501f, 0.0f);
 
-        renderPigBody(player, models.pig(), limbPos, limbSpeed, animationProgress, relativeHeadYaw, pitch, matrices, vertexConsumers, light);
-        renderPlayerHead(player, models.head(), models.pigHead(), headTexture, relativeHeadYaw, pitch, matrices, vertexConsumers, light);
-        renderHelmet(player, models.armorRenderer(), models.outerArmor(), matrices, vertexConsumers, light);
-
-        matrices.pop();
-    }
-
-    private static void renderPigBody(
-            AbstractClientPlayerEntity player,
-            PigEntityModel<AbstractClientPlayerEntity> model,
-            float limbPos,
-            float limbSpeed,
-            float animationProgress,
-            float relativeHeadYaw,
-            float pitch,
-            MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
-            int light
-    ) {
-        model.animateModel(player, limbPos, limbSpeed, 0.0f);
-        model.setAngles(player, limbPos, limbSpeed, animationProgress, relativeHeadYaw, pitch);
+        int ticks = SphinxHaoDanceRenderer.remaining(player);
+        ModelPart pigHead = models.pigHead();
         boolean previousHeadVisible = pigHead.visible;
-        pigHead.visible = false;
-        VertexConsumer consumer = vertexConsumers.getBuffer(RenderLayer.getEntityCutout(PIG_TEXTURE));
-        model.render(matrices, consumer, light, OverlayTexture.DEFAULT_UV);
-        pigHead.visible = previousHeadVisible;
+        try {
+            models.pig().animateModel(player, limbPos, limbSpeed, 0.0f);
+            models.pig().setAngles(player, limbPos, limbSpeed, animationProgress, relativeHeadYaw, pitch);
+            if (ticks > 0) {
+                SphinxHaoPigDance.apply(pigRoot, matrices, ticks, tickDelta);
+            }
+            pigHead.visible = false;
+            VertexConsumer consumer = vertexConsumers.getBuffer(RenderLayer.getEntityCutout(PIG_TEXTURE));
+            models.pig().render(matrices, consumer, light, OverlayTexture.DEFAULT_UV);
+            renderPlayerHead(player, models.head(), pigHead, headTexture, matrices, vertexConsumers, light);
+            renderHelmet(player, models.armorRenderer(), models.outerArmor(), matrices, vertexConsumers, light);
+        } finally {
+            pigHead.visible = previousHeadVisible;
+            if (ticks > 0) {
+                SphinxHaoPigDance.reset(pigRoot);
+            }
+            matrices.pop();
+        }
     }
 
     private static void renderPlayerHead(
@@ -101,8 +98,6 @@ public final class PigPlayerRenderer {
             PlayerEntityModel<AbstractClientPlayerEntity> model,
             ModelPart sourceHead,
             Identifier headTexture,
-            float relativeHeadYaw,
-            float pitch,
             MatrixStack matrices,
             VertexConsumerProvider vertexConsumers,
             int light
@@ -110,7 +105,7 @@ public final class PigPlayerRenderer {
         model.setVisible(false);
         model.head.visible = true;
         model.hat.visible = player.isPartVisible(PlayerModelPart.HAT);
-        copyPigHeadTransform(model.head, sourceHead, relativeHeadYaw, pitch);
+        model.head.copyTransform(sourceHead);
         model.hat.copyTransform(model.head);
         VertexConsumer consumer = vertexConsumers.getBuffer(model.getLayer(headTexture));
         model.render(matrices, consumer, light, OverlayTexture.DEFAULT_UV);
@@ -134,12 +129,6 @@ public final class PigPlayerRenderer {
         );
     }
 
-    private static void copyPigHeadTransform(ModelPart target, ModelPart source, float relativeHeadYaw, float pitch) {
-        target.copyTransform(source);
-        target.yaw = relativeHeadYaw * MathHelper.RADIANS_PER_DEGREE;
-        target.pitch = pitch * MathHelper.RADIANS_PER_DEGREE;
-    }
-
     private static void forceAdultModels(Models models) {
         // Keep Pig trait visuals adult-sized; EntityModel defaults to child mode.
         // 保持猪天赋外观为成年体型；EntityModel 默认会以幼年模式渲染。
@@ -151,9 +140,8 @@ public final class PigPlayerRenderer {
     private static Models models(AbstractClientPlayerEntity player) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (pigModel == null) {
-            ModelPart root = client.getEntityModelLoader().getModelPart(EntityModelLayers.PIG);
-            pigModel = new PigEntityModel<>(root);
-            pigHead = root.getChild("head");
+            pigRoot = client.getEntityModelLoader().getModelPart(EntityModelLayers.PIG);
+            pigModel = new PigEntityModel<>(pigRoot);
         }
         if (defaultHeadModel == null) {
             defaultHeadModel = new PlayerEntityModel<>(client.getEntityModelLoader().getModelPart(EntityModelLayers.PLAYER), false);
@@ -178,7 +166,7 @@ public final class PigPlayerRenderer {
         boolean slim = player.getSkinTextures().model() == SkinTextures.Model.SLIM;
         return new Models(
                 pigModel,
-                pigHead,
+                pigRoot.getChild("head"),
                 slim ? slimHeadModel : defaultHeadModel,
                 slim ? slimOuterArmorModel : defaultOuterArmorModel,
                 slim ? slimArmorRenderer : defaultArmorRenderer

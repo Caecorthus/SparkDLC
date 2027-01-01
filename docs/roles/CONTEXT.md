@@ -4344,6 +4344,9 @@ Current build baseline:
     agree with no packet; vanilla crawling slows input to sneak speed so no sprint starts, a running
     sprint is cleared at `tickMovement` HEAD and `jump` HEAD is cancelled. Riders, sleepers and spectators keep
     vanilla's pose; release is immediate on the local clock. A Pig keeps pig dimensions.
+  - Third-person dance: `SphinxHaoDanceRenderer` samples the same roar deadline for the player and the spring fist.
+    `SphinxHaoDancePoseMixin` applies the pose after vanilla animation, skips cape layers and restores the shared
+    model before labels. `PigPlayerRenderer` applies `SphinxHaoPigDance` instead. Neither changes the crawl hitbox.
   - Crawler instinct veto (`client/role/jiahao/sphinxhao/SphinxHaoInstinctVeto`, `client/mixin/role/jiahao/sphinxhao/SphinxHaoInstinctVetoMixin`,
     Tono Hanna pattern): `@WrapMethod` on `WatheClient#getInstinctHighlight` at priority 2900 returns -1 for a crawler
     without `original.call()`, except for the crawler's own client, a living raw-role 狮身豪 viewer (coordinator

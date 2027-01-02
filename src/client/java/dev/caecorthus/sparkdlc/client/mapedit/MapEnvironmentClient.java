@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.WatheConfig;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.TrainWorldComponent;
+import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.index.WatheParticles;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -428,16 +429,26 @@ public final class MapEnvironmentClient {
     // Mixin glue / mixin 黏合
     // ---------------------------------------------------------------------------------------------
 
+    /**
+     * A snapshot can precede Wathe's first world tick. Its Sodium hook reads trainComponent.getTime()
+     * whenever isTrainMoving() is true, so keep Wathe's stopped state until it binds the component.
+     * 快照可能先于 Wathe 的首个世界 tick 到达。其 Sodium 钩子在行驶时直接读取 trainComponent.getTime()，
+     * 因此在 Wathe 绑定组件前保留原本的停车状态。
+     */
+    private static @Nullable MapEnvironmentProfile trainProfile() {
+        return WatheClient.trainComponent == null ? null : currentProfile();
+    }
+
     /** Speed override for {@code WatheClient.getTrainSpeed}; null keeps the original answer. / {@code WatheClient.getTrainSpeed} 的速度覆盖；null 保持原答案。 */
     public static @Nullable Float trainSpeedOverride() {
-        MapEnvironmentProfile effective = currentProfile();
+        MapEnvironmentProfile effective = trainProfile();
         return effective == null ? null : effective.speed();
     }
 
     /** Presentation override for {@code WatheClient.isTrainMoving}; null keeps the original answer. / {@code WatheClient.isTrainMoving} 的呈现覆盖；null 保持原答案。 */
     public static @Nullable Boolean trainMovingOverride() {
         if (MapSceneryClient.suppressesLegacy() && !MapSceneryClient.readingEffects()) return false;
-        MapEnvironmentProfile effective = currentProfile();
+        MapEnvironmentProfile effective = trainProfile();
         return effective == null ? null : effective.moving();
     }
 

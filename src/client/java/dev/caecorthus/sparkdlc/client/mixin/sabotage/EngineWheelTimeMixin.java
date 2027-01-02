@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.doctor4t.wathe.cca.TrainWorldComponent;
 import dev.doctor4t.wathe.client.render.block_entity.WheelBlockEntityRenderer;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -19,8 +20,12 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class EngineWheelTimeMixin {
     @WrapOperation(method = "render", at = @At(value = "INVOKE",
             target = "Ldev/doctor4t/wathe/cca/TrainWorldComponent;getTime()F"))
-    private float sparkdlc$sameTickDelta(TrainWorldComponent train, Operation<Float> original,
-                                              @Local(argsOnly = true) float tickDelta) {
+    private float sparkdlc$sameTickDelta(@Nullable TrainWorldComponent train, Operation<Float> original,
+                                       @Local(argsOnly = true) float tickDelta) {
+        // Wheels read time even before Wathe's first world tick. / 车轮在 Wathe 首个世界 tick 之前也会读取时间。
+        if (train == null) {
+            return 0.0F;
+        }
         float time = original.call(train);
         return EngineTrainMotion.engaged() ? EngineTrainMotion.renderTime(time, tickDelta) : time;
     }

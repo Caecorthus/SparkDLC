@@ -10,6 +10,10 @@
         {
           "blocks": [
             {
+              "type": "paragraph",
+              "text": "你是中立，你是卡戎复活的亡魂。"
+            },
+            {
               "type": "section",
               "text": "获胜",
               "tone": "money"
@@ -29,7 +33,7 @@
             },
             {
               "type": "bullet",
-              "text": "你身上一直冒着蓝色的火，所有人都看得见。"
+              "text": "你身上一直冒着蓝色的火。"
             },
             {
               "type": "bullet",

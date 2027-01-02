@@ -11,29 +11,36 @@
           "blocks": [
             {
               "type": "paragraph",
-              "text": "杀手才会有，每局最多一个。你看起来是杀手，其实和好人一起赢。"
+              "text": "唯一词条。"
             },
             {
               "type": "section",
-              "text": "你还留着",
-              "tone": "good"
-            },
-            {
-              "type": "bullet",
-              "text": "原来身份的能力和商店。有些身份的能力会换成善良的样子，见各自的身份页。"
-            },
-            {
-              "type": "section",
-              "text": "你和好人一样",
+              "text": "变化",
               "tone": "info"
             },
             {
               "type": "bullet",
-              "text": "你的理智会下降，要做任务。"
+              "text": "你加入好人阵营。"
             },
             {
               "type": "bullet",
-              "text": "别的杀手用本能看你时，你和好人一样是绿色。"
+              "text": "获得理智值。"
+            },
+            {
+              "type": "bullet",
+              "text": "杀手用本能看你时，你和好人一样。"
+            },
+            {
+              "type": "bullet",
+              "text": "失去【对讲机】和【平板电脑】的杀手频道"
+            },
+            {
+              "type": "bullet",
+              "text": "【撬棍】冷却2分钟"
+            },
+            {
+              "type": "bullet",
+              "text": "不会获得杀手词条。"
             },
             {
               "type": "section",
@@ -46,32 +53,11 @@
             },
             {
               "type": "bullet",
-              "text": "有别的玩家死了，只要你活着就得 10 金币。"
+              "text": "有人死了你就得 10 金币。"
             },
             {
               "type": "bullet",
-              "text": "杀死一个不是好人的玩家得 100 金币。"
-            },
-            {
-              "type": "section",
-              "text": "你没有了",
-              "tone": "danger"
-            },
-            {
-              "type": "bullet",
-              "text": "【对讲机】会被收走。"
-            },
-            {
-              "type": "bullet",
-              "text": "不能用【平板电脑】搞破坏。"
-            },
-            {
-              "type": "bullet",
-              "text": "【撬棍】每用一次要等 2 分钟。"
-            },
-            {
-              "type": "bullet",
-              "text": "不会再有别的杀手词条。"
+              "text": "击杀得 100 金币。"
             },
             {
               "type": "section",
@@ -80,16 +66,7 @@
             },
             {
               "type": "bullet",
-              "text": "只能看到 10 格内的玩家，分不出谁是杀手。"
-            },
-            {
-              "type": "section",
-              "text": "误杀",
-              "tone": "danger"
-            },
-            {
-              "type": "bullet",
-              "text": "你杀死好人，自己也会跟着死。"
+              "text": "只能透视10格内的玩家，所有玩家都是粉色边框。"
             }
           ]
         }

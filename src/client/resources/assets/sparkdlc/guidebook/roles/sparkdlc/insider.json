@@ -10,6 +10,10 @@
         {
           "blocks": [
             {
+              "type": "paragraph",
+              "text": "你是嘉豪阵营，你是黑警的随从。"
+            },
+            {
               "type": "section",
               "text": "获胜条件",
               "tone": "money"

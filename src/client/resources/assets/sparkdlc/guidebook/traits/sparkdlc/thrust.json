@@ -11,7 +11,7 @@
           "blocks": [
             {
               "type": "paragraph",
-              "text": "你推人推得更远。只有能拿到下面这些武器的杀手能抽到。"
+              "text": "杀手词条。有近战武器的杀手才能抽到。"
             },
             {
               "type": "section",
@@ -20,28 +20,7 @@
             },
             {
               "type": "bullet",
-              "text": "手里拿着下面的武器时，左键推人推得更远。"
-            },
-            {
-              "type": "section",
-              "text": "武器",
-              "tone": "info"
-            },
-            {
-              "type": "bullet",
-              "text": "【刀】"
-            },
-            {
-              "type": "bullet",
-              "text": "【毒针】"
-            },
-            {
-              "type": "bullet",
-              "text": "【羽刃】"
-            },
-            {
-              "type": "bullet",
-              "text": "【苦无】"
+              "text": "你左键击退距离更远。"
             }
           ]
         }
